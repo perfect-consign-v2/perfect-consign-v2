@@ -773,15 +773,13 @@ final class OwnerActionSweep
         if ($this->vendorId !== '' && $this->missedCode !== '') {
             $token = bin2hex(random_bytes(16));
             $this->http->post('/missed-sale', [
-                'vendor_id' => $this->vendorId,
                 'item_code' => $this->missedCode,
-                'description' => 'Missed hat',
-                'memo' => 'Sweep',
+                'memo' => 'Sweep: paid cash, not scanned',
                 'price' => '5.00',
                 'posting_date' => self::DATE,
                 'post' => '1',
                 'form_token' => $token,
-            ], ['Missed sale posted.']);
+            ], ['Posted: the vendor is paid for the piece that was not rung up.']);
             $this->http->post('/vendor-memo', [
                 'vendor_id' => $this->vendorId,
                 'direction' => 'credit',

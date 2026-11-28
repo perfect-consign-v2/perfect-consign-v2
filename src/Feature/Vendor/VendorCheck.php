@@ -38,7 +38,7 @@ final class VendorCheck
         'safe_disbursement' => 'Paid from the safe',
         'store_purchase' => 'Store purchase',
         'store_use' => 'Store use',
-        'missed_sale' => 'Missed sale',
+        'missed_sale' => 'Sold but not rung up',
         'vendor_memo' => 'Vendor memo',
         'late_fee' => 'Late fee',
         'booth_correction' => 'Booth correction',

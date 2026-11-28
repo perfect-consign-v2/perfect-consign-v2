@@ -31,70 +31,53 @@ final class MissedSaleController
     {
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
-        $vendorId = $this->app->request()->field('vendor_id');
-        $itemCode = $this->app->request()->field('item_code');
-        $description = $this->app->request()->field('description');
-        $memo = $this->app->request()->field('memo');
-        $date = $this->app->request()->field('posting_date');
+        $request = $this->app->request();
+        $tagCode = $request->field('item_code');
         try {
-            $price = Money::parseMinor($this->app->request()->field('price'));
-            $share = $this->sales->vendorShare($vendorId, $itemCode, $price);
-            if ($this->app->request()->field('post') !== '1') {
-                $this->app->show('Feature/Book/missed-sale', $this->page(
-                    $tenant->displayName,
-                    $tenant->slug,
-                    null,
-                    $share,
-                ));
+            $price = Money::parseMinor($request->field('price'));
+            if ($request->field('post') !== '1') {
+                $quote = $this->sales->quote($tagCode, $price);
+                $this->app->show('Feature/Book/missed-sale', $this->page($tenant->displayName, $tenant->slug, null, $quote));
+
                 return;
             }
-            $journalId = $this->sales->record(
-                $vendorId,
-                $itemCode,
-                $price,
-                $date,
-                $description,
-                $memo,
-                $this->formToken(),
-            );
-            $this->app->redirect('/' . $slug . '/journals/' . $journalId, 'Missed sale posted.');
+            // The database checks everything again, and a second press of the
+            // same form returns the entry it already posted.
+            $journalId = $this->sales->record($tagCode, $price, $request->field('posting_date'), $request->field('memo'), $this->formToken());
         } catch (DatabaseRefusal $refusal) {
-            $this->app->show('Feature/Book/missed-sale', $this->page(
-                $tenant->displayName,
-                $tenant->slug,
-                $this->app->catchRefusal($refusal),
-                null,
-            ));
+            $this->app->show('Feature/Book/missed-sale', $this->page($tenant->displayName, $tenant->slug, $this->app->catchRefusal($refusal), null));
+
             return;
         } catch (InvalidArgumentException $error) {
-            $this->app->show('Feature/Book/missed-sale', $this->page(
-                $tenant->displayName,
-                $tenant->slug,
-                $error->getMessage(),
-                null,
-            ));
+            $this->app->show('Feature/Book/missed-sale', $this->page($tenant->displayName, $tenant->slug, $error->getMessage(), null));
+
             return;
         }
+        $this->app->redirect('/' . $slug . '/journals/' . $journalId, 'Posted: the vendor is paid for the piece that was not rung up.');
     }
 
     /**
-     * @return array{title: string, displayName: string, slug: string, vendors: list<array{id: string, name: string}>, error: ?string, share: ?string, vendorId: string, itemCode: string, description: string, price: string, memo: string, postingDate: string, formToken: string}
+     * @param array{piece: string, vendor: string, share: int}|null $quote
+     * @return array{title: string, displayName: string, slug: string, error: ?string, quote: ?array{piece: string, vendor: string, share: string}, itemCode: string, price: string, memo: string, postingDate: string, formToken: string}
      */
-    private function page(string $displayName, string $slug, ?string $error, ?int $share): array
+    private function page(string $displayName, string $slug, ?string $error, ?array $quote): array
     {
+        $request = $this->app->request();
+
         return [
-            'title' => 'Missed sale',
+            'title' => 'Sold but not rung up',
             'displayName' => $displayName,
             'slug' => $slug,
-            'vendors' => $this->sales->vendors(),
             'error' => $error,
-            'share' => $share === null ? null : View::money($share),
-            'vendorId' => $this->app->request()->field('vendor_id'),
-            'itemCode' => $this->app->request()->field('item_code'),
-            'description' => $this->app->request()->field('description'),
-            'price' => $this->app->request()->field('price'),
-            'memo' => $this->app->request()->field('memo'),
-            'postingDate' => $this->app->request()->field('posting_date'),
+            'quote' => $quote === null ? null : [
+                'piece' => $quote['piece'],
+                'vendor' => $quote['vendor'],
+                'share' => View::money($quote['share']),
+            ],
+            'itemCode' => $request->field('item_code'),
+            'price' => $request->field('price'),
+            'memo' => $request->field('memo'),
+            'postingDate' => $request->field('posting_date'),
             'formToken' => $this->formToken(),
         ];
     }

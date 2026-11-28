@@ -24,7 +24,7 @@ final class SourceLabel
         'booth_correction' => 'Wrong booth',
         'store_purchase' => 'Store purchase',
         'store_use' => 'Store use',
-        'missed_sale' => 'Missed sale',
+        'missed_sale' => 'Sold but not rung up',
         'vendor_memo' => 'Vendor memo',
         'clawback_reclass' => 'Clawback',
         'clawback_apply' => 'Apply clawback',

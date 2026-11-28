@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Book;
 
+use PerfectConsign\Bootstrap\Actor;
+use PerfectConsign\Bootstrap\ActorRole;
 use PerfectConsign\Bootstrap\JournalAudit;
+use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
 /**
- * A piece the customer took that was never rung. The database works out the
- * vendor's share from the rate it keeps and posts the journal itself; PHP says
- * which vendor, which piece and the price.
+ * Sold but not rung up: the customer paid for a tagged piece and it was never
+ * rung, so the store owes the vendor their share. It is the store's own
+ * mistake only; the vendor carries theft and loss. The database finds the
+ * piece and its vendor, works out the share and posts it, owner only; PHP
+ * says which tag, the price and what happened.
  */
 final class MissedSale
 {
@@ -20,25 +25,40 @@ final class MissedSale
         private readonly PostingFunctions $postings,
         private readonly Statements $statements,
         private readonly JournalAudit $audit,
+        private readonly Actor $actor,
     ) {
     }
 
-    public function vendorShare(string $vendorId, string $itemCode, int $price): int
+    /**
+     * @return array{piece: string, vendor: string, share: int}
+     */
+    public function quote(string $tagCode, int $price): array
     {
         $rows = $this->statements->bound(
-            'SELECT stall_missed_sale_quote(?::uuid, ?, ?) AS share',
-            [$vendorId, $itemCode, $price]
+            'SELECT vendor_name, description, share_minor FROM stall_missed_sale_quote(?, ?)',
+            [$tagCode, $price]
         );
+        $row = $rows[0] ?? [];
 
-        return RowValue::integer($rows[0]['share'] ?? null);
+        return [
+            'piece' => RowValue::string($row['description'] ?? null),
+            'vendor' => RowValue::string($row['vendor_name'] ?? null),
+            'share' => RowValue::integer($row['share_minor'] ?? null),
+        ];
     }
 
-    public function record(string $vendorId, string $itemCode, int $price, string $postingDate, string $description, string $memo, string $token): string
+    public function record(string $tagCode, int $price, string $postingDate, string $said, string $token): string
     {
+        $account = $this->actor->account();
+        $username = $this->actor->username();
+        if ($this->actor->role() !== ActorRole::OWNER || $account === '' || $username === '') {
+            throw new DatabaseRefusal('Only the owner can do that.');
+        }
+
         return $this->postings->post(
             $postingDate,
-            'stall_post_missed_sale(?::uuid, ?, ?, ?::date, ?, ?, ?)',
-            [$vendorId, $itemCode, $price, $postingDate, $description, $memo, $token],
+            'stall_post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)',
+            [$tagCode, $price, $postingDate, $said, $token, $account, $username],
             beforeCommit: function (string $journalId): void {
                 $fresh = $this->statements->bound(
                     'SELECT (posting_xid = pg_current_xact_id())::text AS fresh FROM journals WHERE id = ?::uuid',
@@ -49,24 +69,5 @@ final class MissedSale
                 }
             },
         );
-    }
-
-    /**
-     * @return list<array{id: string, name: string}>
-     */
-    public function vendors(): array
-    {
-        $rows = $this->statements->rows(
-            'SELECT id::text AS id, name FROM vendors WHERE active = true ORDER BY name, code'
-        );
-        $vendors = [];
-        foreach ($rows as $row) {
-            $vendors[] = [
-                'id' => RowValue::string($row['id'] ?? null),
-                'name' => RowValue::string($row['name'] ?? null),
-            ];
-        }
-
-        return $vendors;
     }
 }

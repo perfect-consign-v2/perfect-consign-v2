@@ -32,7 +32,7 @@ final class ActivityPhrase
         'item_buy.expire' => 'Bought an expired item',
         'mall_sale.create' => 'Recorded a mall sale',
         'markdown-floor' => 'Confirmed a markdown below the floor',
-        'missed_sale.record' => 'Recorded a missed sale',
+        'missed_sale.record' => 'Paid a vendor for a piece sold but not rung up',
         'offer.create' => 'Started a deal',
         'offer.end' => 'Ended a deal',
         'opening.post' => 'Posted opening amounts',

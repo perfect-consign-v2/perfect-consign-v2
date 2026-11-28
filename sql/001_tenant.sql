@@ -666,52 +666,47 @@ DECLARE
     placement text;
     owner uuid;
 BEGIN
-    IF NEW.item_id IS NULL THEN
-        SELECT COALESCE(vendor.commission_bps, mall.commission_bps)
-        INTO rate
-        FROM public.vendors AS vendor
-        CROSS JOIN public.mall AS mall
-        WHERE vendor.id = NEW.vendor_id;
-    ELSE
-        SELECT item.placement, item.vendor_id, item.quantity,
-               COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps)
-        INTO placement, owner, on_hand, rate
-        FROM public.items AS item
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        CROSS JOIN public.mall AS mall
-        WHERE item.id = NEW.item_id
-        FOR UPDATE OF item;
-        IF placement IS NULL THEN
-            RAISE EXCEPTION 'a missed sale needs an item'
-                USING ERRCODE = '23514';
-        END IF;
-        IF placement = 'store' OR owner IS DISTINCT FROM NEW.vendor_id THEN
-            RAISE EXCEPTION 'a missed sale stays with the vendor'
-                USING ERRCODE = '23514';
-        END IF;
-        IF EXISTS (SELECT 1 FROM public.sale_lines WHERE item_id = NEW.item_id) THEN
-            RAISE EXCEPTION 'a sold piece cannot be a missed sale'
-                USING ERRCODE = '23514';
-        END IF;
-        IF on_hand < 1 THEN
-            RAISE EXCEPTION 'there are not enough on hand'
-                USING ERRCODE = '23514';
-        END IF;
-        IF EXISTS (
-            SELECT 1
-            FROM public.missed_sales AS prior
-            JOIN public.journals AS posted ON posted.id = prior.journal_id
-            WHERE prior.item_id = NEW.item_id
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM public.journals AS reversal
-                  WHERE reversal.reverses_journal_id = posted.id
-                    AND reversal.is_reversal = true
-              )
-        ) THEN
-            RAISE EXCEPTION 'a missed sale is already posted for that piece'
-                USING ERRCODE = '23514';
-        END IF;
+    -- Sold but not rung up: the store's own mistake on a tagged piece. The
+    -- vendor carries theft and loss ("Lost or stolen" on the count), so an
+    -- untagged piece is never paid for this way (item_id is NOT NULL).
+    SELECT item.placement, item.vendor_id, item.quantity,
+           COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps)
+    INTO placement, owner, on_hand, rate
+    FROM public.items AS item
+    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
+    CROSS JOIN public.mall AS mall
+    WHERE item.id = NEW.item_id
+    FOR UPDATE OF item;
+    IF placement IS NULL THEN
+        RAISE EXCEPTION 'a missed sale needs an item'
+            USING ERRCODE = '23514';
+    END IF;
+    IF placement = 'store' OR owner IS DISTINCT FROM NEW.vendor_id THEN
+        RAISE EXCEPTION 'a missed sale stays with the vendor'
+            USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.sale_lines WHERE item_id = NEW.item_id) THEN
+        RAISE EXCEPTION 'a sold piece cannot be a missed sale'
+            USING ERRCODE = '23514';
+    END IF;
+    IF on_hand < 1 THEN
+        RAISE EXCEPTION 'there are not enough on hand'
+            USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+        FROM public.missed_sales AS prior
+        JOIN public.journals AS posted ON posted.id = prior.journal_id
+        WHERE prior.item_id = NEW.item_id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public.journals AS reversal
+              WHERE reversal.reverses_journal_id = posted.id
+                AND reversal.is_reversal = true
+          )
+    ) THEN
+        RAISE EXCEPTION 'a missed sale is already posted for that piece'
+            USING ERRCODE = '23514';
     END IF;
 
     IF rate IS NULL THEN
@@ -753,9 +748,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    IF NEW.item_id IS NOT NULL THEN
-        PERFORM public.stall_count_item(NEW.item_id, -1, 'missed_sale', NEW.journal_id);
-    END IF;
+    PERFORM public.stall_count_item(NEW.item_id, -1, 'missed_sale', NEW.journal_id);
 
     RETURN NEW;
 END;
@@ -9588,7 +9581,7 @@ CREATE TABLE public.missed_sales (
     id uuid DEFAULT uuidv7() NOT NULL,
     journal_id uuid NOT NULL,
     vendor_id uuid NOT NULL,
-    item_id uuid,
+    item_id uuid NOT NULL,
     price_minor bigint NOT NULL,
     description text NOT NULL,
     memo text NOT NULL,
@@ -18769,73 +18762,81 @@ REVOKE ALL ON FUNCTION public.stall_unclaimed_balances(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.stall_unclaimed_balances(date) TO stall_poster;
 GRANT EXECUTE ON FUNCTION public.stall_unclaimed_balances(date) TO stall_backup;
 
--- T2 (audit 2026-11-27). A missed sale: the database works out the vendor's
--- share from the rate it keeps, and posts the journal and its missed_sales row
--- itself. The application only says which vendor, which piece and the price.
--- stall_apply_missed_sale still checks the lines and takes the piece off the
--- count, as a second line of defense.
-CREATE FUNCTION public.stall_missed_sale_quote(target_vendor uuid, tag_code text, price bigint) RETURNS bigint
+-- T2 (audit 2026-11-27, owner 2026-11-28). Sold but not rung up: the
+-- customer paid for a tagged piece and the cashier never rang it, so the store
+-- has the money and owes the vendor their share. It is the store's own
+-- mistake only: the vendor carries theft and loss ("Lost or stolen" on the
+-- count), so the piece must be tagged, still counted, and the owner alone
+-- posts it, with a note of what happened. The database finds the piece and its
+-- vendor, works out the share from the rate it keeps, and posts the journal
+-- and its missed_sales row itself. stall_apply_missed_sale still checks the
+-- lines and takes the piece off the count, as a second line of defense.
+CREATE FUNCTION public.stall_missed_sale_quote(tag_code text, price bigint) RETURNS TABLE (
+    item_id uuid, vendor_id uuid, vendor_name text, description text, share_minor bigint
+)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
     wanted text := btrim(COALESCE(tag_code, ''));
-    rate integer;
-    share bigint;
+    piece_row record;
 BEGIN
     IF wanted = '' THEN
-        SELECT COALESCE(vendor.commission_bps, mall.commission_bps)
-        INTO rate
-        FROM public.vendors AS vendor
-        CROSS JOIN public.mall AS mall
-        WHERE vendor.id = target_vendor;
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'a missed sale needs a vendor'
-                USING ERRCODE = '23514';
-        END IF;
-    ELSE
-        SELECT COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps)
-        INTO rate
-        FROM public.items AS item
-        JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        CROSS JOIN public.mall AS mall
-        WHERE item.vendor_id = target_vendor
-          AND lower(item.code) = lower(wanted);
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'a missed sale needs an item'
-                USING ERRCODE = '23514';
-        END IF;
+        RAISE EXCEPTION 'Type the tag of the piece that was sold.'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT item.id AS piece, item.vendor_id AS seller, vendor.name AS seller_name, item.description AS said,
+           item.placement, item.quantity,
+           COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps) AS rate
+    INTO piece_row
+    FROM public.items AS item
+    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
+    CROSS JOIN public.mall AS mall
+    WHERE lower(item.code) = lower(wanted);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No piece has that tag.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF piece_row.placement = 'store' OR piece_row.seller IS NULL THEN
+        RAISE EXCEPTION 'That piece is the store''s own, so no vendor is owed.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF piece_row.quantity < 1 THEN
+        RAISE EXCEPTION 'That piece is no longer counted, so it cannot be paid as sold.'
+            USING ERRCODE = '23514';
     END IF;
     IF price IS NULL OR price < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
     END IF;
-    share := price - public.stall_half_up(price, rate);
-    IF share IS NULL OR share < 1 THEN
+    item_id := piece_row.piece;
+    vendor_id := piece_row.seller;
+    vendor_name := piece_row.seller_name;
+    description := piece_row.said;
+    share_minor := price - public.stall_half_up(price, piece_row.rate);
+    IF share_minor IS NULL OR share_minor < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
     END IF;
-    RETURN share;
+    RETURN NEXT;
 END;
 $$;
 
 -- The form token makes a second press of the button return the same journal.
 CREATE FUNCTION public.stall_post_missed_sale(
-    target_vendor uuid, tag_code text, price bigint, on_date date, piece text, said text, token text
+    tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text
 ) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
-    wanted text := btrim(COALESCE(tag_code, ''));
-    named text := btrim(COALESCE(piece, ''));
     what text := btrim(COALESCE(said, ''));
-    share bigint;
-    piece_id uuid;
+    quoted record;
     posted uuid;
 BEGIN
-    IF named = '' OR what = '' THEN
-        RAISE EXCEPTION 'a missed sale names the piece'
+    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    IF what = '' THEN
+        RAISE EXCEPTION 'Say what happened.'
             USING ERRCODE = '23514';
     END IF;
     IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
@@ -18848,30 +18849,24 @@ BEGIN
     IF posted IS NOT NULL THEN
         RETURN posted;
     END IF;
-    share := public.stall_missed_sale_quote(target_vendor, wanted, price);
-    IF wanted <> '' THEN
-        SELECT item.id INTO piece_id
-        FROM public.items AS item
-        WHERE item.vendor_id = target_vendor
-          AND lower(item.code) = lower(wanted);
-    END IF;
+    SELECT quote.* INTO quoted FROM public.stall_missed_sale_quote(tag_code, price) AS quote;
     posted := public.stall_post_lines(
-        'missed-sale:' || token, on_date, 'missed_sale', token, 'Missed sale',
+        'missed-sale:' || token, on_date, 'missed_sale', token, 'Sold but not rung up',
         jsonb_build_array(
-            public.stall_line('operating_expense', share, 0),
-            public.stall_line('vendor_payable', 0, share, 'vendor', target_vendor::text)
+            public.stall_line('operating_expense', quoted.share_minor, 0),
+            public.stall_line('vendor_payable', 0, quoted.share_minor, 'vendor', quoted.vendor_id::text)
         )
     );
     INSERT INTO public.missed_sales (journal_id, vendor_id, item_id, price_minor, description, memo)
-    VALUES (posted, target_vendor, piece_id, price, named, what);
+    VALUES (posted, quoted.vendor_id, quoted.item_id, price, quoted.description, what);
     RETURN posted;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.stall_missed_sale_quote(uuid, text, bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.stall_missed_sale_quote(uuid, text, bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_missed_sale(uuid, text, bigint, date, text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.stall_post_missed_sale(uuid, text, bigint, date, text, text, text) TO stall_poster;
+REVOKE ALL ON FUNCTION public.stall_missed_sale_quote(text, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_missed_sale_quote(text, bigint) TO stall_poster;
+REVOKE ALL ON FUNCTION public.stall_post_missed_sale(text, bigint, date, text, text, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_post_missed_sale(text, bigint, date, text, text, uuid, text) TO stall_poster;
 
 -- T5 (audit 2026-11-27). Clawbacks: the database works out and posts them.
 -- What a vendor owes back that can come out of what the store owes them: the
