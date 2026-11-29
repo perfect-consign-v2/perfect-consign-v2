@@ -11,7 +11,7 @@ final class RoleGate
         if (!ActorRole::isKnown($role)) {
             return false;
         }
-        if ($role === ActorRole::OWNER) {
+        if ($role === ActorRole::OWNER || self::ownEmailChange($rest)) {
             return true;
         }
         if ($role === ActorRole::CASHIER) {
@@ -30,19 +30,25 @@ final class RoleGate
         return false;
     }
 
+    /** Every sign-in confirms the move of its own sign-in email (EmailChangeController). */
+    private static function ownEmailChange(string $rest): bool
+    {
+        return preg_match('#^/email-change/[A-Za-z0-9_-]{43}$#', $rest) === 1;
+    }
+
     private static function manager(string $rest, string $method): bool
     {
-        if ($method === 'POST' && RolePaths::inventoryBuy($rest)) {
-            return false;
-        }
-        if (self::cashier($rest, $method) || self::floor($rest)) {
+        if (self::cashier($rest, $method)) {
             return true;
+        }
+        if (self::floor($rest)) {
+            return FloorVerb::allows(ActorRole::MANAGER, $rest, $method);
         }
         if ($method !== 'GET') {
             return false;
         }
 
-        return self::bookPage($rest) || self::reportPage($rest, 'manager');
+        return self::bookPage($rest) || self::reportPage($rest, ActorRole::MANAGER);
     }
 
     private static function floor(string $rest): bool

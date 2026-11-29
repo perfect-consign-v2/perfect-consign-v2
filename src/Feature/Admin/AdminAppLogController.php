@@ -36,7 +36,7 @@ final class AdminAppLogController
         $this->app->checkCsrf();
         $admin = $this->app->requireAdmin();
         $address = $this->app->request()->field('address');
-        if (preg_match('/\A[A-Za-z0-9:.]{1,64}\z/', $address) !== 1 || !$this->bans->lift($address)) {
+        if (preg_match('/\A[A-Za-z0-9:.\/]{1,64}\z/', $address) !== 1 || !$this->bans->lift($address)) {
             $this->app->redirect($this->app->url('/log'), null, 'That address is not banned.');
         }
         $this->audit->record(

@@ -57,7 +57,7 @@ try {
     }
     if ($command === 'tenant') {
         $slug = $argv[2] ?? '';
-        if (!is_string($slug) || $slug === '') {
+        if ($slug === '') {
             usage();
         }
         $migrator->migrateTenant($slug);

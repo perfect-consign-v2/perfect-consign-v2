@@ -18,6 +18,7 @@ final class VendorAccountTest extends WebTestCase
         \PerfectConsign\Tests\Codeception\Support\MallRouteCatalog::enableAllCatalogs($owner);
         $code = 'V' . bin2hex(random_bytes(3));
         $created = $owner->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => 'Lane',

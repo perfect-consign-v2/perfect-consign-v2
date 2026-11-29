@@ -312,10 +312,12 @@ final class SurvivorPinsTest extends TestCase
         });
         $occupied = (new ReflectionClass(\PerfectConsign\Feature\Payout\OccupiedPack::class))->newInstanceWithoutConstructor();
         $runs = new PayoutRunStore($statements, $occupied);
-        $payouts = new PayoutStore($this->createStub(\PDO::class), $statements, $runs, new PayoutWindow());
-        $inventory = (new ReflectionClass(\PerfectConsign\Feature\Inventory\ItemQueries::class))->newInstanceWithoutConstructor();
-        $forms = (new ReflectionClass(ItemForm::class))->newInstanceWithoutConstructor();
-        $account = new VendorAccount($statements, $inventory, $forms, new StoreTake());
+        $payable = $this->createStub(\PDOStatement::class);
+        $payable->method('execute')->willReturn(true);
+        $payable->method('fetchColumn')->willReturn(0);
+        $ledger = $this->createStub(\PDO::class);
+        $ledger->method('prepare')->willReturn($payable);
+        $payouts = new PayoutStore($ledger, $statements, $runs, new PayoutWindow());
         $mall = new \PerfectConsign\Feature\Mall\MallSettings(
             $statements,
             new \PerfectConsign\Feature\Company\CompanyStore(
@@ -326,7 +328,7 @@ final class SurvivorPinsTest extends TestCase
             ),
             new \PerfectConsign\Feature\Mall\MallDay($statements),
         );
-        $home = (new VendorCheck($statements, $payouts, $account, $mall))->home('01900000-0000-7000-8000-0000000000aa', '2026-06-15');
+        $home = (new VendorCheck($statements, $payouts, $mall))->home('01900000-0000-7000-8000-0000000000aa', '2026-06-15');
 
         self::assertSame(0, $home['desk']);
     }
@@ -433,7 +435,11 @@ final class SurvivorPinsTest extends TestCase
         $pdo = $this->createStub(\PDO::class);
         $pdo->method('prepare')->willReturn($statement);
         $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([]);
+        $statements->method('bound')->willReturnCallback(
+            static fn (string $sql): array => str_contains($sql, 'buyer_id')
+                ? [['buyer_id' => '01900000-0000-7000-8000-0000000000bb']]
+                : []
+        );
         $statements->method('change');
         $payouts = new PayoutStore(
             $pdo,
@@ -621,7 +627,7 @@ final class SurvivorPinsTest extends TestCase
             $this->createStub(LetterMailbox::class),
             new \PerfectConsign\Shared\Mail\PlatformMailbox(
                 $outbound,
-                new \PerfectConsign\Shared\Mail\GmailSender($notices),
+                new \PerfectConsign\Shared\Mail\GmailSender($notices, $log),
                 $notices,
             ),
         );

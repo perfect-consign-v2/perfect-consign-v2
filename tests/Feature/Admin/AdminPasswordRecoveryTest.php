@@ -350,6 +350,9 @@ final class AdminPasswordRecoveryTest extends TestCase
     private function changePdo(mixed $version): PDO
     {
         return $this->pdo(function (string $sql) use ($version): PDOStatement {
+            if (str_contains($sql, 'sign_in_begin')) {
+                return $this->statement(false, ['verdict' => 'open', 'trusted' => 'f', 'alerted' => 'f']);
+            }
             if (str_contains($sql, 'FROM platform.admins')) {
                 return $this->statement(false, $this->adminRow());
             }
@@ -459,7 +462,7 @@ final class AdminPasswordRecoveryTest extends TestCase
                 $tokens,
                 new PlatformMailbox(
                     new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger)),
+                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,

@@ -27,7 +27,7 @@ final class SignupMail
         return $this->mailbox->ready();
     }
 
-    public function link(string $email, string $origin, string $token, int $hours): bool
+    public function link(string $email, string $origin, #[\SensitiveParameter] string $token, int $hours): bool
     {
         $body = "Open this link to finish setting up your Perfect Consign store:\n"
             . $origin . '/signup/verify/' . $token . "\n\n"

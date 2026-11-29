@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -19,7 +22,7 @@ jobs:
       STALL_BACKUP_PASSWORD: ci-backup-password
       STALL_WORKER_PASSWORD: ci-worker-password
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           # Full history: the migration freeze compares against the merge base
           # with origin/master, which a shallow branch checkout does not have.
@@ -44,7 +47,7 @@ jobs:
               echo "OBLIGATION_BASE=$before" >> "$GITHUB_ENV"
             fi
           fi
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: pdo_pgsql, zip, curl

@@ -254,9 +254,7 @@ $equivalent = 0;
 $survived = [];
 $escaped = [];
 register_shutdown_function(static function () use (&$originals): void {
-    foreach ($originals as $file => $code) {
-        file_put_contents($file, $code);
-    }
+    restoreOriginals($originals);
 });
 
 foreach ($mutants as $mutant) {
@@ -361,6 +359,18 @@ echo sprintf(
     count($escaped)
 );
 exit($survived === [] && $escaped === [] ? 0 : 1);
+
+/**
+ * Puts every mutated source file back the way it was read.
+ *
+ * @param array<string, string> $originals
+ */
+function restoreOriginals(array $originals): void
+{
+    foreach ($originals as $file => $code) {
+        file_put_contents($file, $code);
+    }
+}
 
 /**
  * @param list<array{file: string, line: int, from: string, to: string, offset: int, length: int}> $mutants
@@ -867,11 +877,8 @@ function loadCoveringMap(string $path): array
         }
         $normalized = str_replace('/', '\\', $file);
         foreach ($lines as $line => $tests) {
-            if ((!is_int($line) && !is_string($line)) || !is_array($tests)) {
-                continue;
-            }
             $lineNo = (int) $line;
-            if ($lineNo < 1) {
+            if ($lineNo < 1 || !is_array($tests)) {
                 continue;
             }
             $names = [];

@@ -52,7 +52,6 @@ final class TenantProvisioner
         $this->pdo->beginTransaction();
         try {
             $this->ensurePosterRole($role);
-            $this->pdo->exec(sprintf('GRANT %s TO CURRENT_USER', $role));
             $insert = $this->pdo->prepare(
                 'INSERT INTO platform.tenants (id, slug, schema_name, display_name) VALUES (?, ?, ?, ?)'
             );
@@ -62,6 +61,7 @@ final class TenantProvisioner
             $this->applyLedger($schema, $role);
             $this->grantApp($role);
             $this->grantBackup($schema, $role);
+            $this->seal($schema);
             $check = $this->pdo->prepare('SELECT platform.assert_poster_grants(?)');
             $check->execute([$role]);
             if ($before !== null) {
@@ -92,13 +92,26 @@ final class TenantProvisioner
         return $idRow['id'];
     }
 
+    /**
+     * The platform makes the poster role and lets the web and worker logins
+     * switch to it, so the builder holds no CREATEROLE of its own.
+     */
     private function ensurePosterRole(string $role): void
     {
-        if ($this->roleExists($role)) {
-            return;
-        }
+        $this->assertRole($role);
         $create = $this->pdo->prepare('SELECT platform.create_poster(?)');
         $create->execute([$role]);
+    }
+
+    /**
+     * Hands the schema and everything in it to the store's own owner role,
+     * which no login can become, and puts the store's grants in final shape.
+     */
+    public function seal(string $schema): void
+    {
+        $this->assertSchema($schema);
+        $seal = $this->pdo->prepare('SELECT platform.seal_tenant(?)');
+        $seal->execute([$schema]);
     }
 
     public function applyLedger(string $schema, string $role): void
@@ -131,11 +144,6 @@ final class TenantProvisioner
         $exists = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'stall_app'");
         if ($exists === false || $exists->fetchColumn() === false) {
             throw new RuntimeException('stall_app is missing. Apply sql/000_platform.sql first.');
-        }
-        $this->pdo->exec(sprintf('GRANT %s TO stall_app', $role));
-        $worker = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'stall_worker'");
-        if ($worker !== false && $worker->fetchColumn() !== false) {
-            $this->pdo->exec(sprintf('GRANT %s TO stall_worker', $role));
         }
         $platform = $this->pdo->prepare('SELECT platform.grant_poster_platform(?)');
         $platform->execute([$role]);
@@ -177,15 +185,6 @@ final class TenantProvisioner
         if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
             throw new InvalidArgumentException('schema name is not a tenant schema');
         }
-    }
-
-    private function roleExists(string $role): bool
-    {
-        $this->assertRole($role);
-        $exists = $this->pdo->prepare('SELECT 1 FROM pg_roles WHERE rolname = ?');
-        $exists->execute([$role]);
-
-        return $exists->fetchColumn() !== false;
     }
 
     private function assertRole(string $role): void

@@ -120,6 +120,30 @@ final class BoothFloorMallCoverageTest extends WebTestCase
             'amount' => '0.00',
         ]);
         self::assertSees('the amount must be greater than zero', $zero);
+        $vacant = $this->charge([
+            'booth_id' => $boothId,
+            'source_reference' => 'vac-' . $tag,
+            'amount' => '5.00',
+        ]);
+        self::assertSees('nobody holds that booth on that day', $vacant);
+        $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
+            'code' => 'e' . $tag,
+            'first_name' => 'Eli',
+            'last_name' => $tag,
+        ]);
+        self::assertSees('Vendor created.', $vendor);
+        $this->client->post('/' . self::SLUG . '/rates', [
+            'booth_id' => $boothId,
+            'amount' => '40.00',
+        ]);
+        $assigned = $this->client->post('/' . self::SLUG . '/assignments', [
+            'booth_id' => $boothId,
+            'vendor_id' => HtmlPage::pathId($vendor->body, self::SLUG . '/vendors'),
+            'starts_on' => ProbeMall::PERIOD_START,
+            'ends_on' => '',
+        ]);
+        self::assertSame(200, $assigned->status);
         $reference = 'chg-' . $tag;
         $charged = $this->charge([
             'booth_id' => $boothId,
@@ -181,6 +205,7 @@ final class BoothFloorMallCoverageTest extends WebTestCase
 
         $tag = bin2hex(random_bytes(3));
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'f' . $tag,
             'first_name' => 'Flo',
             'last_name' => $tag,

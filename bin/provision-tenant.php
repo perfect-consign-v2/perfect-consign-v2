@@ -15,7 +15,7 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
     loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
     $slug = $argv[1] ?? '';
     $displayName = $argv[2] ?? '';
-    if (!is_string($slug) || $slug === '' || !is_string($displayName) || $displayName === '') {
+    if ($slug === '' || $displayName === '') {
         fwrite(STDERR, "usage: php bin/provision-tenant.php <slug> <display name>\n");
         exit(1);
     }

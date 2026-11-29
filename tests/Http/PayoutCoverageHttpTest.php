@@ -290,6 +290,7 @@ final class PayoutCoverageHttpTest extends WebTestCase
     {
         $code = 'p' . bin2hex(random_bytes(3));
         $page = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Pay',
             'last_name' => $code,

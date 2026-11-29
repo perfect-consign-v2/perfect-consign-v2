@@ -44,12 +44,12 @@ final class AdminPasswordRecovery
         $this->audit->record($row['id'], $email, 'admin.password_reset_request', 'ok');
     }
 
-    public function available(string $token): bool
+    public function available(#[\SensitiveParameter] string $token): bool
     {
         return $this->tokens->available($token);
     }
 
-    public function redeem(string $token, string $password, string $confirm): void
+    public function redeem(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): void
     {
         $this->pdo->beginTransaction();
         try {
@@ -61,8 +61,10 @@ final class AdminPasswordRecovery
             if ($row === null) {
                 throw new \InvalidArgumentException('That reset link expired. Request a new one.');
             }
-            $this->saved->save($row['id'], $row['email'], $this->passwords->replacement($row['hash'], $password, $confirm));
+            // This link is spent first: the new password ends every other
+            // open link for the admin (platform.admins_expire_password_resets).
             $this->tokens->consume($locked['id']);
+            $this->saved->save($row['id'], $row['email'], $this->passwords->replacement($row['hash'], $password, $confirm));
             $this->audit->record($row['id'], $row['email'], 'admin.password_reset', 'ok');
             $this->pdo->commit();
             $this->tenants->clear();
@@ -75,13 +77,14 @@ final class AdminPasswordRecovery
         }
     }
 
-    public function change(string $adminId, string $current, string $password, string $confirm): string
+    public function change(string $adminId, #[\SensitiveParameter] string $current, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): string
     {
         $row = $this->byId($adminId);
         if ($row === null) {
             throw new \InvalidArgumentException('That password is wrong.');
         }
-        $version = $this->saved->save($adminId, $row['email'], $this->passwords->changed($current, $row['hash'], $password, $confirm));
+        $this->saved->confirmCurrent($row['email'], $current, $row['hash']);
+        $version = $this->saved->save($adminId, $row['email'], $this->passwords->replacement($row['hash'], $password, $confirm));
         $this->audit->record($adminId, $row['email'], 'admin.password_change', 'ok');
         $this->session->stamp($version);
 
@@ -90,7 +93,7 @@ final class AdminPasswordRecovery
 
     private function allow(string $email): bool
     {
-        $address = $this->request->address;
+        $address = $this->request->limitAddress();
         $this->pdo->beginTransaction();
         try {
             $lock = $this->pdo->prepare(

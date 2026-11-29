@@ -33,6 +33,8 @@ final class RentBook
      *   stats: array{due_minor: int, due_count: int, charged_minor: int, charged_count: int, owed_minor: int, owed_count: int},
      *   rows: list<array{
      *     id: string,
+     *     stay_id: ?string,
+     *     anchor: string,
      *     code: string,
      *     name: string,
      *     vendor_id: ?string,
@@ -79,6 +81,8 @@ final class RentBook
     /**
      * @param list<array{
      *   id: string,
+     *   stay_id: ?string,
+     *   anchor: string,
      *   code: string,
      *   name: string,
      *   vendor_id: ?string,
@@ -95,6 +99,8 @@ final class RentBook
      * @return array{
      *   rows: list<array{
      *     id: string,
+     *     stay_id: ?string,
+     *     anchor: string,
      *     code: string,
      *     name: string,
      *     vendor_id: ?string,
@@ -213,6 +219,8 @@ final class RentBook
     /**
      * @param list<array{
      *   id: string,
+     *   stay_id: ?string,
+     *   anchor: string,
      *   code: string,
      *   name: string,
      *   vendor_id: ?string,
@@ -228,6 +236,8 @@ final class RentBook
      * }> $rows
      * @return list<array{
      *   id: string,
+     *   stay_id: ?string,
+     *   anchor: string,
      *   code: string,
      *   name: string,
      *   vendor_id: ?string,

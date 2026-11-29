@@ -213,13 +213,13 @@ final class InventoryStore
         }
         $params[] = $id;
         $params[] = $item->sale->priceMinor;
-        $params[] = $item->vendorId;
+        $params[] = $item->vendorId === '' ? null : $item->vendorId;
         $count = $this->statements->affected(
             'UPDATE items SET ' . implode(', ', $assignments) . '
              WHERE id = ?::uuid
                AND (
                    NOT EXISTS (SELECT 1 FROM sale_lines AS sale WHERE sale.item_id = items.id)
-                   OR (price_minor = ? AND vendor_id = ?::uuid)
+                   OR (price_minor = ? AND vendor_id IS NOT DISTINCT FROM ?::uuid)
                )',
             $params
         );
@@ -268,7 +268,7 @@ final class InventoryStore
         if ($item->sale->priceMinor !== RowValue::integer($row['price_minor'] ?? null)) {
             throw new \InvalidArgumentException('That price is already on a sale.');
         }
-        if ($item->vendorId !== RowValue::string($row['vendor_id'] ?? null)) {
+        if ($item->vendorId !== (RowValue::optionalString($row['vendor_id'] ?? null) ?? '')) {
             throw new \InvalidArgumentException(
                 $this->mall->getPartyLabel('That vendor is already on a sale.', 'That consignor is already on a sale.')
             );

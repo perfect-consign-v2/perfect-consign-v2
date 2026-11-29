@@ -6,21 +6,14 @@ namespace PerfectConsign\Tests\Feature\Vendor;
 
 use PDO;
 use PerfectConsign\Bootstrap\DatabaseRole;
-use PerfectConsign\Feature\Catalog\NameListStore;
 use PerfectConsign\Feature\Company\CompanyLines;
 use PerfectConsign\Feature\Company\CompanyStore;
-use PerfectConsign\Feature\Inventory\IntakeCatalog;
-use PerfectConsign\Feature\Inventory\InventoryStore;
-use PerfectConsign\Feature\Inventory\ItemForm;
-use PerfectConsign\Feature\Inventory\StoreTake;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
-use PerfectConsign\Feature\Vendor\VendorAccount;
 use PerfectConsign\Feature\Vendor\VendorCheck;
-use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 
@@ -97,20 +90,11 @@ final class VendorCheckCoverageTest extends TestCase
     private function fromStatements(PDO $pdo, Statements $statements): VendorCheck
     {
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $links = new CatalogLinks($statements);
         $mall = new MallSettings($statements, new CompanyStore($statements, new DatabaseRole($pdo), $pdo, new CompanyLines()), new \PerfectConsign\Feature\Mall\MallDay($statements));
-        $take = new StoreTake();
-        $account = new VendorAccount(
-            $statements,
-            new \PerfectConsign\Feature\Inventory\ItemQueries($statements),
-            new ItemForm(new IntakeCatalog($statements), new NameListStore($statements, $links), $mall, $take),
-            $take
-        );
 
         return new VendorCheck(
             $statements,
             new PayoutStore($pdo, $statements, $runs, new PayoutWindow()),
-            $account,
             $mall
         );
     }

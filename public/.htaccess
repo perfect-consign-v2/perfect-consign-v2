@@ -1,6 +1,17 @@
 RewriteEngine On
 Options -Indexes
 
+# Never serve dotfiles or dot-directories (.env, .git, .htaccess, .user.ini, ...).
+# /.well-known/ stays reachable for ACME (Let's Encrypt) challenges.
+# bin/deploy-demo.sh refuses to deploy a tree without the RewriteRule below.
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule (?:^|/)\. - [F,L]
+
 # Force HTTPS (and strip www). Skip when a reverse proxy already terminated TLS.
 # Only trust X-Forwarded-Proto from allowlisted peers (mod_remoteip / unset spoofed headers).
 RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]

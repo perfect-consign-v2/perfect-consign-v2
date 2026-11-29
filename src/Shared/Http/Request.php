@@ -24,6 +24,15 @@ final class Request
     ) {
     }
 
+    /**
+     * The client as every limit counts it: see ClientAddress::limitKey().
+     * $address stays the exact address for audit rows.
+     */
+    public function limitAddress(): string
+    {
+        return ClientAddress::limitKey($this->address);
+    }
+
     public function wantsJson(): bool
     {
         return str_contains(strtolower($this->trace->accept), 'application/json');

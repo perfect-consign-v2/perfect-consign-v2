@@ -104,6 +104,7 @@ final class VendorPortalTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(3));
         $created = $this->owner->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => $first,
             'last_name' => $code,
@@ -186,6 +187,7 @@ final class VendorPortalTest extends WebTestCase
             'discount_reason' => 'damaged',
         ]);
         self::assertSees('Line discount saved.', $lined);
+        $this->owner->post('/' . self::SLUG . '/pos/buyer', ['vendor_id' => $vendorId]);
         $drawn = $this->owner->post('/' . self::SLUG . '/pos/tender', [
             'tender_role' => 'vendor_draw',
             'tender_amount' => '1.00',

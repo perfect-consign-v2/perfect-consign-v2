@@ -5,9 +5,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+PerfectConsign\Shared\Http\ErrorHandling::keepArgumentsOutOfTraces();
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-use PerfectApp\Logger\FileLogger;
+use PerfectConsign\Shared\Log\PrivateLog;
 use PerfectConsign\Shared\Jobs\DigestJob;
 use PerfectConsign\Shared\Jobs\JobAttention;
 use PerfectConsign\Shared\Jobs\JobDispatch;
@@ -50,16 +51,16 @@ $pdo = new PDO(
     $password,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
-$logDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-if (!is_dir($logDirectory) && !mkdir($logDirectory, 0755, true) && !is_dir($logDirectory)) {
-    fwrite(STDERR, "the log directory could not be created\n");
+try {
+    $logger = PrivateLog::logger(dirname(__DIR__), 'app.log');
+} catch (RuntimeException $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
     exit(1);
 }
-$logger = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'app.log');
 $queue = new JobQueue();
 $mail = new OutboundMail($logger);
 $notices = new PlatformOperatorNotice($logger);
-$gmail = new GmailSender($notices);
+$gmail = new GmailSender($notices, $logger);
 $statements = new Statements($pdo);
 $bounce = new MailBounce($statements);
 $mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail, $gmail);
@@ -94,7 +95,7 @@ $runner = new JobRunner(
     new WorkerRuns($pdo),
     new JobAttention($pdo, $mail, new PlatformMailbox($mail, $gmail, $notices), $notices),
 );
-$forever = in_array('--forever', $argv, true);
+$forever = in_array('--forever', $argv ?? [], true);
 do {
     $runner->pass('work');
     if ($forever) {

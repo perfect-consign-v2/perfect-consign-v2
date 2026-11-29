@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Bootstrap\Permission;
 use PerfectConsign\Feature\Party\PartyRecord;
 use PerfectConsign\Feature\Vendor\VendorPreview;
 use PerfectConsign\Shared\Http\View;
@@ -16,6 +17,8 @@ use PerfectConsign\Shared\Web\ListTable;
 /** @var array<string, list<array{starts_on: string, amount_minor: int}>> $rentHistories */
 
 $rentHistories ??= [];
+// A manager reads this page. Seller terms, booth stays, and the portal sign-in are the owner's (terms.edit).
+$ownerTerms = Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'terms.edit');
 $sections = [
     'Current Booths' => $vendor['current'],
     'Upcoming Booths' => $vendor['upcoming'],
@@ -60,7 +63,9 @@ $boothLine = match (count($boothCodes)) {
         <div class="row gap-2">
             <a class="btn" href="<?= View::text(VendorPreview::with('/' . $slug . '/vendor', $vendor['id'])) ?>" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-vendor"></use></svg> Open as <?= View::text($partyOne) ?></a>
             <a class="btn" href="/<?= View::text($slug) ?>/letters?vendor=<?= View::text($vendor['id']) ?>">Email</a>
+            <?php if ($ownerTerms): ?>
             <a class="btn" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/edit"><svg aria-hidden="true"><use href="#i-edit"></use></svg> Edit</a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -224,7 +229,9 @@ $boothLine = match (count($boothCodes)) {
                                     <td><a href="/<?= View::text($slug) ?>/booths#booth-<?= View::text($assignment['booth_id']) ?>"><?= View::text($assignment['booth_code']) ?></a></td>
                                     <td><?= View::date($assignment['starts_on']) ?></td>
                                     <td>
-                                        <?php if ($assignment['ends_on'] === ''): ?>
+                                        <?php if ($assignment['ends_on'] === '' && !$ownerTerms): ?>
+                                            <?= $blank ?>
+                                        <?php elseif ($assignment['ends_on'] === ''): ?>
                                             <form class="row-form" method="post" action="/<?= View::text($slug) ?>/assignments/<?= View::text($assignment['id']) ?>/end">
                                                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                                                 <label class="sr-only" for="ends-<?= View::text($assignment['id']) ?>">End date</label>
@@ -245,7 +252,7 @@ $boothLine = match (count($boothCodes)) {
                                         <?php else: ?>
                                             <div><?= View::text(View::money($assignment['rent_minor'])) ?></div>
                                         <?php endif; ?>
-                                        <?php if ($openStay): ?>
+                                        <?php if ($openStay && $ownerTerms): ?>
                                             <form class="row-form stack" method="post" action="/<?= View::text($slug) ?>/assignments/<?= View::text($assignment['id']) ?>/rent">
                                                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                                                 <label class="sr-only" for="rent-amount-<?= View::text($assignment['id']) ?>">New rent</label>
@@ -273,7 +280,7 @@ $boothLine = match (count($boothCodes)) {
             <?php endif; ?>
         </div>
 
-        <?php if (!$consignmentOnly): ?>
+        <?php if (!$consignmentOnly && $ownerTerms): ?>
         <div class="vendor-work">
             <div class="card">
                 <div class="card-head"><div class="h3">Assign a booth</div></div>
@@ -322,6 +329,7 @@ $boothLine = match (count($boothCodes)) {
             <p><button class="btn" type="submit">Add customer role</button></p>
         </div>
     </form>
+    <?php if ($ownerTerms): ?>
     <form class="card mt-6" method="post" action="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/sign-in" autocomplete="off">
         <div class="card-head"><div class="h3"><?= $consignmentOnly ? 'Consignor sign-in' : 'Vendor sign-in' ?></div></div>
         <div class="card-body stack">
@@ -350,5 +358,6 @@ $boothLine = match (count($boothCodes)) {
             <p><button class="btn" type="submit"><?= $signIn === null ? 'Add sign-in' : 'Save sign-in' ?></button></p>
         </div>
     </form>
+    <?php endif; ?>
 </article>
 <?php ListTable::assets(); ?>

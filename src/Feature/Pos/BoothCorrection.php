@@ -28,7 +28,7 @@ final class BoothCorrection
         string $itemId,
         string $toVendorId,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $toVendorId) !== 1) {
             throw new DatabaseRefusal('Choose the booth that should have been paid.');

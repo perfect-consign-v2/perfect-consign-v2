@@ -298,10 +298,13 @@ BEGIN
         clock_timestamp() + interval '30 minutes'
     );
 
-    INSERT INTO platform.owner_email_verifications (id, owner_id, token_hash, expires_at)
+    INSERT INTO platform.email_changes (id, tenant_id, account_kind, account_id, new_email, token_hash, expires_at)
     VALUES (
         verify_id,
+        mall_id,
+        'owner',
         owner_id,
+        'wipeowner@example.test',
         repeat('33', 32),
         clock_timestamp() + interval '30 minutes'
     );
@@ -323,8 +326,8 @@ BEGIN
     END;
 
     BEGIN
-        DELETE FROM platform.owner_email_verifications WHERE id = verify_id;
-        RAISE EXCEPTION 'an email verification was deleted';
+        DELETE FROM platform.email_changes WHERE id = verify_id;
+        RAISE EXCEPTION 'an email change was deleted';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             NULL;
@@ -339,8 +342,8 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM platform.password_resets WHERE id = reset_id) THEN
         RAISE EXCEPTION 'wipe removed a password reset';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM platform.owner_email_verifications WHERE id = verify_id) THEN
-        RAISE EXCEPTION 'wipe removed an email verification';
+    IF NOT EXISTS (SELECT 1 FROM platform.email_changes WHERE id = verify_id) THEN
+        RAISE EXCEPTION 'wipe removed an email change';
     END IF;
 END $$;
 

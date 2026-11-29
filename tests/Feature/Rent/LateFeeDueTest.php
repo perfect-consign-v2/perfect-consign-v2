@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 
 final class LateFeeDueTest extends TestCase
 {
-    private const BOOTH = '01900000-0000-7000-8000-0000000000b1';
+    private const STAY = '01900000-0000-7000-8000-0000000000b1';
 
     /** @var list<array{0: string, 1: string, 2: int, 3: string, 4: int}> */
     private array $posted = [];
@@ -28,7 +28,7 @@ final class LateFeeDueTest extends TestCase
         self::assertSame([], $this->posted);
 
         $this->apply('2026-10-02', $policy, $move);
-        self::assertSame([[self::BOOTH, '2026-10', 1, '2026-10-02', 1]], $this->posted);
+        self::assertSame([[self::STAY, '2026-10', 1, '2026-10-02', 1]], $this->posted);
     }
 
     public function testAMonthKeyOnItsStartDatePostsTheFirstAmount(): void
@@ -37,7 +37,7 @@ final class LateFeeDueTest extends TestCase
             $this->move('rent-charge:ab:2026-10', 1),
         ]);
 
-        self::assertSame([[self::BOOTH, '2026-10', 1, '2026-10-01', 1]], $this->posted);
+        self::assertSame([[self::STAY, '2026-10', 1, '2026-10-01', 1]], $this->posted);
     }
 
     public function testADayKeyPostsThatDay(): void
@@ -46,7 +46,7 @@ final class LateFeeDueTest extends TestCase
             $this->move('rent-charge:ab:2026-10-16', 100),
         ]);
 
-        self::assertSame([[self::BOOTH, '2026-10-16', 1, '2026-10-16', 10]], $this->posted);
+        self::assertSame([[self::STAY, '2026-10-16', 1, '2026-10-16', 10]], $this->posted);
     }
 
     public function testALeadingColonStillReadsTheMonth(): void
@@ -55,7 +55,7 @@ final class LateFeeDueTest extends TestCase
             $this->move('rent-charge::2026-10', 100),
         ]);
 
-        self::assertSame([[self::BOOTH, '2026-10', 1, '2026-10-01', 10]], $this->posted);
+        self::assertSame([[self::STAY, '2026-10', 1, '2026-10-01', 10]], $this->posted);
     }
 
     public function testASecondFeeInThePeriodUsesTheNextAmount(): void
@@ -67,8 +67,8 @@ final class LateFeeDueTest extends TestCase
         ]);
 
         self::assertSame([
-            [self::BOOTH, '2026-10', 1, '2026-10-11', 10],
-            [self::BOOTH, '2026-10', 2, '2026-10-21', 25],
+            [self::STAY, '2026-10', 1, '2026-10-11', 10],
+            [self::STAY, '2026-10', 2, '2026-10-21', 25],
         ], $this->posted);
     }
 
@@ -82,8 +82,8 @@ final class LateFeeDueTest extends TestCase
         ]);
 
         self::assertSame([
-            [self::BOOTH, '2026-10', 1, '2026-10-21', 10],
-            [self::BOOTH, '2026-11', 1, '2026-11-21', 10],
+            [self::STAY, '2026-10', 1, '2026-10-21', 10],
+            [self::STAY, '2026-11', 1, '2026-11-21', 10],
         ], $this->posted);
     }
 
@@ -95,10 +95,10 @@ final class LateFeeDueTest extends TestCase
             '2026-10-21',
             $policy,
             [$this->move('rent-charge:ab:2026-10', 100)],
-            ['late-fee:' . self::BOOTH . ':2026-10:1'],
+            ['late-fee:' . self::STAY . ':2026-10:1'],
         );
 
-        self::assertSame([[self::BOOTH, '2026-10', 2, '2026-10-21', 25]], $this->posted);
+        self::assertSame([[self::STAY, '2026-10', 2, '2026-10-21', 25]], $this->posted);
     }
 
     public function testFeesStayOffUntilThePolicyAndTheBalanceQualify(): void
@@ -112,14 +112,14 @@ final class LateFeeDueTest extends TestCase
             $this->move('rent-charge:ab:2026-10', 0),
         ]);
         $this->apply('2026-09-30', $this->policy(10, 20), $move);
-        $this->apply('2026-10-01', $this->policy(10, 20), $move, ['late-fee:' . self::BOOTH . ':2026-10:1']);
+        $this->apply('2026-10-01', $this->policy(10, 20), $move, ['late-fee:' . self::STAY . ':2026-10:1']);
 
         self::assertSame([], $this->posted);
     }
 
-    public function record(string $booth, string $period, int $ordinal, string $date, int $amount): void
+    public function record(string $stay, string $period, int $ordinal, string $date, int $amount): void
     {
-        $this->posted[] = [$booth, $period, $ordinal, $date, $amount];
+        $this->posted[] = [$stay, $period, $ordinal, $date, $amount];
     }
 
     public function testAPaidPeriodDoesNotTakeAnotherFee(): void
@@ -140,7 +140,7 @@ final class LateFeeDueTest extends TestCase
             [
                 'posting_key' => 'rent-payment:ab',
                 'source_type' => 'rent_payment',
-                'booth_id' => self::BOOTH,
+                'stay_id' => self::STAY,
                 'debit_minor' => 0,
                 'credit_minor' => 100,
             ],
@@ -199,12 +199,12 @@ final class LateFeeDueTest extends TestCase
 
             public function post(JournalDraft $draft): string
             {
-                $booth = $draft->lines[0]['subledger_ref'] ?? '';
-                $rest = substr($draft->postingKey, strlen('late-fee:' . $booth . ':'));
+                $stay = $draft->lines[0]['subledger_ref'] ?? '';
+                $rest = substr($draft->postingKey, strlen('late-fee:' . $stay . ':'));
                 $cut = strrpos($rest, ':');
                 $period = $cut === false ? $rest : substr($rest, 0, $cut);
                 $ordinal = $cut === false ? 1 : (int) substr($rest, $cut + 1);
-                $this->test->record($booth, $period, $ordinal, $draft->postingDate, $draft->lines[0]['debit']);
+                $this->test->record($stay, $period, $ordinal, $draft->postingDate, $draft->lines[0]['debit']);
 
                 return 'journal';
             }
@@ -238,7 +238,7 @@ final class LateFeeDueTest extends TestCase
         return [
             'posting_key' => $key,
             'source_type' => 'rent_charge',
-            'booth_id' => self::BOOTH,
+            'stay_id' => self::STAY,
             'debit_minor' => $debit,
             'credit_minor' => 0,
         ];

@@ -133,37 +133,49 @@ BEGIN
     END IF;
 END $$;
 
-INSERT INTO journals (
-    id, book_id, posting_key, posting_date, occurred_at, period_id,
-    currency, source_type, source_reference, description, is_reversal, reverses_journal_id,
-    debit_total_minor, credit_total_minor
-) VALUES (
-    '01900000-0000-7000-8000-0000000009c3',
-    '01900000-0000-7000-8000-000000000001',
-    'sale:cola:void', '2094-04-05', '2094-04-05 12:00:00+00',
-    '01900000-0000-7000-8000-0000000009a2',
-    'USD', 'sale', 'cola-void', 'Void the colas', true,
-    '01900000-0000-7000-8000-0000000009c1',
-    2000, 2000
-);
-INSERT INTO journal_lines (
-    journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-) VALUES (
-    '01900000-0000-7000-8000-0000000009c3',
-    '01900000-0000-7000-8000-000000000001',
-    1, '01900000-0000-7000-8000-000000000014', 2000, 0, 'vendor', '01900000-0000-7000-8000-0000000009a0'
-);
-INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-VALUES (
-    '01900000-0000-7000-8000-0000000009c3',
-    '01900000-0000-7000-8000-000000000001',
-    2, '01900000-0000-7000-8000-000000000010', 0, 2000
-);
+-- A void after a return would refund the returned piece a second time and
+-- put it back on the floor twice. It is refused; the rest is returned instead.
+DO $$
+BEGIN
+    INSERT INTO journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id,
+        currency, source_type, source_reference, description, is_reversal, reverses_journal_id,
+        debit_total_minor, credit_total_minor
+    ) VALUES (
+        '01900000-0000-7000-8000-0000000009c3',
+        '01900000-0000-7000-8000-000000000001',
+        'sale:cola:void', '2094-04-05', '2094-04-05 12:00:00+00',
+        '01900000-0000-7000-8000-0000000009a2',
+        'USD', 'sale', 'cola-void', 'Void the colas', true,
+        '01900000-0000-7000-8000-0000000009c1',
+        2000, 2000
+    );
+    INSERT INTO journal_lines (
+        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
+    ) VALUES (
+        '01900000-0000-7000-8000-0000000009c3',
+        '01900000-0000-7000-8000-000000000001',
+        1, '01900000-0000-7000-8000-000000000014', 2000, 0, 'vendor', '01900000-0000-7000-8000-0000000009a0'
+    );
+    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+    VALUES (
+        '01900000-0000-7000-8000-0000000009c3',
+        '01900000-0000-7000-8000-000000000001',
+        2, '01900000-0000-7000-8000-000000000010', 0, 2000
+    );
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'a void after a return was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a sale with a returned item cannot be voided%' THEN
+            RAISE;
+        END IF;
+END $$;
 
 DO $$
 BEGIN
-    IF (SELECT quantity FROM items WHERE id = '01900000-0000-7000-8000-0000000009a1') <> 5 THEN
-        RAISE EXCEPTION 'a void did not put the unsold units back';
+    IF (SELECT quantity FROM items WHERE id = '01900000-0000-7000-8000-0000000009a1') <> 4 THEN
+        RAISE EXCEPTION 'a refused void changed what is on hand';
     END IF;
 END $$;
 

@@ -50,8 +50,8 @@ final class StoreSignup
     public function request(
         string $storeName,
         string $email,
-        string $password,
-        string $confirm,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $confirm,
         string $clientAddress,
         string $seed,
         string $nonce,
@@ -91,7 +91,7 @@ final class StoreSignup
     /**
      * @return array{status: string, email: string, slug: string}|null
      */
-    public function state(string $token): ?array
+    public function state(#[\SensitiveParameter] string $token): ?array
     {
         if (!SignupToken::shaped($token)) {
             return null;
@@ -114,7 +114,7 @@ final class StoreSignup
      * The owner pressed the button on the emailed link. Returns the signup's
      * status afterwards, or null when the link is unknown.
      */
-    public function verify(string $token): ?string
+    public function verify(#[\SensitiveParameter] string $token): ?string
     {
         if (!SignupToken::shaped($token)) {
             return null;

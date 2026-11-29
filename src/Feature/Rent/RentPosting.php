@@ -54,7 +54,9 @@ final class RentPosting
         int $amount,
         array $tender,
         array $debits,
+        string $token = '',
     ): string {
+        $postingKey = 'rent-payment:' . ($token === '' ? $this->ledger->newId() : $token);
         if ($this->settings->isRentPrepaid()) {
             $quote = $this->payouts->quotedRun($vendorId, $today);
             if ($quote === null) {
@@ -62,7 +64,6 @@ final class RentPosting
             }
             $this->settler->chargeMissing($quote['run_id'], $vendorId);
         }
-        $id = $this->ledger->newId();
         $check = $this->minor($tender['checks']) > 0 ? trim($tender['check']) : null;
         $lines = $debits;
         foreach ($this->credits($vendorId, $amount) as $credit) {
@@ -70,9 +71,9 @@ final class RentPosting
         }
 
         return $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-payment:' . $id,
+            postingKey: $postingKey,
             postingDate: $today,
-            source: new JournalSource('rent_payment', $id, 'Rent receipt'),
+            source: new JournalSource('rent_payment', $vendorId, 'Rent receipt'),
             lines: $lines,
             sessionId: $sessionId,
             checkNumber: $check,
@@ -93,8 +94,8 @@ final class RentPosting
                 $this->ledger->roleAccount('booth_rent_receivable'),
                 0,
                 $share['amount'],
-                'booth',
-                $share['booth_id'],
+                'stay',
+                $share['stay_id'],
             );
         }
         if ($placed !== $amount || $lines === []) {

@@ -53,8 +53,17 @@ final class JobRunner
                         'error' => $error,
                     ]));
                 }
-                $this->queue->finish($this->pdo, $job['id'], $error);
                 $finished++;
+                if (!$this->queue->finish($this->pdo, $job['id'], $worker, $job['attempts'], $error)) {
+                    $this->logger->error('job lease was lost before it finished', [
+                        'kind' => $job['kind'],
+                        'tenant' => $job['tenant'],
+                        'attempt' => $job['attempts'],
+                        'error' => $error,
+                    ]);
+                    $failed++;
+                    continue;
+                }
                 if ($error !== '') {
                     $failed++;
                 }

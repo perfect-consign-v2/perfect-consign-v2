@@ -29,7 +29,7 @@ final class AdminMfaSwitch
     ) {
     }
 
-    public function turnOn(string $adminId, string $email, string $password): void
+    public function turnOn(string $adminId, string $email, #[\SensitiveParameter] string $password): void
     {
         $this->assertPassword($adminId, $email, $password);
         $this->pdo->beginTransaction();
@@ -49,7 +49,7 @@ final class AdminMfaSwitch
         ]);
     }
 
-    public function turnOff(string $adminId, string $email, string $password, string $code, int $now): void
+    public function turnOff(string $adminId, string $email, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $code, int $now): void
     {
         $this->assertPassword($adminId, $email, $password);
         if (!$this->store->hasSecret($adminId)) {
@@ -58,32 +58,12 @@ final class AdminMfaSwitch
         if ($code === '') {
             throw new \InvalidArgumentException('Enter the authenticator code to turn it off.');
         }
-        $this->failures->assertOpen($email);
-        $step = $this->step($adminId, $email, $code, $now);
-        if ($step === null) {
-            $this->failures->record($adminId, $email);
-            throw new \InvalidArgumentException('That code is wrong.');
-        }
-        $advanced = false;
-        $this->pdo->beginTransaction();
-        try {
-            $advanced = $this->store->advance($adminId, $step);
-            if (!$advanced) {
-                $this->pdo->rollBack();
-            } else {
-                $this->settings->setAdminMfaEnabled(false);
-                $this->audit->record($adminId, $email, 'admin.mfa_disabled', 'ok');
-                $this->pdo->commit();
-            }
-        } catch (\Throwable $error) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $error;
-        }
-        if (!$advanced) {
-            $this->failures->replay($adminId, $email, ['reason' => 'replay']);
-            throw new \InvalidArgumentException('That code was already used.');
+        $attempt = $this->failures->guard(
+            $email,
+            fn (): AdminMfaAttempt => $this->switchOff($adminId, $email, $code, $now),
+        );
+        if (!$attempt->opened()) {
+            throw new \InvalidArgumentException($attempt->message());
         }
         $this->logger->info('platform admin authenticator switched', [
             'email' => $email,
@@ -91,7 +71,30 @@ final class AdminMfaSwitch
         ]);
     }
 
-    private function assertPassword(string $adminId, string $email, string $password): void
+    /**
+     * Inside the failure guard: a wrong or replayed code is recorded and
+     * returned, so the record commits; only a right code turns the switch.
+     */
+    private function switchOff(string $adminId, string $email, #[\SensitiveParameter] string $code, int $now): AdminMfaAttempt
+    {
+        $step = $this->step($adminId, $email, $code, $now);
+        if ($step === null) {
+            $this->failures->record($adminId, $email);
+
+            return AdminMfaAttempt::invalid('That code is wrong.');
+        }
+        if (!$this->store->advance($adminId, $step)) {
+            $this->failures->replay($adminId, $email, ['reason' => 'replay']);
+
+            return AdminMfaAttempt::invalid('That code was already used.');
+        }
+        $this->settings->setAdminMfaEnabled(false);
+        $this->audit->record($adminId, $email, 'admin.mfa_disabled', 'ok');
+
+        return AdminMfaAttempt::success();
+    }
+
+    private function assertPassword(string $adminId, string $email, #[\SensitiveParameter] string $password): void
     {
         $mailbox = strtolower(trim($email));
         try {
@@ -112,7 +115,7 @@ final class AdminMfaSwitch
         }
     }
 
-    private function step(string $adminId, string $email, string $code, int $now): ?int
+    private function step(string $adminId, string $email, #[\SensitiveParameter] string $code, int $now): ?int
     {
         try {
             return $this->store->acceptedStep($adminId, $code, $now);

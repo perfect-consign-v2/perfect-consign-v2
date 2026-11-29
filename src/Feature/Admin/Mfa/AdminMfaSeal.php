@@ -12,7 +12,7 @@ use RuntimeException;
  */
 final class AdminMfaSeal
 {
-    public static function seal(string $plain): string
+    public static function seal(#[\SensitiveParameter] string $plain): string
     {
         if ($plain === '') {
             throw new \InvalidArgumentException('an authenticator secret is required');

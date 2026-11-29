@@ -32,7 +32,7 @@ final class ExpireDeskController
         $this->app->open($slug, true);
         $kind = $this->app->request()->field('kind');
         try {
-            $this->desk->dispose($itemId, $kind, $this->postedOn());
+            $this->desk->dispose($itemId, $kind);
             $notice = $kind === 'donate'
                 ? 'Marked donated.'
                 : $this->mall->getPartyLabel('Returned to the vendor.', 'Returned to the consignor.');
@@ -53,7 +53,7 @@ final class ExpireDeskController
             $this->desk->buy(
                 $itemId,
                 $this->app->request()->field('amount'),
-                $this->postedOn(),
+                $this->mall->today(),
                 $this->formToken(),
             );
             $this->app->redirect('/' . $slug . '/inventory/expired', 'Bought for the store.');
@@ -76,16 +76,6 @@ final class ExpireDeskController
             'formToken' => $this->formToken(),
             'today' => $this->mall->today(),
         ]);
-    }
-
-    private function postedOn(): string
-    {
-        $date = $this->app->request()->field('posted_on');
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1) {
-            return $date;
-        }
-
-        return $this->mall->today();
     }
 
     private function formToken(): string

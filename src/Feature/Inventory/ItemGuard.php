@@ -22,9 +22,22 @@ final class ItemGuard
      */
     public function accept(ItemEntry $item, ?array $current = null): void
     {
-        $this->requireVendor($item->vendorId);
+        $this->requireOwner($item);
         $this->live('brands', 'brand', $item->brandId, $this->kept($current, 'brand_id'), 'use_brand');
         $this->requireAttributes($item->attributes, $current);
+    }
+
+    /** A booth or consigned piece names a vendor in this mall. A store piece names none. */
+    private function requireOwner(ItemEntry $item): void
+    {
+        if ($item->placement !== 'store') {
+            $this->requireVendor($item->vendorId);
+
+            return;
+        }
+        if ($item->vendorId !== '') {
+            throw new \InvalidArgumentException('A store piece has no vendor.');
+        }
     }
 
     private function requireVendor(string $vendorId): void

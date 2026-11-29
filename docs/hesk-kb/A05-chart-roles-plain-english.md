@@ -1,7 +1,7 @@
 ---
 title: Chart roles in plain English
 category: Money spine
-hesk: published 2026-11-20
+hesk: published 2026-11-29
 as_of: 2026-10-25
 ---
 
@@ -28,7 +28,7 @@ Typical seeded roles:
 - **Sales-tax payable** — tax collected; payments reduce it; cannot go below zero.
 - **Vendor payable (control)** — what the mall owes consignors; subledger = vendor.
 - **Vendor receivable (control)** — what a consignor owes the mall after return/void when payable was already paid; subledger = vendor.
-- **Booth rent receivable (control)** — rent owed by booths; subledger = booth.
+- **Booth rent receivable (control)** — rent owed for each stay (one vendor on one booth); subledger = stay.
 - **Rent revenue** — credit side of a rent charge.
 - **Retained earnings** — year-end close target.
 - **Operating expense** — adjustments on non-control accounts.

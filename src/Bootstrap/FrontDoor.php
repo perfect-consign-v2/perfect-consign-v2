@@ -37,7 +37,7 @@ final class FrontDoor
         return $this->prior->redirect($slug, $leftOpen);
     }
 
-    public function signIn(string $slug, string $username, string $password, ?string $emailTried = null): bool
+    public function signIn(string $slug, string $username, #[\SensitiveParameter] string $password, ?string $emailTried = null): bool
     {
         return $this->owner->signIn($slug, $username, $password, $emailTried);
     }

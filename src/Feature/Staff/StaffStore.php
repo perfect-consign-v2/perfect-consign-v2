@@ -111,22 +111,22 @@ final class StaffStore
         return $value === true || $value === 1 || $value === '1' || $value === 't' || $value === 'true';
     }
 
-    public function addCashier(string $username, string $displayName, string $password, string $email): string
+    public function addCashier(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         return $this->add($username, $displayName, $password, $this->addresses->parse($email), 'cashier', null);
     }
 
-    public function addManager(string $username, string $displayName, string $password, string $email): string
+    public function addManager(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         return $this->add($username, $displayName, $password, $this->addresses->parse($email), 'manager', null);
     }
 
-    public function addBooks(string $username, string $displayName, string $password, string $email): string
+    public function addBooks(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         return $this->add($username, $displayName, $password, $this->addresses->parse($email), 'books', null);
     }
 
-    public function replaceCashier(string $id, string $password, string $email): void
+    public function replaceCashier(string $id, #[\SensitiveParameter] string $password, string $email): void
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Choose a cashier.');
@@ -142,7 +142,7 @@ final class StaffStore
         }
     }
 
-    public function replaceManager(string $id, string $password, string $email): void
+    public function replaceManager(string $id, #[\SensitiveParameter] string $password, string $email): void
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Choose a manager.');
@@ -158,7 +158,7 @@ final class StaffStore
         }
     }
 
-    public function replaceBooks(string $id, string $password, string $email): void
+    public function replaceBooks(string $id, #[\SensitiveParameter] string $password, string $email): void
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Choose a books login.');
@@ -174,12 +174,12 @@ final class StaffStore
         }
     }
 
-    public function addVendor(string $username, string $displayName, string $password, string $email, string $vendorId): void
+    public function addVendor(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email, string $vendorId): void
     {
         $this->saveVendor($username, $displayName, $password, $email, $vendorId);
     }
 
-    public function saveVendor(string $username, string $displayName, string $password, string $email, string $vendorId): bool
+    public function saveVendor(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email, string $vendorId): bool
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $vendorId) !== 1) {
             throw new \InvalidArgumentException('Choose a vendor.');
@@ -241,7 +241,7 @@ final class StaffStore
         ];
     }
 
-    private function add(string $username, string $displayName, string $password, string $email, string $role, ?string $vendorId): string
+    private function add(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email, string $role, ?string $vendorId): string
     {
         $prepared = $this->prepared($username, $displayName, $password);
         $rows = $this->statements->bound(
@@ -261,7 +261,7 @@ final class StaffStore
     /**
      * @return array{username: string, displayName: string, hash: string}
      */
-    private function prepared(string $username, string $displayName, string $password): array
+    private function prepared(string $username, string $displayName, #[\SensitiveParameter] string $password): array
     {
         $username = strtolower(trim($username));
         $displayName = trim($displayName);

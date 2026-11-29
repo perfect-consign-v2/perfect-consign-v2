@@ -64,7 +64,7 @@ final class TicketTenders
     public function apply(string $ticketId, string $role, int $amount, string $reference, int $due): void
     {
         $this->openRole($ticketId, $role, $amount);
-        $reference = $this->reference($role, $reference);
+        $reference = $this->reference($role, $role === 'vendor_draw' ? $this->buyer($ticketId) : $reference);
         $this->room($ticketId, $role, $amount, $due);
         $this->cap($role, $reference, $amount);
         $this->statements->change(
@@ -150,6 +150,20 @@ final class TicketTenders
         if ($sum > $due + 2) {
             throw new DatabaseRefusal('a sale debits the sold prices plus tax');
         }
+    }
+
+    /**
+     * A vendor draw pays from the buyer's own sales, so the vendor is the one
+     * named on the ticket, never one sent with the tender.
+     */
+    private function buyer(string $ticketId): string
+    {
+        $rows = $this->statements->bound(
+            'SELECT buyer_id::text AS buyer_id FROM tickets WHERE id = ?::uuid',
+            [$ticketId]
+        );
+
+        return RowValue::string(is_string($rows[0]['buyer_id'] ?? null) ? $rows[0]['buyer_id'] : '');
     }
 
     private function cap(string $role, string $reference, int $amount): void

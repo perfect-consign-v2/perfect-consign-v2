@@ -19,7 +19,7 @@ final class GmailSenderCoverageTest extends TestCase
         $admin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_PLATFORM_ADMIN_EMAIL');
         try {
-            $sender = new GmailSender(new PlatformOperatorNotice($this->logger($logged)));
+            $sender = new GmailSender(new PlatformOperatorNotice($this->logger($logged)), $this->logger($logged));
             $sender->send(
                 $this->account($stand['port']),
                 'buyer@mall.test',
@@ -47,7 +47,7 @@ final class GmailSenderCoverageTest extends TestCase
         $admin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_PLATFORM_ADMIN_EMAIL');
         try {
-            $sender = new GmailSender(new PlatformOperatorNotice($this->logger($logged)));
+            $sender = new GmailSender(new PlatformOperatorNotice($this->logger($logged)), $this->logger($logged));
             $sender->send(
                 $this->account($stand['port']),
                 'buyer@mall.test',

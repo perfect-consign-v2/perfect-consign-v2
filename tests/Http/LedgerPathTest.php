@@ -24,7 +24,6 @@ final class LedgerPathTest extends WebTestCase
         $client->post('/' . self::SLUG . '/pos/discard', []);
         $vendor = $this->vendor($client, 'ada-' . bin2hex(random_bytes(3)) . '@example.test');
         $hat = $this->item($client, $vendor, 'Hat ' . bin2hex(random_bytes(2)));
-        $hatId = $this->itemId($client, $hat['code']);
         $item = $this->item($client, $vendor, 'Coat ' . bin2hex(random_bytes(2)));
         $scan = $client->postJson('/' . self::SLUG . '/pos/scan', ['scan' => $item['code']]);
         self::assertSame(200, $scan->status);
@@ -48,15 +47,6 @@ final class LedgerPathTest extends WebTestCase
         self::assertSame($number, $replay['journal_no'] ?? null, $again->status . ' ' . $again->body);
 
         $forgedKey = $this->uuid();
-        $held = $client->postJson('/' . self::SLUG . '/pos/snap', [
-            'posting_key' => $forgedKey,
-            'item_id' => $hatId,
-            'price' => '1.00',
-            'tax' => '0.00',
-            'quantity' => '1',
-        ]);
-        self::assertSame(422, $held->status);
-        self::assertStringContainsString('that snap is not on this register', $held->body);
         $refused = $client->postJson('/' . self::SLUG . '/pos/sync', ['posting_key' => $forgedKey]);
         self::assertSame(422, $refused->status);
         self::assertStringContainsString('that snap is not on this register', $refused->body);
@@ -141,6 +131,7 @@ final class LedgerPathTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(3));
         $page = $client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -170,22 +161,6 @@ final class LedgerPathTest extends WebTestCase
         self::assertSees('Item created.', $created);
 
         return ['code' => $code, 'description' => $description];
-    }
-
-    private function itemId(FormClient $client, string $code): string
-    {
-        $client->post('/' . self::SLUG . '/pos/discard', []);
-        $scan = $client->postJson('/' . self::SLUG . '/pos/scan', ['scan' => $code]);
-        $ticket = $this->payload($scan->body);
-        $lines = $ticket['ticket']['lines'] ?? null;
-        self::assertIsArray($lines);
-        $line = $lines[0] ?? null;
-        self::assertIsArray($line);
-        $id = $line['item_id'] ?? '';
-        self::assertIsString($id);
-        $client->post('/' . self::SLUG . '/pos/discard', []);
-
-        return $id;
     }
 
     /**

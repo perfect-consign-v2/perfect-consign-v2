@@ -13,11 +13,12 @@ use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
+use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
 final class LateFeeTest extends TestCase
 {
-    public function testALateFeeNeedsABoothAndADate(): void
+    public function testALateFeeNeedsAStayAndADate(): void
     {
         $pdo = $this->createStub(PDO::class);
         $statements = new Statements($pdo);
@@ -25,9 +26,9 @@ final class LateFeeTest extends TestCase
 
         try {
             $fee->post('booth', '2026-10', '2026-10-01', 150);
-            self::fail('a late fee without a booth was accepted');
+            self::fail('a late fee without a stay was accepted');
         } catch (DatabaseRefusal $error) {
-            self::assertSame('Choose a booth.', $error->getMessage());
+            self::assertSame('Choose a stay.', $error->getMessage());
         }
 
         try {
@@ -65,11 +66,17 @@ final class LateFeeTest extends TestCase
                 'INSERT INTO booths (id, code, name) VALUES (?::uuid, ?, ?)',
                 [$boothId, 'W' . substr(str_replace('-', '', $boothId), 0, 12), 'Waive booth'],
             );
-            $posted = $fee->post($boothId, '2026-10', '2026-10-01', 2500);
+            $vendorId = SeedVendor::create($statements, 'waive-' . substr(str_replace('-', '', $boothId), 20), 'Wave', 'Vendor');
+            $stayId = $ledger->newId();
+            $statements->change(
+                'INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on) VALUES (?::uuid, ?::uuid, ?::uuid, ?::date)',
+                [$stayId, $boothId, $vendorId, '2026-10-01'],
+            );
+            $posted = $fee->post($stayId, '2026-10', '2026-10-01', 2500);
             $reversal = $fee->waive($posted, '2026-10-02', 'Rain check');
             $noted = $statements->bound('SELECT description FROM journals WHERE id = ?::uuid', [$reversal]);
             self::assertSame('Late fee waived. Rain check', RowValue::string($noted[0]['description'] ?? null));
-            $plain = $fee->post($boothId, '2026-11', '2026-11-01', 1000);
+            $plain = $fee->post($stayId, '2026-11', '2026-11-01', 1000);
             $again = $fee->waive($plain, '2026-11-01', '   ');
             $blank = $statements->bound('SELECT description FROM journals WHERE id = ?::uuid', [$again]);
             self::assertSame('Late fee waived', RowValue::string($blank[0]['description'] ?? null));

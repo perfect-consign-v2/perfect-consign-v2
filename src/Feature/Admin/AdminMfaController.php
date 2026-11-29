@@ -129,7 +129,7 @@ final class AdminMfaController
         }
     }
 
-    private function showEnroll(string $secret, string $grouped, string $email, ?string $error): void
+    private function showEnroll(#[\SensitiveParameter] string $secret, string $grouped, string $email, ?string $error): void
     {
         $this->app->showGuest('Feature/Admin/mfa-enroll', [
             'title' => 'Authenticator',

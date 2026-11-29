@@ -25,14 +25,11 @@ fi
 
 export PATH="$(dirname -- "$php_bin"):${PATH:-}"
 
-deploy_key="${HOME}/.ssh/github_deploy"
-if [[ ! -f "$deploy_key" ]]; then
-    echo "seed-demo: ${deploy_key} is missing" >&2
-    exit 1
-fi
-
-export GIT_TERMINAL_PROMPT=0
-export GIT_SSH_COMMAND="ssh -i $(printf '%q' "$deploy_key") -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+# Same deploy-key and dotfile checks as deploy-demo.sh (DEPLOY_KEY overrides
+# ~/.ssh/github_deploy); sets GIT_SSH_COMMAND for the fetch below.
+# shellcheck source=bin/deploy-guard.sh
+source "${root}/bin/deploy-guard.sh"
+deploy_guard seed-demo "$root"
 
 git fetch origin master
 tip=$(git rev-parse origin/master)

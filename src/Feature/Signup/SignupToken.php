@@ -21,12 +21,12 @@ final class SignupToken
         return ['token' => $token, 'hash' => self::hash($token)];
     }
 
-    public static function hash(string $token): string
+    public static function hash(#[\SensitiveParameter] string $token): string
     {
         return hash('sha256', $token);
     }
 
-    public static function shaped(string $token): bool
+    public static function shaped(#[\SensitiveParameter] string $token): bool
     {
         return preg_match('/^' . self::PATTERN . '$/', $token) === 1;
     }

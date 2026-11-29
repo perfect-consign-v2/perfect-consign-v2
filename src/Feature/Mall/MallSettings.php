@@ -135,7 +135,7 @@ final class MallSettings
         return is_string($password) && $password !== '';
     }
 
-    public function setReceiptMail(string $via, string $address, string $password): void
+    public function setReceiptMail(string $via, string $address, #[\SensitiveParameter] string $password): void
     {
         (new ReceiptMailSettings($this->statements))->save($via, $address, $password);
     }

@@ -31,11 +31,11 @@ final class PayoutSettler
         $posted = [];
         foreach ($this->payouts->missingCharges($runId, $vendorId) as $charge) {
             $posted[] = $this->ledger->post(new JournalDraft(
-                postingKey: 'rent-charge:' . $charge['booth_id'] . ':' . $charge['month'],
+                postingKey: 'rent-charge:' . $charge['stay_id'] . ':' . $charge['month'],
                 postingDate: $charge['posting_date'],
-                source: new JournalSource('rent_charge', $charge['booth_id'] . ':' . $charge['month'], 'Rent charge'),
+                source: new JournalSource('rent_charge', $charge['stay_id'] . ':' . $charge['month'], 'Rent charge'),
                 lines: [
-                    PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $charge['amount'], 0, 'booth', $charge['booth_id']),
+                    PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $charge['amount'], 0, 'stay', $charge['stay_id']),
                     PostedLines::entry($this->ledger->roleAccount('rent_revenue'), 0, $charge['amount'], null, null),
                 ],
             ));
@@ -80,8 +80,8 @@ final class PayoutSettler
             PostedLines::entry($this->ledger->roleAccount('vendor_payable'), $applied, 0, 'vendor', $vendorId),
         ];
         $left = $applied;
-        foreach ($this->payouts->boothRent($vendorId) as $booth) {
-            $take = min($left, $booth['open_minor']);
+        foreach ($this->payouts->stayRent($vendorId) as $stay) {
+            $take = min($left, $stay['open_minor']);
             if ($take <= 0) {
                 continue;
             }
@@ -89,13 +89,13 @@ final class PayoutSettler
                 $this->ledger->roleAccount('booth_rent_receivable'),
                 0,
                 $take,
-                'booth',
-                $booth['booth_id']
+                'stay',
+                $stay['stay_id']
             );
             $left -= $take;
         }
         if ($left !== 0) {
-            throw new DatabaseRefusal('the settlement does not match the open booth rent');
+            throw new DatabaseRefusal('the settlement does not match the open stay rent');
         }
 
         return $this->ledger->post(new JournalDraft(

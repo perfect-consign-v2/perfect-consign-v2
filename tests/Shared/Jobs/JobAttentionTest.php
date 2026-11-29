@@ -119,7 +119,7 @@ final class JobAttentionTest extends TestCase
         return new JobAttention(
             $pdo,
             $mail,
-            new PlatformMailbox($mail, new GmailSender($notices), $notices),
+            new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices),
             $notices,
         );
     }

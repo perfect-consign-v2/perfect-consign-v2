@@ -13,7 +13,7 @@ final class BackupConnection
         public readonly string $port,
         public readonly string $database,
         public readonly string $user,
-        public readonly string $password,
+        #[\SensitiveParameter] public readonly string $password,
     ) {
         if (preg_match('/^[A-Za-z0-9._-]+$/', $host) !== 1) {
             throw new BackupException('database host is invalid');
@@ -88,7 +88,7 @@ final class BackupConnection
         string $portKey,
         string $databaseKey,
         string $user,
-        string $passwordKey,
+        #[\SensitiveParameter] string $passwordKey,
     ): self {
         $host = getenv($hostKey);
         $port = getenv($portKey);

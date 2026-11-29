@@ -40,7 +40,7 @@ final class TenderSplit
      *     cash: int
      * }
      */
-    public function read(Request $request): array
+    public function read(Request $request, string $buyerId): array
     {
         $lines = [];
         $sum = 0;
@@ -61,7 +61,7 @@ final class TenderSplit
                     throw new DatabaseRefusal('a check sale needs a check number');
                 }
             }
-            $lines[] = $this->debit($request, $role, $minor);
+            $lines[] = $this->debit($request, $role, $minor, $buyerId);
             $sum += $minor;
         }
         if ($lines === []) {
@@ -133,10 +133,10 @@ final class TenderSplit
     /**
      * @return array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}
      */
-    private function debit(Request $request, string $role, int $amount): array
+    private function debit(Request $request, string $role, int $amount, string $buyerId): array
     {
         if ($role === 'vendor_draw') {
-            $vendor = $request->field('vendor_id');
+            $vendor = $buyerId;
             if (preg_match('/^[0-9a-fA-F-]{36}$/', $vendor) !== 1) {
                 throw new DatabaseRefusal(
                     $this->mall->getPartyLabel('Choose a vendor.', 'Choose a consignor.')

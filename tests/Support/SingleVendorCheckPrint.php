@@ -22,6 +22,7 @@ final class SingleVendorCheckPrint
         self::openRegister($client, $slug);
         $code = 'p' . bin2hex(random_bytes(3));
         $created = $client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Pay',
             'last_name' => $code,

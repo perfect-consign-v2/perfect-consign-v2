@@ -45,29 +45,29 @@ final class LateFeeDue
         $effective = $policy['effective'] !== '' ? $policy['effective'] : $today;
         foreach ($this->due($today, $policy['grace'], $effective) as $fee) {
             $amount = $fee['ordinal'] === 1 ? $first : $next;
-            $this->fees->post($fee['booth'], $fee['period'], $fee['date'], $amount, $fee['ordinal']);
+            $this->fees->post($fee['stay'], $fee['period'], $fee['date'], $amount, $fee['ordinal']);
         }
     }
 
     /**
-     * @return list<array{booth: string, period: string, ordinal: int, date: string}>
+     * @return list<array{stay: string, period: string, ordinal: int, date: string}>
      */
     private function due(string $today, int $grace, string $effective): array
     {
         $posted = $this->postedKeys();
         $due = [];
-        foreach ($this->byBooth() as $booth => $book) {
+        foreach ($this->byStay() as $stay => $book) {
             foreach ($this->unpaid($book['charges'], $book['credit']) as $period) {
                 if ($period['left'] < 1 || $period['start'] < $effective) {
                     continue;
                 }
                 foreach ($this->slots($period['start'], $today, $grace) as $index => $date) {
                     $ordinal = $index + 1;
-                    $key = 'late-fee:' . $booth . ':' . $period['period'] . ':' . $ordinal;
+                    $key = 'late-fee:' . $stay . ':' . $period['period'] . ':' . $ordinal;
                     if (isset($posted[$key])) {
                         continue;
                     }
-                    $due[] = ['booth' => $booth, 'period' => $period['period'], 'ordinal' => $ordinal, 'date' => $date];
+                    $due[] = ['stay' => $stay, 'period' => $period['period'], 'ordinal' => $ordinal, 'date' => $date];
                 }
             }
         }
@@ -114,20 +114,22 @@ final class LateFeeDue
     }
 
     /**
+     * Each stay's own rent: its charges and every credit to it, whenever posted.
+     *
      * @return array<string, array{charges: list<array{period: string, start: string, left: int}>, credit: int}>
      */
-    private function byBooth(): array
+    private function byStay(): array
     {
         $books = [];
         foreach ($this->moves() as $move) {
-            $booth = RowValue::optionalString($move['booth_id'] ?? null);
-            if ($booth === null) {
+            $stay = RowValue::optionalString($move['stay_id'] ?? null);
+            if ($stay === null) {
                 continue;
             }
-            if (!isset($books[$booth])) {
-                $books[$booth] = ['charges' => [], 'credit' => 0];
+            if (!isset($books[$stay])) {
+                $books[$stay] = ['charges' => [], 'credit' => 0];
             }
-            $books[$booth]['credit'] += RowValue::integer($move['credit_minor'] ?? null);
+            $books[$stay]['credit'] += RowValue::integer($move['credit_minor'] ?? null);
             $period = $this->rentPeriod(RowValue::string($move['posting_key'] ?? null));
             if ($period === null || RowValue::string($move['source_type'] ?? null) !== 'rent_charge') {
                 continue;
@@ -135,7 +137,7 @@ final class LateFeeDue
             if (RowValue::integer($move['debit_minor'] ?? null) < 1) {
                 continue;
             }
-            $books[$booth]['charges'][] = [
+            $books[$stay]['charges'][] = [
                 'period' => $period['period'],
                 'start' => $period['start'],
                 'left' => RowValue::integer($move['debit_minor'] ?? null),
@@ -151,12 +153,12 @@ final class LateFeeDue
     private function moves(): array
     {
         return $this->statements->rows(
-            "SELECT posted.posting_key, posted.source_type, line.subledger_ref AS booth_id,
+            "SELECT posted.posting_key, posted.source_type, line.subledger_ref AS stay_id,
                     line.debit_minor, line.credit_minor
              FROM journals AS posted
              JOIN journal_lines AS line ON line.journal_id = posted.id
              JOIN chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-             WHERE line.subledger_type = 'booth'
+             WHERE line.subledger_type = 'stay'
                AND NOT posted.is_reversal
                AND NOT EXISTS (
                    SELECT 1 FROM journals AS reversal WHERE reversal.reverses_journal_id = posted.id

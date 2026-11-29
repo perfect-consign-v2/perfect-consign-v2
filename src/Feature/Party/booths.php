@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Bootstrap\Permission;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Web\ListTable;
 
@@ -19,6 +20,8 @@ use PerfectConsign\Shared\Web\ListTable;
 /** @var list<array{id: string, code: string, name: string, location: ?string, width: int, depth: int, status: string, status_label: string, vendor_id: ?string, vendor_name: ?string, status_tip: ?string, incoming_vendor_id: ?string, incoming_vendor_code: ?string, incoming_tip: ?string, rent_minor: ?int, open_minor: ?int, placed: bool, deletable: bool}> $booths */
 
 $blank = '—';
+// A booth's rent and whether it is offered are the owner's (terms.edit). A manager reads this list.
+$ownerTerms = Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'terms.edit');
 $list = '/' . $slug . '/booths';
 $sellerPrefix = is_string($sellerPrefix ?? null) && $sellerPrefix !== '' ? $sellerPrefix : 'vendors';
 $sellerBase = '/' . $slug . '/' . $sellerPrefix;
@@ -45,7 +48,9 @@ $legend = [
         <h1 class="h1">Booths</h1>
         <p class="muted">Who holds each booth, what it costs, and whether it sits on the map.</p>
     </div>
+    <?php if ($ownerTerms): ?>
     <a class="btn btn-primary" href="/<?= View::text($slug) ?>/booths/new"><svg aria-hidden="true"><use href="#i-plus"></use></svg> New booth</a>
+    <?php endif; ?>
 </div>
 
 <?php if ($mallTotal === 0): ?>
@@ -127,7 +132,11 @@ $legend = [
                     $delete = $list . '?' . http_build_query($ask);
                     ?>
                     <tr id="booth-<?= View::text($booth['id']) ?>">
+                        <?php if ($ownerTerms): ?>
                         <td><a class="strong" href="/<?= View::text($slug) ?>/booths/<?= View::text($booth['id']) ?>/edit"><?= View::text($booth['code']) ?></a></td>
+                        <?php else: ?>
+                        <td class="strong"><?= View::text($booth['code']) ?></td>
+                        <?php endif; ?>
                         <td><?= View::text($booth['name']) ?></td>
                         <td>
                             <?php if (($booth['location'] ?? '') === ''): ?>
@@ -176,6 +185,7 @@ $legend = [
                             <?php endif; ?>
                         </td>
                         <td class="row gap-2">
+                            <?php if ($ownerTerms): ?>
                             <a class="btn btn-sm btn-ghost" href="/<?= View::text($slug) ?>/booths/<?= View::text($booth['id']) ?>/edit"><svg aria-hidden="true"><use href="#i-edit"></use></svg> Edit</a>
                             <?php if ($visibility === 'inactive'): ?>
                                 <form class="row" method="post" action="/<?= View::text($slug) ?>/booths/<?= View::text($booth['id']) ?>/active">
@@ -199,6 +209,7 @@ $legend = [
                                 </form>
                             <?php elseif ($booth['deletable']): ?>
                                 <a class="btn btn-sm" href="<?= View::text($delete) ?>"><svg aria-hidden="true"><use href="#i-trash"></use></svg> Delete</a>
+                            <?php endif; ?>
                             <?php endif; ?>
                         </td>
                     </tr>

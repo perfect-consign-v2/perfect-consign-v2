@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace PerfectConsign\Tests\Feature\Password;
 
 use PerfectConsign\Bootstrap\SignInDevice;
+use PerfectConsign\Feature\Password\CurrentPasswordCheck;
 use PerfectConsign\Feature\Password\LoginAccounts;
 use PerfectConsign\Feature\Password\OwnPassword;
 use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\PasswordController;
-use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInDevices;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
+use PerfectConsign\Tests\Support\EmailChangeKit;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\SignInTestKit;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -42,13 +44,16 @@ final class PasswordDeviceRemoveTest extends TestCase
 
     private function controller(MallDoor $door): PasswordController
     {
+        $passwords = new OwnPassword($door->pdo, $door->roles, new PasswordChoice(), new CurrentPasswordCheck(SignInTestKit::gate($door->pdo)));
+
         return new PasswordController(
             $door->app,
-            new OwnPassword($door->pdo, $door->roles, new PasswordChoice(), new RecoveryAddress()),
+            $passwords,
             new LoginAccounts($door->pdo, $door->roles),
             $door->actor,
             QuietAudit::journal($door->statements, $door->actor),
             new SignInDevices($door->pdo, new SignInDevice([], false), $door->roles),
+            EmailChangeKit::request($door->pdo, $door->roles, $door->statements, $passwords),
         );
     }
 }

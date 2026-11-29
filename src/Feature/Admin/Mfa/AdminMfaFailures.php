@@ -11,6 +11,14 @@ use PerfectConsign\Shared\Http\Request;
 use PDO;
 use Psr\Log\LoggerInterface;
 
+/**
+ * Authenticator-code limits for the platform admin: five wrong codes for one
+ * admin from one client, forty from one client across admins, or twenty for
+ * one admin from anywhere, inside fifteen minutes. guard() runs the check, the
+ * code check, and the failure record in one transaction that holds an
+ * advisory lock on the admin email and one on the client, so a parallel burst
+ * waits its turn instead of passing the limit together.
+ */
 final class AdminMfaFailures
 {
     public function __construct(
@@ -22,7 +30,42 @@ final class AdminMfaFailures
     ) {
     }
 
-    public function assertOpen(string $email): void
+    /**
+     * Runs $work as one locked attempt for this admin email and this client.
+     * $work must report a wrong code by recording it and returning, not by
+     * throwing: a throw rolls the attempt back, failure row included.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function guard(string $email, callable $work): mixed
+    {
+        $own = !$this->pdo->inTransaction();
+        if ($own) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $lock = $this->pdo->prepare(
+                'SELECT pg_advisory_xact_lock(87251, hashtext(?::text)), pg_advisory_xact_lock(87252, hashtext(?::text))'
+            );
+            $lock->execute([$email, $this->request->limitAddress()]);
+            $this->assertOpen($email);
+            $result = $work();
+            if ($own) {
+                $this->pdo->commit();
+            }
+
+            return $result;
+        } catch (\Throwable $error) {
+            if ($own && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function assertOpen(string $email): void
     {
         if ($this->recentForPair($email) >= 5) {
             $this->locked($email, 'pair');
@@ -41,7 +84,7 @@ final class AdminMfaFailures
         $failed = $this->pdo->prepare(
             'INSERT INTO platform.admin_mfa_failures (email, client_address) VALUES (?, ?)'
         );
-        $failed->execute([$email, $this->request->address]);
+        $failed->execute([$email, $this->request->limitAddress()]);
         $this->audit->record($adminId, $email, 'admin.mfa_refused', 'refused');
         $this->logger->info('platform admin authenticator refused', ['email' => $email]);
     }
@@ -76,7 +119,7 @@ final class AdminMfaFailures
                AND client_address = ?
                AND failed_at > clock_timestamp() - interval '15 minutes'"
         );
-        $recent->execute([$email, $this->request->address]);
+        $recent->execute([$email, $this->request->limitAddress()]);
 
         return (int) $recent->fetchColumn();
     }
@@ -89,7 +132,7 @@ final class AdminMfaFailures
              WHERE client_address = ?
                AND failed_at > clock_timestamp() - interval '15 minutes'"
         );
-        $recent->execute([$this->request->address]);
+        $recent->execute([$this->request->limitAddress()]);
 
         return (int) $recent->fetchColumn();
     }

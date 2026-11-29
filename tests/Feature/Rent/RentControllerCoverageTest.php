@@ -69,6 +69,8 @@ final class RentControllerCoverageTest extends TestCase
 
     private const BOOTH = '01900000-0000-7000-8000-0000000000b1';
 
+    private const STAY = '01900000-0000-7000-8000-0000000000c1';
+
     private const FEE = '01900000-0000-7000-8000-0000000000d1';
 
     private const DRAWER = '01900000-0000-7000-8000-0000000000e1';
@@ -157,6 +159,7 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $bad = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', ['vendor' => self::VENDOR, 'booth' => self::BOOTH], [
+                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => 'nope',
@@ -168,6 +171,7 @@ final class RentControllerCoverageTest extends TestCase
         $waived = $this->redirect(function (): void {
             $this->fees = true;
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
+                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'waive' => [self::FEE],
@@ -181,6 +185,7 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $this->redirect(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
+                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => '50.00',
@@ -238,6 +243,7 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $paid = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
+                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => '10.00',
@@ -340,7 +346,7 @@ final class RentControllerCoverageTest extends TestCase
         $ledger->method('reversed')->willReturn(false);
         $ledger->method('journal')->willReturn([
             'source_type' => 'late_fee',
-            'source_reference' => self::BOOTH . ':2026-06',
+            'source_reference' => self::STAY . ':2026-06:1',
             'is_reversal' => false,
             'posting_date' => '2026-06-01',
         ]);
@@ -349,8 +355,8 @@ final class RentControllerCoverageTest extends TestCase
                 'account_id' => self::ACCOUNT,
                 'debit_minor' => 5000,
                 'credit_minor' => 0,
-                'subledger_type' => 'booth',
-                'subledger_ref' => self::BOOTH,
+                'subledger_type' => 'stay',
+                'subledger_ref' => self::STAY,
             ],
             [
                 'account_id' => self::ACCOUNT,
@@ -609,6 +615,7 @@ final class RentControllerCoverageTest extends TestCase
                     'starts_on' => '2026-01-01',
                     'booth' => 'A1',
                     'booth_id' => self::BOOTH,
+                    'stay_id' => self::STAY,
                     'debit_minor' => 5000,
                     'credit_minor' => 0,
                 ]];
@@ -616,8 +623,8 @@ final class RentControllerCoverageTest extends TestCase
             if (str_contains($sql, 'amount_minor') && str_contains($sql, 'LIMIT 1')) {
                 return $this->cover ? [['amount_minor' => 10000]] : [];
             }
-            if (str_contains($sql, 'starts_on') && str_contains($sql, 'LIMIT 1')) {
-                return $this->cover ? [['starts_on' => '2026-01-01']] : [];
+            if (str_contains($sql, 'assignment.id::text AS id')) {
+                return $this->cover ? [['id' => self::STAY, 'starts_on' => '2026-01-01']] : [];
             }
             if (str_contains($sql, "source_type = 'rent_payment'") && $this->slip) {
                 return [[

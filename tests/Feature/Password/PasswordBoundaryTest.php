@@ -7,12 +7,14 @@ namespace PerfectConsign\Tests\Feature\Password;
 use PDO;
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Shared\Mail\SealedSecret;
+use PerfectConsign\Feature\Password\CurrentPasswordCheck;
 use PerfectConsign\Feature\Password\LoginAccount;
 use PerfectConsign\Feature\Password\LoginAccounts;
 use PerfectConsign\Feature\Password\OwnPassword;
 use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
+use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetLetter;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Feature\Password\ResetRequests;
@@ -21,6 +23,7 @@ use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PerfectConsign\Tests\Support\MailTestKit;
+use PerfectConsign\Tests\Support\SignInTestKit;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use ReflectionMethod;
@@ -261,12 +264,17 @@ final class PasswordBoundaryTest extends TestCase
 
     public function testAResetTokenRollbackLeavesAnIdleConnection(): void
     {
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('inTransaction')->willReturn(false);
-        $tokens = new ResetTokens($pdo);
         $roll = new ReflectionMethod(ResetTokens::class, 'rollback');
-        $roll->invoke($tokens);
-        self::assertTrue(true);
+
+        $idle = $this->createMock(PDO::class);
+        $idle->method('inTransaction')->willReturn(false);
+        $idle->expects($this->never())->method('rollBack');
+        $roll->invoke(new ResetTokens($idle));
+
+        $open = $this->createMock(PDO::class);
+        $open->method('inTransaction')->willReturn(true);
+        $open->expects($this->once())->method('rollBack')->willReturn(true);
+        $roll->invoke(new ResetTokens($open));
     }
 
     public function testStaffEmailAndHashBoundaries(): void
@@ -279,15 +287,10 @@ final class PasswordBoundaryTest extends TestCase
         $pdo = $this->createStub(PDO::class);
         $pdo->method('exec')->willReturn(1);
         $pdo->method('prepare')->willReturn($found);
-        $own = new OwnPassword(
-            $pdo,
-            new DatabaseRole($pdo),
-            new PasswordChoice(),
-            new RecoveryAddress(),
-        );
+        $emails = new SignInEmail($pdo, new DatabaseRole($pdo));
         $tenant = $this->tenant();
         try {
-            $own->emailStaff($tenant, '01900000-0000-7000-8000-0000000000c1', 'current-pass', 'staff@example.com');
+            $emails->store($tenant, 'staff', '01900000-0000-7000-8000-0000000000c1', 'staff@example.com');
             self::fail('a missing staff row saved an email');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
@@ -302,10 +305,10 @@ final class PasswordBoundaryTest extends TestCase
             $empty,
             new DatabaseRole($empty),
             new PasswordChoice(),
-            new RecoveryAddress(),
+            new CurrentPasswordCheck(SignInTestKit::gate(SignInTestKit::openPdo())),
         );
         try {
-            $blank->changeStaff($tenant, '01900000-0000-7000-8000-0000000000c1', 'current-pass', 'next-pass1', 'next-pass1');
+            $blank->changeStaff($tenant, '01900000-0000-7000-8000-0000000000c1', 'next-pass1', 'next-pass1');
             self::fail('a missing hash was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
@@ -320,10 +323,10 @@ final class PasswordBoundaryTest extends TestCase
             $versionPdo,
             new DatabaseRole($versionPdo),
             new PasswordChoice(),
-            new RecoveryAddress(),
+            new CurrentPasswordCheck(SignInTestKit::gate(SignInTestKit::openPdo())),
         );
         try {
-            $versioned->changeStaff($tenant, '01900000-0000-7000-8000-0000000000c1', 'current-pass', 'next-pass1', 'next-pass1');
+            $versioned->changeStaff($tenant, '01900000-0000-7000-8000-0000000000c1', 'next-pass1', 'next-pass1');
             self::fail('a non-numeric credentials version was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
@@ -340,14 +343,9 @@ final class PasswordBoundaryTest extends TestCase
         $pdo = $this->createStub(PDO::class);
         $pdo->method('exec')->willReturn(1);
         $pdo->method('prepare')->willReturn($statement);
-        $own = new OwnPassword(
-            $pdo,
-            new DatabaseRole($pdo),
-            new PasswordChoice(),
-            new RecoveryAddress(),
-        );
+        $emails = new SignInEmail($pdo, new DatabaseRole($pdo));
         try {
-            $own->emailOwner($this->tenant(), '01900000-0000-7000-8000-0000000000c1', 'current-pass', 'owner@example.com');
+            $emails->store($this->tenant(), 'owner', '01900000-0000-7000-8000-0000000000c1', 'owner@example.com');
             self::fail('a missing owner row saved an email');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());

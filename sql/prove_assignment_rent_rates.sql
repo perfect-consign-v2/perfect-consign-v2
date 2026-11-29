@@ -97,13 +97,13 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-00000000ea05',
     '01900000-0000-7000-8000-000000000001',
-    'rent-charge:01900000-0000-7000-8000-00000000ea03:2098-03',
+    'rent-charge:01900000-0000-7000-8000-00000000ea04:2098-03',
     '2098-03-01',
     '2098-03-01 12:00:00+00',
     '01900000-0000-7000-8000-00000000ea01',
     'USD',
     'rent_charge',
-    'ea03:2098-03',
+    '01900000-0000-7000-8000-00000000ea04:2098-03',
     'March rent before the raise',
     10000,
     10000
@@ -118,8 +118,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     10000,
     0,
-    'booth',
-    '01900000-0000-7000-8000-00000000ea03'
+    'stay',
+    '01900000-0000-7000-8000-00000000ea04'
 );
 
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
@@ -145,13 +145,13 @@ BEGIN
     ) VALUES (
         '01900000-0000-7000-8000-00000000ea06',
         '01900000-0000-7000-8000-000000000001',
-        'rent-charge:01900000-0000-7000-8000-00000000ea03:2098-04',
+        'rent-charge:01900000-0000-7000-8000-00000000ea04:2098-04',
         '2098-04-01',
         '2098-04-01 12:00:00+00',
         '01900000-0000-7000-8000-00000000ea01',
         'USD',
         'rent_charge',
-        'ea03:2098-04-old',
+        '01900000-0000-7000-8000-00000000ea04:2098-04-old',
         'April rent ignored the raise',
         10000,
         10000
@@ -165,8 +165,8 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         10000,
         0,
-        'booth',
-        '01900000-0000-7000-8000-00000000ea03'
+        'stay',
+        '01900000-0000-7000-8000-00000000ea04'
     );
     INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
     VALUES (
@@ -181,7 +181,9 @@ BEGIN
     RAISE EXCEPTION 'a rent charge that ignored the effective-dated raise was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        NULL;
+        IF SQLERRM NOT LIKE '%a rent charge debits that stay receivable and credits rent revenue for the stored rate%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 -- April at the raised rate posts.
@@ -191,13 +193,13 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-00000000ea07',
     '01900000-0000-7000-8000-000000000001',
-    'rent-charge:01900000-0000-7000-8000-00000000ea03:2098-04',
+    'rent-charge:01900000-0000-7000-8000-00000000ea04:2098-04',
     '2098-04-01',
     '2098-04-01 12:00:00+00',
     '01900000-0000-7000-8000-00000000ea01',
     'USD',
     'rent_charge',
-    'ea03:2098-04',
+    '01900000-0000-7000-8000-00000000ea04:2098-04',
     'April rent after the raise',
     12500,
     12500
@@ -212,8 +214,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     12500,
     0,
-    'booth',
-    '01900000-0000-7000-8000-00000000ea03'
+    'stay',
+    '01900000-0000-7000-8000-00000000ea04'
 );
 
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)

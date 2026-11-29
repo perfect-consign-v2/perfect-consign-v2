@@ -111,8 +111,16 @@ BEGIN
     RESET ROLE;
 END $$;
 
+-- The planted row stands on a real open ticket, so it reaches the tax check.
+INSERT INTO tickets (id, session_id)
+VALUES ('01900000-0000-7000-8000-00000000c203', '01900000-0000-7000-8000-000000000d22');
+
+INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor, quantity)
+VALUES ('01900000-0000-7000-8000-00000000c203', 1, '01900000-0000-7000-8000-0000000005a1', 5000, 1);
+
 INSERT INTO register_snaps (
-    posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, commission_bps, tax_bps, quantity
+    posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, commission_bps, tax_bps, quantity,
+    ticket_id, line_no
 ) VALUES (
     '01900000-0000-7000-8000-00000000b301',
     '01900000-0000-7000-8000-000000000d22',
@@ -123,6 +131,8 @@ INSERT INTO register_snaps (
     0,
     0,
     0,
+    1,
+    '01900000-0000-7000-8000-00000000c203',
     1
 );
 
@@ -135,7 +145,12 @@ BEGIN
         IS DISTINCT FROM 'a sale tax does not match the mall rate' THEN
         RAISE EXCEPTION 'the tax mismatch was not named';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM ticket_lines WHERE ticket_id = '01900000-0000-7000-8000-00000000c203') THEN
+        RAISE EXCEPTION 'a refused snap took the line off its ticket';
+    END IF;
 END $$;
+
+DELETE FROM tickets WHERE id = '01900000-0000-7000-8000-00000000c203';
 
 INSERT INTO tickets (id, session_id, tax_waiver_reason)
 VALUES ('01900000-0000-7000-8000-00000000c202', '01900000-0000-7000-8000-000000000d22', 'charity');

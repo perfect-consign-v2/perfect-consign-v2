@@ -21,7 +21,7 @@ final class EmailSignIn
     ) {
     }
 
-    public function attempt(string $email, string $password): bool
+    public function attempt(string $email, #[\SensitiveParameter] string $password): bool
     {
         $normalized = $this->directory->normalize($email);
         if ($normalized === null) {

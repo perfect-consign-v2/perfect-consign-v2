@@ -15,10 +15,6 @@ use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\RequestId;
 
 $email = $argv[1] ?? '';
-if (!is_string($email)) {
-    fwrite(STDERR, "an admin email is required\n");
-    exit(1);
-}
 $email = strtolower(trim($email));
 if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) !== 1 || strlen($email) > 200) {
     fwrite(STDERR, "an admin email is required\n");

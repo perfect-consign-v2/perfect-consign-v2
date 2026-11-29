@@ -8,14 +8,10 @@ use RuntimeException;
 
 final class Csv
 {
-    private static bool $refuseRead = false;
-
-    public static function refuseRead(bool $refuse): void
-    {
-        self::$refuseRead = $refuse;
-    }
-
     /**
+     * The document is read back from the buffer it was written to, and a read that does not
+     * return every byte written is refused rather than sent short.
+     *
      * @param list<string> $columns
      * @param list<array<string, int|string>> $rows
      */
@@ -26,21 +22,20 @@ final class Csv
             throw new RuntimeException('could not open a csv buffer');
         }
         try {
-            self::write($handle, $columns);
+            $length = self::write($handle, $columns);
             foreach ($rows as $row) {
                 $cells = [];
                 foreach ($columns as $column) {
                     $cells[] = self::cell((string) ($row[$column] ?? ''));
                 }
-                self::write($handle, $cells);
+                $length += self::write($handle, $cells);
             }
             rewind($handle);
-            $body = self::$refuseRead ? false : stream_get_contents($handle);
+            $body = stream_get_contents($handle);
         } finally {
-            self::$refuseRead = false;
             fclose($handle);
         }
-        if (!is_string($body)) {
+        if (!is_string($body) || strlen($body) !== $length) {
             throw new RuntimeException('could not read a csv buffer');
         }
 
@@ -68,10 +63,13 @@ final class Csv
      * @param resource $handle
      * @param list<string> $cells
      */
-    private static function write($handle, array $cells): void
+    private static function write($handle, array $cells): int
     {
-        if (fputcsv($handle, $cells, ',', '"', '', "\n") === false) {
+        $written = fputcsv($handle, $cells, ',', '"', '', "\n");
+        if ($written === false) {
             throw new RuntimeException('could not write a csv row');
         }
+
+        return $written;
     }
 }

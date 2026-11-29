@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class SealedSecret
 {
-    public static function seal(string $plain): string
+    public static function seal(#[\SensitiveParameter] string $plain): string
     {
         if ($plain === '') {
             throw new \InvalidArgumentException('a mail password is required');

@@ -94,6 +94,7 @@ final class CoverageRemainderTest extends WebTestCase
 
         $this->client->get('/' . self::SLUG . '/vendors/new');
         $badTake = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'v' . $tag,
             'first_name' => 'Ada',
             'last_name' => $tag,
@@ -102,6 +103,7 @@ final class CoverageRemainderTest extends WebTestCase
         self::assertSees('store take is a percent from 0 to 100', $badTake);
         $code = 'v' . $tag;
         $created = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $tag,
@@ -114,6 +116,7 @@ final class CoverageRemainderTest extends WebTestCase
         ]);
         self::assertSees('Vendor created.', $created);
         $again = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $tag,
@@ -131,6 +134,7 @@ final class CoverageRemainderTest extends WebTestCase
         self::assertStringNotContainsString('Pay this vendor', $record->body);
         self::assertStringNotContainsString('We owe them', $record->body);
         $saved = $this->client->post('/' . self::SLUG . '/vendors/' . $vendorId, [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $tag . 'x',
@@ -207,6 +211,7 @@ final class CoverageRemainderTest extends WebTestCase
     {
         $tag = bin2hex(random_bytes(3));
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'n' . $tag,
             'first_name' => 'Nia',
             'last_name' => $tag,
@@ -298,6 +303,7 @@ final class CoverageRemainderTest extends WebTestCase
 
         $code = 'p' . $tag;
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Pat',
             'last_name' => $tag,
@@ -586,6 +592,7 @@ final class CoverageRemainderTest extends WebTestCase
 
         $vendorCode = 'i' . bin2hex(random_bytes(3));
         $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $vendorCode,
             'first_name' => 'Ivy',
             'last_name' => $vendorCode,

@@ -39,7 +39,7 @@ final class AdminPasswordController
     }
 
     #[AdminRoute('/reset/([A-Za-z0-9_-]{43})', ['GET'])]
-    public function resetForm(string $token): void
+    public function resetForm(#[\SensitiveParameter] string $token): void
     {
         if (!$this->recovery->available($token)) {
             $this->app->showGuest('Feature/Admin/reset', [
@@ -60,7 +60,7 @@ final class AdminPasswordController
     }
 
     #[AdminRoute('/reset/([A-Za-z0-9_-]{43})', ['POST'])]
-    public function resetSubmit(string $token): void
+    public function resetSubmit(#[\SensitiveParameter] string $token): void
     {
         $this->app->checkCsrf();
         try {

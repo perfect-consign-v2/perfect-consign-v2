@@ -18,7 +18,7 @@ use PerfectConsign\Shared\Web\ListTable;
 /** @var int $matched */
 /** @var array{due: int, charged: int, owed: int} $counts */
 /** @var array{due_minor: int, due_count: int, charged_minor: int, charged_count: int, owed_minor: int, owed_count: int} $stats */
-/** @var list<array{id: string, code: string, name: string, vendor_id: ?string, vendor_name: ?string, rate_minor: ?int, charged: bool, chargeable: bool, charge_minor: ?int, journal_id: ?string, open_minor: int, charge_date: string, collect_amount: string}> $rows */
+/** @var list<array{id: string, stay_id: ?string, anchor: string, code: string, name: string, vendor_id: ?string, vendor_name: ?string, rate_minor: ?int, charged: bool, chargeable: bool, charge_minor: ?int, journal_id: ?string, open_minor: int, charge_date: string, collect_amount: string}> $rows */
 /** @var bool $fromSales */
 /** @var list<array{vendor_id: string, code: string, name: string, booth_id: string, booth: string, owes: int, collect: string}> $debtors */
 /** @var list<array{month: string, label: string, count: int}> $backlog */
@@ -223,7 +223,7 @@ $booths = static function (int $count): string {
             ?>
                 <tbody>
                 <?php foreach ($rows as $row): ?>
-                    <tr id="booth-<?= View::text($row['id']) ?>">
+                    <tr id="<?= View::text($row['anchor']) ?>">
                         <td><a class="strong" href="/<?= View::text($slug) ?>/booths/<?= View::text($row['id']) ?>/edit"><?= View::text($row['code']) ?></a></td>
                         <td>
                             <?php if ($row['vendor_id'] === null || $row['vendor_name'] === null): ?>

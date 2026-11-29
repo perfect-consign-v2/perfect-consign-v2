@@ -25,6 +25,7 @@ use PerfectConsign\Feature\Rent\RentPosting;
 use PerfectConsign\Feature\Rent\RentReceipt;
 use PerfectConsign\Feature\Rent\RentSlip;
 use PerfectConsign\Feature\Rent\RentStore;
+use PerfectConsign\Feature\Rent\RentStays;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalCash;
@@ -88,32 +89,7 @@ final class RentChargeTest extends TestCase
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
-        $receipts = new RentReceipt(
-            $pdo,
-            $statements,
-            $payouts,
-            new MallPayoutSettings($statements),
-            new RentPosting(
-                $ledger,
-                $payouts,
-                new PayoutSettler(
-                    $ledger,
-                    $payouts,
-                    $runs,
-                    new PayoutRunLines($statements),
-                    QuietAudit::make($statements),
-                    new VendorClawback($ledger, $statements),
-                ),
-                new MallPayoutSettings($statements),
-                new RentMoves($statements, new MallPayoutSettings($statements)),
-            ),
-            new RentSlip($statements),
-            new RentPayment(),
-            new LateFee($ledger, $statements),
-            $this->createStub(\PerfectConsign\Bootstrap\SaleCeiling::class),
-        );
+        $receipts = $this->receipts($pdo, $statements, $ledger, new LateFee($ledger, $statements));
         $rent = new RentStore($statements, $this->mall($pdo, $statements), new RentLines(), $ledger);
         $pdo->beginTransaction();
         try {
@@ -122,7 +98,7 @@ final class RentChargeTest extends TestCase
             $tag = substr(str_replace('-', '', $vendorId), 0, 6);
             \PerfectConsign\Tests\Support\SeedVendor::withId($statements, $vendorId, 'c' . $tag, 'Sam', 'Sun');
             $boothId = $this->booth($statements, $ledger, 'q' . $tag, 9000);
-            $this->assign($statements, $boothId, $vendorId, '2026-06-15', null);
+            $stayId = $this->assign($statements, $boothId, $vendorId, '2026-06-15', null);
             $charged = $rent->chargeAmount($boothId, '2026-06-15');
             self::assertSame(4800, $charged);
             $statements->change('UPDATE mall SET rent_prepaid_from_prior_sales = true', []);
@@ -143,7 +119,7 @@ final class RentChargeTest extends TestCase
             self::assertSame(4800, $figure['rent']);
             self::assertSame(0, $figure['late']);
             self::assertSame('48.00', $figure['collect']);
-            (new LateFee($ledger, $statements))->post($boothId, '2026-06', '2026-06-15', 500);
+            (new LateFee($ledger, $statements))->post($stayId, '2026-06', '2026-06-15', 500);
             $withFee = $receipts->figure('', $boothId, '2026-06-15');
             self::assertNotNull($withFee);
             self::assertSame(5300, $withFee['owed']);
@@ -257,34 +233,8 @@ final class RentChargeTest extends TestCase
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
-        $settings = new MallPayoutSettings($statements);
         $fees = new LateFee($ledger, $statements);
-        $receipts = new RentReceipt(
-            $pdo,
-            $statements,
-            $payouts,
-            $settings,
-            new RentPosting(
-                $ledger,
-                $payouts,
-                new PayoutSettler(
-                    $ledger,
-                    $payouts,
-                    $runs,
-                    new PayoutRunLines($statements),
-                    QuietAudit::make($statements),
-                    new VendorClawback($ledger, $statements),
-                ),
-                $settings,
-                new RentMoves($statements, $settings),
-            ),
-            new RentSlip($statements),
-            new RentPayment(),
-            $fees,
-            $this->createStub(\PerfectConsign\Bootstrap\SaleCeiling::class),
-        );
+        $receipts = $this->receipts($pdo, $statements, $ledger, $fees);
         $rent = new RentStore($statements, $this->mall($pdo, $statements), new RentLines(), $ledger);
         $pdo->beginTransaction();
         try {
@@ -294,15 +244,15 @@ final class RentChargeTest extends TestCase
             \PerfectConsign\Tests\Support\SeedVendor::withId($statements, $vendorId, 'd' . $tag, 'Ada', 'Lane');
             $olderBooth = $this->booth($statements, $ledger, 'a' . $tag, 15000);
             $newerBooth = $this->booth($statements, $ledger, 'b' . $tag, 30000);
-            $this->assign($statements, $olderBooth, $vendorId, '2026-08-01', 15000);
-            $this->assign($statements, $newerBooth, $vendorId, '2026-10-01', 30000);
+            $olderStay = $this->assign($statements, $olderBooth, $vendorId, '2026-08-01', 15000);
+            $newerStay = $this->assign($statements, $newerBooth, $vendorId, '2026-10-01', 30000);
             $older = $rent->chargeAmount($olderBooth, '2026-08-01');
             $rent->postCharge($olderBooth, '2026-08-01');
             $newer = $rent->chargeAmount($newerBooth, '2026-10-01');
             $rent->postCharge($newerBooth, '2026-10-01');
             self::assertGreaterThan(0, $older);
             self::assertGreaterThan(1, $newer);
-            $feeId = $fees->post($olderBooth, '2026-09', '2026-09-15', 2500);
+            $feeId = $fees->post($olderStay, '2026-09', '2026-09-15', 2500);
             $whole = $receipts->figure($vendorId, '', '2026-10-01');
             self::assertNotNull($whole);
             self::assertSame($older + $newer + 2500, $whole['owed']);
@@ -322,15 +272,15 @@ final class RentChargeTest extends TestCase
                 'tendered' => '',
                 'check' => '',
             ]);
-            self::assertSame(2500, $this->openOn($statements, $olderBooth));
-            self::assertSame($newer - $extra, $this->openOn($statements, $newerBooth));
+            self::assertSame(2500, $this->openOn($statements, $olderStay));
+            self::assertSame($newer - $extra, $this->openOn($statements, $newerStay));
             self::assertSame('', $receipts->collect($vendorId, '', '2026-10-01', '', '', $blank, [$feeId], 'Rain check'));
             $noted = $statements->bound(
                 "SELECT description FROM journals WHERE source_type = 'late_fee' AND description LIKE 'Late fee waived.%' ORDER BY journal_no DESC LIMIT 1",
                 []
             );
             self::assertSame('Late fee waived. Rain check', RowValue::string($noted[0]['description'] ?? null));
-            self::assertSame(0, $this->openOn($statements, $olderBooth));
+            self::assertSame(0, $this->openOn($statements, $olderStay));
             try {
                 $receipts->collect($vendorId, '', '2026-10-01', '', '', $blank, ['00000000-0000-7000-8000-000000000099'], 'Nope');
                 self::fail('a fee that is not on this bill was waived');
@@ -346,7 +296,7 @@ final class RentChargeTest extends TestCase
                 'tendered' => '',
                 'check' => '',
             ]);
-            $partialId = $fees->post($newerBooth, '2026-11', '2026-11-01', 2500);
+            $partialId = $fees->post($newerStay, '2026-11', '2026-11-01', 2500);
             $receipts->collect($vendorId, '', '2026-11-01', $sessionId, '', [
                 'way' => 'split',
                 'cash' => '10.00',
@@ -355,12 +305,84 @@ final class RentChargeTest extends TestCase
                 'tendered' => '',
                 'check' => '',
             ]);
-            self::assertSame(1500, $this->openOn($statements, $newerBooth));
+            self::assertSame(1500, $this->openOn($statements, $newerStay));
             try {
                 $receipts->collect($vendorId, '', '2026-11-01', '', '', $blank, [$partialId], 'Too late');
                 self::fail('a partly paid late fee was waived');
             } catch (DatabaseRefusal $refusal) {
                 self::assertSame('Choose a late fee.', $refusal->getMessage());
+            }
+        } finally {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+        }
+    }
+
+    public function testRentStaysWithTheStayThatOwesItAcrossAHandover(): void
+    {
+        $root = dirname(__DIR__, 3);
+        ProbeMall::ensure($root);
+        $pdo = $this->connection();
+        $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
+        $statements = new Statements($pdo);
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $fees = new LateFee($ledger, $statements);
+        $receipts = $this->receipts($pdo, $statements, $ledger, $fees);
+        $rent = new RentStore($statements, $this->mall($pdo, $statements), new RentLines(), $ledger);
+        $pdo->beginTransaction();
+        try {
+            $statements->change('UPDATE mall SET rent_prepaid_from_prior_sales = false', []);
+            $annId = $ledger->newId();
+            $benId = $ledger->newId();
+            $tag = substr(str_replace('-', '', $annId), 0, 6);
+            \PerfectConsign\Tests\Support\SeedVendor::withId($statements, $annId, 'h' . $tag, 'Ann', 'Moves');
+            \PerfectConsign\Tests\Support\SeedVendor::withId($statements, $benId, 'k' . $tag, 'Ben', 'Arrives');
+            $booth = $this->booth($statements, $ledger, 'h' . $tag, 30000);
+            $annStay = $this->assign($statements, $booth, $annId, '2026-08-01', null, '2026-09-14');
+            $benStay = $this->assign($statements, $booth, $benId, '2026-09-15', null);
+            $stays = new RentStays($statements);
+            self::assertSame($annStay, $stays->on($booth, '2026-09-14')['id']);
+            self::assertSame($benStay, $stays->on($booth, '2026-09-15')['id']);
+            self::assertSame(30000, $rent->chargeAmount($booth, '2026-09-01'));
+            $rent->postCharge($booth, '2026-09-01');
+            $moveIn = $rent->chargeAmount($booth, '2026-09-15');
+            self::assertSame(16000, $moveIn);
+            $rent->postCharge($booth, '2026-09-15');
+            self::assertSame(30000, $this->openOn($statements, $annStay));
+            self::assertSame($moveIn, $this->openOn($statements, $benStay));
+            $keys = $statements->bound(
+                "SELECT posting_key FROM journals WHERE source_type = 'rent_charge' AND posting_key LIKE ? ORDER BY posting_key",
+                ['rent-charge:%:2026-09']
+            );
+            $own = array_values(array_filter(
+                array_map(static fn (array $row): string => RowValue::string($row['posting_key'] ?? null), $keys),
+                static fn (string $key): bool => str_contains($key, $annStay) || str_contains($key, $benStay),
+            ));
+            self::assertCount(2, $own);
+            $sessionId = $this->session($statements, $ledger);
+            $owed = $receipts->figure($annId, '', '2026-10-05');
+            self::assertNotNull($owed);
+            self::assertSame(30000, $owed['owed']);
+            $receipts->collect($annId, '', '2026-10-05', $sessionId, '', [
+                'way' => 'split',
+                'cash' => $this->dollars(30000),
+                'card' => '',
+                'checks' => '',
+                'tendered' => '',
+                'check' => '',
+            ]);
+            self::assertSame(0, $this->openOn($statements, $annStay));
+            self::assertSame($moveIn, $this->openOn($statements, $benStay));
+            $fee = $fees->post($annStay, '2026-09', '2026-10-06', 2500);
+            self::assertNotSame('', $fee);
+            self::assertSame(2500, $this->openOn($statements, $annStay));
+            self::assertSame($moveIn, $this->openOn($statements, $benStay));
+            try {
+                $rent->chargeAmount($booth, '2026-07-01');
+                self::fail('a month nobody held the booth was charged');
+            } catch (DatabaseRefusal $refusal) {
+                self::assertSame('a rent charge requires an assignment that covers the charge date', $refusal->getMessage());
             }
         } finally {
             if ($pdo->inTransaction()) {
@@ -398,11 +420,18 @@ final class RentChargeTest extends TestCase
         return $id;
     }
 
-    private function assign(Statements $statements, string $boothId, string $vendorId, string $startsOn, ?int $override): void
-    {
+    private function assign(
+        Statements $statements,
+        string $boothId,
+        string $vendorId,
+        string $startsOn,
+        ?int $override,
+        ?string $endsOn = null,
+    ): string {
         $rows = $statements->bound(
-            'INSERT INTO booth_assignments (booth_id, vendor_id, starts_on) VALUES (?::uuid, ?::uuid, ?::date) RETURNING id',
-            [$boothId, $vendorId, $startsOn]
+            'INSERT INTO booth_assignments (booth_id, vendor_id, starts_on, ends_on)
+             VALUES (?::uuid, ?::uuid, ?::date, ?::date) RETURNING id::text AS id',
+            [$boothId, $vendorId, $startsOn, $endsOn]
         );
         $id = $rows[0]['id'] ?? null;
         self::assertIsString($id);
@@ -417,6 +446,40 @@ final class RentChargeTest extends TestCase
         $statements->change(
             'INSERT INTO assignment_rent (assignment_id, amount_minor) VALUES (?::uuid, ?)',
             [$id, $amount]
+        );
+
+        return $id;
+    }
+
+    private function receipts(PDO $pdo, Statements $statements, LedgerStore $ledger, LateFee $fees): RentReceipt
+    {
+        $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
+        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
+        $settings = new MallPayoutSettings($statements);
+
+        return new RentReceipt(
+            $pdo,
+            $statements,
+            $payouts,
+            $settings,
+            new RentPosting(
+                $ledger,
+                $payouts,
+                new PayoutSettler(
+                    $ledger,
+                    $payouts,
+                    $runs,
+                    new PayoutRunLines($statements),
+                    QuietAudit::make($statements),
+                    new VendorClawback($ledger, $statements),
+                ),
+                $settings,
+                new RentMoves($statements, $settings),
+            ),
+            new RentSlip($statements),
+            new RentPayment(),
+            $fees,
+            $this->createStub(\PerfectConsign\Bootstrap\SaleCeiling::class),
         );
     }
 
@@ -438,16 +501,16 @@ final class RentChargeTest extends TestCase
         return $id;
     }
 
-    private function openOn(Statements $statements, string $boothId): int
+    private function openOn(Statements $statements, string $stayId): int
     {
         $rows = $statements->bound(
             "SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) AS open_minor
              FROM journal_lines AS line
              JOIN chart_roles AS role ON role.account_id = line.account_id
              WHERE role.role = 'booth_rent_receivable'
-               AND line.subledger_type = 'booth'
+               AND line.subledger_type = 'stay'
                AND line.subledger_ref = ?",
-            [$boothId]
+            [$stayId]
         );
 
         return RowValue::integer($rows[0]['open_minor'] ?? null);

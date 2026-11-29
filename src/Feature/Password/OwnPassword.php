@@ -8,24 +8,52 @@ use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PDO;
 
+/**
+ * A signed-in owner or staff member changing their own password, and the
+ * current-password check an email change asks for (EmailChangeRequest).
+ * The current password is checked by CurrentPasswordCheck as a sign-in to
+ * that store account, so a wrong one counts against the same
+ * limits as the door at `/`. confirm*() runs before the change, in its own
+ * transaction: a wrong password must stay counted when the change is refused.
+ */
 final class OwnPassword
 {
     public function __construct(
         private readonly PDO $pdo,
         private readonly DatabaseRole $roles,
         private readonly PasswordChoice $passwords,
-        private readonly RecoveryAddress $addresses,
+        private readonly CurrentPasswordCheck $check,
     ) {
     }
 
+    public function confirmOwner(
+        TenantRecord $tenant,
+        string $accountId,
+        string $username,
+        #[\SensitiveParameter] string $current,
+    ): void {
+        $this->confirm($tenant, $username, $current, $this->ownerHash($tenant, $accountId));
+    }
+
+    public function confirmStaff(
+        TenantRecord $tenant,
+        string $accountId,
+        string $username,
+        #[\SensitiveParameter] string $current,
+    ): void {
+        $this->confirm($tenant, $username, $current, $this->staffHash($tenant->schema, $accountId));
+    }
+
+    /**
+     * After confirmOwner(): saves the new password.
+     */
     public function changeOwner(
         TenantRecord $tenant,
         string $accountId,
-        string $current,
-        string $next,
-        string $confirm,
+        #[\SensitiveParameter] string $next,
+        #[\SensitiveParameter] string $confirm,
     ): string {
-        $hash = $this->passwords->changed($current, $this->ownerHash($tenant, $accountId), $next, $confirm);
+        $hash = $this->passwords->replacement($this->ownerHash($tenant, $accountId), $next, $confirm);
         $this->roles->reset();
         try {
             return $this->writeOwner($tenant->id, $accountId, $hash);
@@ -34,33 +62,39 @@ final class OwnPassword
         }
     }
 
-    public function changeStaff(TenantRecord $tenant, string $accountId, string $current, string $next, string $confirm): string
-    {
-        $hash = $this->passwords->changed($current, $this->staffHash($tenant->schema, $accountId), $next, $confirm);
+    /**
+     * After confirmStaff(): saves the new password.
+     */
+    public function changeStaff(
+        TenantRecord $tenant,
+        string $accountId,
+        #[\SensitiveParameter] string $next,
+        #[\SensitiveParameter] string $confirm,
+    ): string {
+        $hash = $this->passwords->replacement($this->staffHash($tenant->schema, $accountId), $next, $confirm);
 
         return $this->writeStaff($tenant->schema, $accountId, $hash);
     }
 
-    public function emailOwner(TenantRecord $tenant, string $accountId, string $current, string $email): void
-    {
-        $email = $this->addresses->parse($email);
-        $this->passwords->current($current, $this->ownerHash($tenant, $accountId));
+    /**
+     * The gate's functions belong to the web role, so the check runs with
+     * the mall role set aside and the hash already read.
+     */
+    private function confirm(
+        TenantRecord $tenant,
+        string $username,
+        #[\SensitiveParameter] string $current,
+        #[\SensitiveParameter] string $hash,
+    ): void {
         $this->roles->reset();
         try {
-            $this->storeOwnerEmail($tenant->id, $accountId, $email);
+            $this->check->confirm($tenant->id, $username, $current, $hash);
         } finally {
             $this->roles->assume($tenant->role);
         }
     }
 
-    public function emailStaff(TenantRecord $tenant, string $accountId, string $current, string $email): void
-    {
-        $email = $this->addresses->parse($email);
-        $this->passwords->current($current, $this->staffHash($tenant->schema, $accountId));
-        $this->storeStaffEmail($tenant->schema, $accountId, $email);
-    }
-
-    private function writeOwner(string $tenantId, string $accountId, string $hash): string
+    private function writeOwner(string $tenantId, string $accountId, #[\SensitiveParameter] string $hash): string
     {
         $statement = $this->pdo->prepare(
             'UPDATE platform.owners
@@ -73,7 +107,7 @@ final class OwnPassword
         return $this->version($statement->fetchColumn());
     }
 
-    private function writeStaff(string $schema, string $accountId, string $hash): string
+    private function writeStaff(string $schema, string $accountId, #[\SensitiveParameter] string $hash): string
     {
         $statement = $this->pdo->prepare(
             'UPDATE ' . $this->table($schema) . '
@@ -84,46 +118,6 @@ final class OwnPassword
         $statement->execute([$hash, $accountId]);
 
         return $this->version($statement->fetchColumn());
-    }
-
-    private function storeOwnerEmail(string $tenantId, string $accountId, string $email): void
-    {
-        $statement = $this->pdo->prepare(
-            'UPDATE platform.owners SET email = ? WHERE id = ?::uuid AND tenant_id = ?::uuid'
-        );
-        try {
-            $statement->execute([$email, $accountId, $tenantId]);
-        } catch (\PDOException $error) {
-            $this->refuseTakenEmail($error);
-        }
-        if ($statement->rowCount() !== 1) {
-            throw new \InvalidArgumentException('That sign-in was not found.');
-        }
-    }
-
-    private function storeStaffEmail(string $schema, string $accountId, string $email): void
-    {
-        $statement = $this->pdo->prepare(
-            'UPDATE ' . $this->table($schema) . ' SET email = ? WHERE id = ?::uuid'
-        );
-        try {
-            $statement->execute([$email, $accountId]);
-        } catch (\PDOException $error) {
-            $this->refuseTakenEmail($error);
-        }
-        if ($statement->rowCount() !== 1) {
-            throw new \InvalidArgumentException('That sign-in was not found.');
-        }
-    }
-
-    private function refuseTakenEmail(\PDOException $error): never
-    {
-        $state = $error->errorInfo[0] ?? '';
-        if ($state === '23505') {
-            throw new \InvalidArgumentException('That email is already used on another sign-in.');
-        }
-
-        throw $error;
     }
 
     private function ownerHash(TenantRecord $tenant, string $accountId): string

@@ -24,7 +24,7 @@ class SaleCeiling
         return (new SaleCeilingFlag($this->statements))->required();
     }
 
-    public function priced(?string $kind, ?int $value, string $overrideUser, string $overridePassword, string $entityId): void
+    public function priced(?string $kind, ?int $value, string $overrideUser, #[\SensitiveParameter] string $overridePassword, string $entityId): void
     {
         if ($this->actor->role() === '') {
             return;
@@ -37,7 +37,7 @@ class SaleCeiling
         }
     }
 
-    public function waived(?string $reason, string $overrideUser, string $overridePassword, string $entityId): void
+    public function waived(?string $reason, string $overrideUser, #[\SensitiveParameter] string $overridePassword, string $entityId): void
     {
         if ($this->actor->role() === '') {
             return;
@@ -47,13 +47,13 @@ class SaleCeiling
         }
     }
 
-    public function discount(int $bps, string $overrideUser, string $overridePassword, string $entityId): void
+    public function discount(int $bps, string $overrideUser, #[\SensitiveParameter] string $overridePassword, string $entityId): void
     {
         $authority = $this->cover($bps, 'discount_ceiling_bps', $overrideUser, $overridePassword);
         $this->audit->record('sale.discount', 'ticket', $entityId, $authority);
     }
 
-    public function taxFree(string $overrideUser, string $overridePassword, string $entityId): void
+    public function taxFree(string $overrideUser, #[\SensitiveParameter] string $overridePassword, string $entityId): void
     {
         $authority = $this->cover(1, 'tax_free_ceiling_minor', $overrideUser, $overridePassword);
         $this->audit->record('sale.tax_free', 'ticket', $entityId, $authority);
@@ -65,7 +65,7 @@ class SaleCeiling
         $this->audit->record($action, $entityType, $entityId);
     }
 
-    public function second(string $action, string $entityId, string $overrideUser, string $overridePassword): void
+    public function second(string $action, string $entityId, string $overrideUser, #[\SensitiveParameter] string $overridePassword): void
     {
         $this->requireSubject();
         $authority = null;
@@ -83,7 +83,7 @@ class SaleCeiling
         }
     }
 
-    private function cover(int $amount, string $column, string $overrideUser, string $overridePassword): ?AuditAuthority
+    private function cover(int $amount, string $column, string $overrideUser, #[\SensitiveParameter] string $overridePassword): ?AuditAuthority
     {
         $this->requireSubject();
         if ($this->actor->role() === 'owner' || !$this->required()) {
@@ -119,7 +119,7 @@ class SaleCeiling
         return RowValue::integer($row['ceiling'] ?? null);
     }
 
-    private function authority(string $username, string $password, string $account): AuditAuthority
+    private function authority(string $username, #[\SensitiveParameter] string $password, string $account): AuditAuthority
     {
         $username = strtolower(trim($username));
         $this->refuseLocked($username);
@@ -155,7 +155,7 @@ class SaleCeiling
         }
         $rows = $this->statements->bound(
             'SELECT stall_override_attempts(?, ?) AS attempts',
-            [$username, $this->request->address]
+            [$username, $this->request->limitAddress()]
         );
         if (RowValue::integer($rows[0]['attempts'] ?? null) >= 5) {
             throw new DatabaseRefusal('too many sign-in attempts');
@@ -169,7 +169,7 @@ class SaleCeiling
         }
         $this->statements->bound(
             'SELECT stall_override_record(?, ?)',
-            [$username, $this->request->address]
+            [$username, $this->request->limitAddress()]
         );
     }
 

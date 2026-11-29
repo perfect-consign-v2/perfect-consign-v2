@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Support;
 
-use PerfectApp\Logger\FileLogger;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Jobs\DigestJob;
@@ -21,6 +20,7 @@ use PerfectConsign\Shared\Jobs\ReconcileJob;
 use PerfectConsign\Shared\Jobs\SaleNoticeJob;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
+use PerfectConsign\Shared\Log\PrivateLog;
 use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailBounce;
@@ -52,16 +52,11 @@ final class MailWorker
                 $password,
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
             );
-            $root = dirname(__DIR__, 2);
-            $logDirectory = $root . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-            if (!is_dir($logDirectory) && !mkdir($logDirectory, 0755, true) && !is_dir($logDirectory)) {
-                throw new RuntimeException('the log directory could not be created');
-            }
-            $logger = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'app.log');
+            $logger = PrivateLog::logger(dirname(__DIR__, 2), 'app.log');
             $queue = new JobQueue();
             $mail = new OutboundMail($logger);
             $notices = new PlatformOperatorNotice($logger);
-            $gmail = new GmailSender($notices);
+            $gmail = new GmailSender($notices, $logger);
             $statements = new Statements($pdo);
             $bounce = new MailBounce($statements);
             $mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail, $gmail);

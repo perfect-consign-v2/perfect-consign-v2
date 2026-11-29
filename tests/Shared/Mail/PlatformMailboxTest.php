@@ -39,7 +39,7 @@ final class PlatformMailboxTest extends TestCase
             $log = $this->silentLog();
             $mailbox = new PlatformMailbox(
                 new OutboundMail($log),
-                new GmailSender(new PlatformOperatorNotice($log)),
+                new GmailSender(new PlatformOperatorNotice($log), $log),
                 new PlatformOperatorNotice($log),
             );
             self::assertTrue($mailbox->ready());
@@ -57,7 +57,7 @@ final class PlatformMailboxTest extends TestCase
         $log = $this->silentLog();
         $mailbox = new PlatformMailbox(
             new OutboundMail($log),
-            new GmailSender(new PlatformOperatorNotice($log)),
+            new GmailSender(new PlatformOperatorNotice($log), $log),
             new PlatformOperatorNotice($log),
         );
         self::assertNull($mailbox->account());
@@ -77,7 +77,7 @@ final class PlatformMailboxTest extends TestCase
         $log = $this->silentLog();
         $mailbox = new PlatformMailbox(
             new OutboundMail($log),
-            new GmailSender(new PlatformOperatorNotice($log)),
+            new GmailSender(new PlatformOperatorNotice($log), $log),
             new PlatformOperatorNotice($log),
         );
         $account = $mailbox->account();
@@ -97,7 +97,7 @@ final class PlatformMailboxTest extends TestCase
         $log = $this->silentLog();
         $mailbox = new PlatformMailbox(
             new OutboundMail($log),
-            new GmailSender(new PlatformOperatorNotice($log)),
+            new GmailSender(new PlatformOperatorNotice($log), $log),
             new PlatformOperatorNotice($log),
         );
         $mailbox->send('ada@example.test', 'Subject', "Body\n", 'test purpose');

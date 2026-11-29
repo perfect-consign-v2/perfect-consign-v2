@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Bootstrap;
 
 use PerfectApp\Routing\Router;
+use PerfectConsign\Shared\Http\AppEnvironment;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -102,9 +103,7 @@ final class RegisterFeatures
 
     private static function useManifest(): bool
     {
-        $env = getenv('APP_ENV');
-
-        return is_string($env) && $env === 'production';
+        return AppEnvironment::currentProductionLike();
     }
 
     /**

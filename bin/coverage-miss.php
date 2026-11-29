@@ -34,11 +34,11 @@ if ($dumps === false || $dumps === []) {
     exit(1);
 }
 foreach ($dumps as $dump) {
-    $raw = include $dump;
-    if (!is_array($raw) || $raw === []) {
+    $lines = lineCoverage(include $dump);
+    if ($dump === '' || $lines === []) {
         continue;
     }
-    $coverage->append(RawCodeCoverageData::fromLineCoverage($raw), $dump);
+    $coverage->append(RawCodeCoverageData::fromLineCoverage($lines), $dump);
 }
 $report = $coverage->getReport();
 $executed = $report->numberOfExecutedLines();
@@ -61,4 +61,31 @@ foreach ($report as $child) {
     $name = $child->id();
     echo $name . ' ' . count($missed) . "\n";
     echo '  ' . implode(',', $missed) . "\n";
+}
+
+/**
+ * Keeps only file => line => hits entries, the shape a line coverage dump has.
+ *
+ * @return array<non-empty-string, array<int<1, max>, int>>
+ */
+function lineCoverage(mixed $raw): array
+{
+    if (!is_array($raw)) {
+        return [];
+    }
+    $kept = [];
+    foreach ($raw as $file => $lines) {
+        if (!is_string($file) || $file === '' || !is_array($lines)) {
+            continue;
+        }
+        $kept[$file] = [];
+        foreach ($lines as $line => $hits) {
+            $lineNo = (int) $line;
+            if ($lineNo >= 1 && is_int($hits)) {
+                $kept[$file][$lineNo] = $hits;
+            }
+        }
+    }
+
+    return $kept;
 }

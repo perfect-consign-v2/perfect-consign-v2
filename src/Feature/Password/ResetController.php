@@ -17,14 +17,14 @@ final class ResetController
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/reset/([A-Za-z0-9_-]{43})', ['GET'])]
-    public function form(string $slug, string $token): void
+    public function form(string $slug, #[\SensitiveParameter] string $token): void
     {
         $tenant = $this->app->open($slug, false);
         $this->render($tenant, $token, null);
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/reset/([A-Za-z0-9_-]{43})', ['POST'])]
-    public function submit(string $slug, string $token): void
+    public function submit(string $slug, #[\SensitiveParameter] string $token): void
     {
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, false);
@@ -39,7 +39,7 @@ final class ResetController
         $this->app->redirect('/', 'Password updated. Sign in.');
     }
 
-    private function render(TenantRecord $tenant, string $token, ?string $error): void
+    private function render(TenantRecord $tenant, #[\SensitiveParameter] string $token, ?string $error): void
     {
         $open = $this->recovery->available($tenant, $token);
         if (!$open && ($error === null || $error === '')) {

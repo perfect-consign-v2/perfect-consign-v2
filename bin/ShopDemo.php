@@ -507,7 +507,7 @@ final class ShopDemo
             $voided = $this->findSale('ADA', '2026-09');
             $this->poster->voidSale($session, $voided['date'], $voided['journal']);
         }
-        $this->closeDrawer($session, $month, 0);
+        $this->closeDrawer($session, $month);
         $next = (new DateTimeImmutable($month . '-01'))->modify('first day of next month')->format('Y-m-d');
         $this->payout($next);
         if ($month === '2026-09') {

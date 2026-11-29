@@ -1,7 +1,7 @@
 ---
 title: Booth deposit release and assignment rent
 category: Floor and ops
-hesk: published 2026-11-20
+hesk: published 2026-11-29
 as_of: 2026-11-18
 ---
 
@@ -24,8 +24,8 @@ Desk collects or returns a deposit; assignment sets rent; rent charge posts for 
 - Collect: debit cash, credit booth deposits (subledger booth). The cash names the open shift.
 - Release: cannot exceed the deposit still held for that booth. The cash returned names that open shift.
 - No open register refuses the collect and the return.
-- Assignment contracted rent is locked for that stay. Rent-charge posting key remains one booth and one period. Mid-period move-in prorates.
-- Booth extras beyond rent debit rent receivable and credit booth extras; actor is recorded.
+- Assignment contracted rent is locked for that stay. Rent-charge posting key is one stay and one period. Mid-period move-in prorates.
+- Booth extras beyond rent debit the rent receivable of the stay holding the booth that day and credit booth extras; actor is recorded.
 
 ## What is refused
 

@@ -315,10 +315,7 @@ function duplicateFunctions(string $sqlDirectory): array
             continue;
         }
         foreach ($matches as $match) {
-            $name = $match[2] ?? null;
-            if (!is_string($name)) {
-                continue;
-            }
+            $name = $match[2];
             $key = strtolower($name);
             // Baseline installers may contain folded CREATE OR REPLACE history.
             if (isset($seen[$key]) && $file !== '000_platform.sql' && $file !== '001_tenant.sql') {
@@ -327,7 +324,7 @@ function duplicateFunctions(string $sqlDirectory): array
             $seen[$key] = true;
             // A later file may replace a checksum-locked function via CREATE OR REPLACE
             // or DROP FUNCTION … then CREATE (079 ships that shape; do not rewrite it).
-            $replacing = isset($match[1]) && is_string($match[1]) && $match[1] !== '';
+            $replacing = $match[1] !== '';
             $droppedFirst = preg_match(
                 '/DROP\\s+FUNCTION\\s+IF\\s+EXISTS\\s+' . preg_quote($name, '/') . '\\s*\\(/i',
                 $sql

@@ -23,7 +23,7 @@ final class StoreUse
     ) {
     }
 
-    public static function postingKey(string $vendorId, string $itemCode, int $amount, string $token): string
+    public static function postingKey(string $vendorId, string $itemCode, int $amount, #[\SensitiveParameter] string $token): string
     {
         if (preg_match('/^[0-9a-f]{32}$/', $token) !== 1) {
             throw new InvalidArgumentException('this form has expired');
@@ -32,7 +32,7 @@ final class StoreUse
         return 'store-use:' . hash('sha256', $vendorId . "\n" . strtolower(trim($itemCode)) . "\n" . $amount . "\n" . $token);
     }
 
-    public function record(string $vendorId, string $itemCode, int $amount, string $postingDate, string $description, string $memo, string $token): string
+    public function record(string $vendorId, string $itemCode, int $amount, string $postingDate, string $description, string $memo, #[\SensitiveParameter] string $token): string
     {
         $trimmedDescription = trim($description);
         $trimmedMemo = trim($memo);

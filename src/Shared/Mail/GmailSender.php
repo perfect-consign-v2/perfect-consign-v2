@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Shared\Mail;
 
+use Psr\Log\LoggerInterface;
+
 final class GmailSender
 {
-    public function __construct(private readonly PlatformOperatorNotice $notices)
-    {
+    public function __construct(
+        private readonly PlatformOperatorNotice $notices,
+        private readonly LoggerInterface $logger,
+    ) {
     }
 
     /**
@@ -22,6 +26,7 @@ final class GmailSender
                 $account['username'],
                 $account['password'],
                 $account['from'],
+                $this->logger,
             ))->send($to, $subject, $body);
         } catch (MailDeliveryFailed $failed) {
             $this->notices->mailFailed($purpose, $failed, [

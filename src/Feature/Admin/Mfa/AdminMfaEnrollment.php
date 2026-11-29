@@ -17,23 +17,27 @@ final class AdminMfaEnrollment
     ) {
     }
 
-    public function confirm(string $code, int $now): AdminMfaAttempt
+    public function confirm(#[\SensitiveParameter] string $code, int $now): AdminMfaAttempt
     {
         $pending = $this->pending->enrollment($now);
         if ($pending === null) {
             return AdminMfaAttempt::invalid('That sign-in expired. Sign in again.');
         }
-        $this->failures->assertOpen($pending['email']);
         $raw = Base32::decode($pending['secret']);
         if ($raw === null) {
             $this->logger->error('platform admin enrollment secret is corrupt', ['email' => $pending['email']]);
 
             return AdminMfaAttempt::invalid('That sign-in expired. Sign in again.');
         }
-        $step = Totp::verify($raw, $code, $now);
-        if ($step === null) {
-            $this->failures->record($pending['id'], $pending['email']);
+        $step = $this->failures->guard($pending['email'], function () use ($pending, $raw, $code, $now): ?int {
+            $step = Totp::verify($raw, $code, $now);
+            if ($step === null) {
+                $this->failures->record($pending['id'], $pending['email']);
+            }
 
+            return $step;
+        });
+        if ($step === null) {
             return AdminMfaAttempt::invalid('That code is wrong.');
         }
 

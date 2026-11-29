@@ -47,7 +47,7 @@ final class MigrationRecord
 
     public function ready(string $schema): bool
     {
-        $query = $this->pdo->query('SELECT to_regclass(' . $this->pdo->quote($this->relation($schema)) . ')');
+        $query = $this->pdo->query('SELECT pg_catalog.to_regclass(' . $this->pdo->quote($this->relation($schema)) . ')');
         if ($query === false) {
             return false;
         }

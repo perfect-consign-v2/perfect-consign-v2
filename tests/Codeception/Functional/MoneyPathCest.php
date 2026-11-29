@@ -28,6 +28,7 @@ final class MoneyPathCest
 
         $vendorCode = 'v' . bin2hex(random_bytes(3));
         $vendor = $client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $vendorCode,
             'first_name' => 'Sale',
             'last_name' => $vendorCode,
@@ -86,6 +87,7 @@ final class MoneyPathCest
 
         $vendorCode = 'v' . bin2hex(random_bytes(3));
         $vendor = $client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $vendorCode,
             'first_name' => 'Rent',
             'last_name' => $vendorCode,
@@ -124,6 +126,7 @@ final class MoneyPathCest
         $slug = ProbeMall::SLUG;
         $code = 'p' . bin2hex(random_bytes(3));
         $created = $client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Empty',
             'last_name' => $code,

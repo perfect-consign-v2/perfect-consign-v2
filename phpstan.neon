@@ -3,6 +3,8 @@ parameters:
     phpVersion: 80500
     paths:
         - src
+        - bin
+        - public
     bootstrapFiles:
         - bin/wipe-tenant.php
         - bin/provision-tenant.php

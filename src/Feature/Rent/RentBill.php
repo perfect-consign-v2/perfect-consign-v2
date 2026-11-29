@@ -10,7 +10,7 @@ final class RentBill
      * Open charges, the payments already applied to them, and a last line when sales cover part of the balance.
      * A late fee can be waived only while nothing has been paid against it.
      *
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, debit: int, credit: int}> $moves
+     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int}> $moves
      * @return list<array{label: string, date: string, amount: int, journal_id: string}>
      */
     public function explain(array $moves, int $owed): array
@@ -32,10 +32,10 @@ final class RentBill
     }
 
     /**
-     * Oldest rent first, across booths, then late fees.
+     * Oldest rent first, across the vendor's stays, then late fees. Each share names the stay it pays.
      *
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, debit: int, credit: int}> $moves
-     * @return list<array{booth_id: string, amount: int}>
+     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int}> $moves
+     * @return list<array{stay_id: string, amount: int}>
      */
     public function share(array $moves, int $amount): array
     {
@@ -49,32 +49,32 @@ final class RentBill
                 if ($left < 1) {
                     break 2;
                 }
-                if ($charge['booth_id'] === '' || $charge['left'] < 1 || !$this->accepts($charge['source'], $kind)) {
+                if ($charge['stay_id'] === '' || $charge['left'] < 1 || !$this->accepts($charge['source'], $kind)) {
                     continue;
                 }
                 $used = min($charge['left'], $left);
                 $charges[$index]['left'] -= $used;
-                $booth = $charge['booth_id'];
-                if (!isset($totals[$booth])) {
-                    $order[] = $booth;
-                    $totals[$booth] = 0;
+                $stay = $charge['stay_id'];
+                if (!isset($totals[$stay])) {
+                    $order[] = $stay;
+                    $totals[$stay] = 0;
                 }
-                $totals[$booth] += $used;
+                $totals[$stay] += $used;
                 $left -= $used;
             }
         }
         $shares = [];
-        foreach ($order as $booth) {
-            $shares[] = ['booth_id' => $booth, 'amount' => $totals[$booth]];
+        foreach ($order as $stay) {
+            $shares[] = ['stay_id' => $stay, 'amount' => $totals[$stay]];
         }
 
         return $shares;
     }
 
     /**
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, debit: int, credit: int}> $moves
+     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int}> $moves
      * @return array{
-     *     charges: list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}>,
+     *     charges: list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}>,
      *     loose: list<array{label: string, date: string, amount: int, journal_id: string, booth: string}>
      * }
      */
@@ -108,8 +108,8 @@ final class RentBill
     }
 
     /**
-     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, debit: int, credit: int} $move
-     * @return array{journal_id: string, source: string, date: string, booth: string, booth_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}
+     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int} $move
+     * @return array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}
      */
     private function charge(array $move): array
     {
@@ -119,6 +119,7 @@ final class RentBill
             'date' => $move['date'],
             'booth' => $move['booth'],
             'booth_id' => $move['booth_id'] ?? '',
+            'stay_id' => $move['stay_id'] ?? '',
             'debit' => $move['debit'],
             'left' => $move['debit'],
             'credits' => [],
@@ -126,10 +127,11 @@ final class RentBill
     }
 
     /**
-     * Payments come off rent first, then late fees. Only charges already on the bill can take a payment.
+     * Payments come off rent first, then late fees. Only charges already on the bill can take a payment,
+     * and a payment only ever pays the stay it was credited to.
      *
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}> $charges
-     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, debit: int, credit: int} $move
+     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}> $charges
+     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int} $move
      */
     private function take(array &$charges, int $amount, string $kind, array $move): int
     {
@@ -138,7 +140,7 @@ final class RentBill
             if ($left < 1) {
                 return 0;
             }
-            if (!$this->accepts($charge['source'], $kind) || $charge['left'] < 1) {
+            if (!$this->accepts($charge['source'], $kind) || $charge['left'] < 1 || $charge['stay_id'] !== ($move['stay_id'] ?? '')) {
                 continue;
             }
             $used = min($charge['left'], $left);
@@ -162,7 +164,7 @@ final class RentBill
     }
 
     /**
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}> $charges
+     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}> $charges
      * @param list<array{label: string, date: string, amount: int, journal_id: string, booth: string}> $loose
      * @return list<array{label: string, date: string, amount: int, journal_id: string, booth: string}>
      */
@@ -180,7 +182,7 @@ final class RentBill
     }
 
     /**
-     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>} $charge
+     * @param array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>} $charge
      * @return list<array{label: string, date: string, amount: int, journal_id: string, booth: string}>
      */
     private function chargeLines(array $charge): array

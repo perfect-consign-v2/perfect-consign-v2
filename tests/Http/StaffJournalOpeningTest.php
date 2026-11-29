@@ -118,6 +118,7 @@ final class StaffJournalOpeningTest extends WebTestCase
         $brandId = HtmlPage::taggedId($created->body, 'tr', 'brand', $brand);
         $code = 'v' . bin2hex(random_bytes(3));
         $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Bea',
             'last_name' => $code,
@@ -169,6 +170,7 @@ final class StaffJournalOpeningTest extends WebTestCase
         $colorId = HtmlPage::taggedId($painted->body, 'tr', 'color', $color);
         $code = 'v' . bin2hex(random_bytes(3));
         $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -237,6 +239,7 @@ final class StaffJournalOpeningTest extends WebTestCase
         self::assertSees('Brand is inactive.', $asleep);
         $code = 'v' . bin2hex(random_bytes(3));
         $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Bea',
             'last_name' => $code,

@@ -53,8 +53,12 @@ final class VendorPortal
 
     public function prefer(TenantRecord $tenant, string $vendorId, string $mode): void
     {
+        // A consignor chooses check or hold. Store credit only is the store's term and stays as the store set it.
+        if (!in_array($mode, ['pay', 'hold'], true)) {
+            throw new \InvalidArgumentException('Choose check or hold.');
+        }
+        $chosen = $mode;
         $this->assume($tenant);
-        $chosen = $mode === 'hold' ? 'hold' : 'pay';
         $this->statements->transaction(function () use ($vendorId, $chosen): void {
             $this->useVendor($vendorId);
             $this->statements->change('SELECT stall_vendor_prefer(?)', [$chosen]);

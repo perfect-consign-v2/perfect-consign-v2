@@ -42,8 +42,27 @@
         }).then(function (response) {
             return response.json().then(function (payload) {
                 return { ok: response.ok, payload: payload };
+            }, function () {
+                // The server answered, but not with JSON: a sign-in page, an
+                // expired form, or an error page. The sale was not taken, and
+                // it must not be held as an offline cash sale.
+                return { ok: false, payload: { error: response.redirected || response.status === 400
+                    ? 'Your sign-in or this form expired. Reload the page and pay again.'
+                    : 'That could not be saved.' } };
             });
+        }, function () {
+            // Only a dropped connection reaches here. An all-cash sale is held
+            // and sent when the connection is back; any other tender needs the
+            // connection, so the cashier is told instead.
+            if (form.id === 'pos-pay' && window.stallHoldSnap && window.stallCashOnly && window.stallCashOnly(form)) {
+                window.stallHoldSnap(form);
+                return null;
+            }
+            return { ok: false, payload: { error: 'The connection dropped. Only an all-cash sale can wait for it; try again.' } };
         }).then(function (result) {
+            if (result === null) {
+                return;
+            }
             const payload = result.payload || {};
             if (!result.ok || payload.error) {
                 show(refusal, posting, payload.error || 'That could not be saved.');
@@ -65,10 +84,6 @@
                 posting.textContent = payload.notice;
             }
         }).catch(function () {
-            if (form.id === 'pos-pay' && window.stallHoldSnap) {
-                window.stallHoldSnap(form);
-                return;
-            }
             show(refusal, posting, 'That could not be saved.');
         });
     }

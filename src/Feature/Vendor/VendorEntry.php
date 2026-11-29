@@ -150,7 +150,7 @@ final class VendorEntry
 
     private function allow(string $email): bool
     {
-        $address = $this->request->address;
+        $address = $this->request->limitAddress();
         $this->pdo->beginTransaction();
         try {
             $lock = $this->pdo->prepare('SELECT pg_advisory_xact_lock(87201, hashtext(?)), pg_advisory_xact_lock(87202, hashtext(?))');

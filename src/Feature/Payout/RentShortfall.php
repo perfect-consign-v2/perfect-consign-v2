@@ -165,12 +165,11 @@ final class RentShortfall
              FROM journals AS journal
              JOIN journal_lines AS line ON line.journal_id = journal.id
              JOIN chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-             JOIN booths AS booth ON booth.id::text = line.subledger_ref
-             JOIN booth_assignments AS assignment
-               ON assignment.booth_id = booth.id
-              AND assignment.assignment_range @> journal.posting_date
-             JOIN vendors AS vendor ON vendor.id = assignment.vendor_id
+             JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
+             JOIN booths AS booth ON booth.id = stay.booth_id
+             JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              WHERE journal.source_type IN ('rent_payment', 'settlement')
+               AND line.subledger_type = 'stay'
                AND NOT journal.is_reversal
                AND line.credit_minor > line.debit_minor
                AND journal.posting_date < ?::date
@@ -191,29 +190,28 @@ final class RentShortfall
         return $this->statements->bound(
             "SELECT vendor.id AS vendor_id, booth.code AS booth,
                     to_char(journal.posting_date, 'YYYY-MM-DD') AS posted,
-                    to_char(assignment.starts_on, 'YYYY-MM-DD') AS starts_on,
+                    to_char(stay.starts_on, 'YYYY-MM-DD') AS starts_on,
                     rate.amount_minor AS monthly,
                     line.debit_minor AS charged
              FROM journals AS journal
              JOIN journal_lines AS line ON line.journal_id = journal.id
              JOIN chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-             JOIN booths AS booth ON booth.id::text = line.subledger_ref
-             JOIN booth_assignments AS assignment
-               ON assignment.booth_id = booth.id
-              AND assignment.assignment_range @> journal.posting_date
-             JOIN vendors AS vendor ON vendor.id = assignment.vendor_id
+             JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
+             JOIN booths AS booth ON booth.id = stay.booth_id
+             JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              JOIN LATERAL (
                  SELECT history.amount_minor
                  FROM assignment_rent_rates AS history
-                 WHERE history.assignment_id = assignment.id
+                 WHERE history.assignment_id = stay.id
                    AND history.starts_on <= GREATEST(
                        stall_rent_period_start(journal.posting_date),
-                       assignment.starts_on
+                       stay.starts_on
                    )
                  ORDER BY history.starts_on DESC
                  LIMIT 1
              ) AS rate ON true
              WHERE journal.source_type = 'rent_charge'
+               AND line.subledger_type = 'stay'
                AND NOT journal.is_reversal
                AND line.debit_minor > 0
                AND journal.posting_date < ?::date

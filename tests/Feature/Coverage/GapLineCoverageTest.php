@@ -32,7 +32,7 @@ use PerfectConsign\Feature\Mall\MallWrite;
 use PerfectConsign\Feature\Party\BoothListStore;
 use PerfectConsign\Feature\Vendor\VendorAccount;
 use PerfectConsign\Feature\Vendor\VendorItemDraft;
-use PerfectConsign\Feature\Vendor\VendorPlacement;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Vendor\VendorPortal;
 use PerfectConsign\Feature\Vendor\VendorPortalAccess;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -375,7 +375,7 @@ final class GapLineCoverageTest extends TestCase
             'booth_rentals_enabled' => false,
             'consignment_enabled' => false,
         ]]);
-        $placement = new VendorPlacement(new GapStatements(new PDO('sqlite::memory:')), $mall);
+        $placement = new VendorItemPlacement(new GapStatements(new PDO('sqlite::memory:')), $mall);
         $this->expectInvalid(
             static fn (): mixed => $placement->forCreate('booth', self::ID, '2026-11-17'),
             'This store is not taking vendor items.',
@@ -437,6 +437,59 @@ final class GapLineCoverageTest extends TestCase
             'hold',
         );
         self::assertStringContainsString('stall_vendor_prefer', $statements->lastChange);
+    }
+
+    public function testAVendorCannotChooseStoreCreditOrAnUnknownPayout(): void
+    {
+        $pdo = $this->createStub(PDO::class);
+        $statements = new GapStatements($pdo);
+        $portal = new VendorPortal($pdo, new DatabaseRole($pdo), $statements);
+        foreach (['credit_only', 'nope', ''] as $mode) {
+            try {
+                $portal->prefer(
+                    new TenantRecord(self::ID, 'demo', MallDoor::SCHEMA, 'stall_vendor', 'Demo'),
+                    self::OTHER,
+                    $mode,
+                );
+                self::fail('payout choice ' . $mode . ' was accepted');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('Choose check or hold.', $error->getMessage());
+            }
+        }
+        self::assertStringNotContainsString('stall_vendor_prefer', $statements->lastChange);
+    }
+
+    public function testAStorePieceNamesNoVendorAndAVendorPieceNamesOne(): void
+    {
+        $guard = new ItemGuard(new GapStatements(new PDO('sqlite::memory:')));
+        $guard->accept($this->guardEntry('', 'store'));
+        try {
+            $guard->accept($this->guardEntry(self::ID, 'store'));
+            self::fail('a store piece named a vendor');
+        } catch (\InvalidArgumentException $error) {
+            self::assertSame('A store piece has no vendor.', $error->getMessage());
+        }
+        try {
+            $guard->accept($this->guardEntry('', 'consigned'));
+            self::fail('a consigned piece named no vendor');
+        } catch (\InvalidArgumentException $error) {
+            self::assertSame('That vendor is not in this mall.', $error->getMessage());
+        }
+    }
+
+    private function guardEntry(string $vendorId, string $placement): \PerfectConsign\Feature\Inventory\ItemEntry
+    {
+        return new \PerfectConsign\Feature\Inventory\ItemEntry(
+            'T1',
+            '',
+            $vendorId,
+            null,
+            [],
+            'Lamp',
+            new \PerfectConsign\Feature\Inventory\ItemSale(1000, 1, null, false),
+            new \PerfectConsign\Feature\Inventory\ItemDates('2026-06-01', null),
+            $placement,
+        );
     }
 
     public function testPortalFlagsRefuseABadSchemaAndAMallWithNoClock(): void
@@ -612,7 +665,7 @@ final class GapLineCoverageTest extends TestCase
         (new ReflectionProperty(VendorItemDraft::class, 'take'))->setValue($draft, new StoreTake());
         (new ReflectionProperty(VendorItemDraft::class, 'placement'))->setValue(
             $draft,
-            (new ReflectionClass(VendorPlacement::class))->newInstanceWithoutConstructor(),
+            (new ReflectionClass(VendorItemPlacement::class))->newInstanceWithoutConstructor(),
         );
 
         return $draft;

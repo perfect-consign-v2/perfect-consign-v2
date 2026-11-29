@@ -36,7 +36,7 @@ use PerfectConsign\Feature\Party\VendorBalances;
 use PerfectConsign\Feature\Party\VendorDraft;
 use PerfectConsign\Feature\Party\VendorForm;
 use PerfectConsign\Feature\Party\VendorPage;
-use PerfectConsign\Feature\Party\VendorPlacement as PartyVendorPlacement;
+use PerfectConsign\Feature\Party\VendorPlacement;
 use PerfectConsign\Feature\Party\VendorRoster;
 use PerfectConsign\Feature\Party\VendorYearPaid;
 use PerfectConsign\Feature\Password\PasswordChoice;
@@ -54,7 +54,7 @@ use PerfectConsign\Feature\Vendor\VendorHomeController;
 use PerfectConsign\Feature\Vendor\VendorItemCatalog;
 use PerfectConsign\Feature\Vendor\VendorItemController;
 use PerfectConsign\Feature\Vendor\VendorItemDraft;
-use PerfectConsign\Feature\Vendor\VendorPlacement;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Vendor\VendorPortal;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Database\CatalogLinks;
@@ -373,7 +373,7 @@ final class ControllerLineCoverageTest extends TestCase
     private function parties(MallDoor $door, PartyStore $store): PartyController
     {
         $stays = new AssignmentBook($door->statements);
-        $roster = new VendorRoster(new PartyVendorPlacement());
+        $roster = new VendorRoster(new VendorPlacement());
         $runs = new PayoutRunStore($door->statements, new OccupiedPack($door->statements));
         $balances = new VendorBalances(
             new PayoutStore($door->pdo, $door->statements, $runs, new PayoutWindow()),
@@ -439,13 +439,13 @@ final class ControllerLineCoverageTest extends TestCase
             new VendorItemDraft(
                 new ItemWriter(new IntakeCatalog($rows), new NameListStore($rows, new CatalogLinks($rows)), $door->mall, new StoreTake()),
                 new StoreTake(),
-                new VendorPlacement($rows, $door->mall),
+                new VendorItemPlacement($rows, $door->mall),
                 $store,
             ),
             $store,
             new VendorAccount($rows, new ItemQueries($rows), $form, new StoreTake()),
             new VendorItemCatalog($door->mall, new \PerfectConsign\Feature\Inventory\LabelCatalog()),
-            new VendorPlacement($rows, $door->mall),
+            new VendorItemPlacement($rows, $door->mall),
             $form,
         );
     }
@@ -482,7 +482,7 @@ final class FixedParties extends PartyStore
         return $this->party;
     }
 
-    public function saveVendor(string $id, VendorDraft $vendor): void
+    public function saveVendor(string $id, VendorDraft $vendor, string $mode): void
     {
         if ($this->saveError !== null) {
             throw $this->saveError;

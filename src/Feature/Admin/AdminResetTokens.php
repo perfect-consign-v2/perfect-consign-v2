@@ -39,7 +39,7 @@ final class AdminResetTokens
         return $raw;
     }
 
-    public function available(string $token): bool
+    public function available(#[\SensitiveParameter] string $token): bool
     {
         if (preg_match('/^[A-Za-z0-9_-]{43}$/', $token) !== 1) {
             return false;
@@ -59,7 +59,7 @@ final class AdminResetTokens
     /**
      * @return array{id: string, account: string}|null
      */
-    public function lock(string $token): ?array
+    public function lock(#[\SensitiveParameter] string $token): ?array
     {
         if (preg_match('/^[A-Za-z0-9_-]{43}$/', $token) !== 1) {
             return null;

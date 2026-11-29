@@ -191,6 +191,7 @@ final class CopyBranchesTest extends TestCase
             'error' => null,
             'sellerList' => '/demo/consignors',
             'sellerRoleAction' => '',
+            'actorRole' => 'owner',
             'consignmentOnly' => true,
         ]);
         self::assertStringContainsString('Add consignor role', $customer);
@@ -495,6 +496,7 @@ final class CopyBranchesTest extends TestCase
                 'intake_on' => '2026-01-01',
                 'expires_on' => '',
                 'expire_dirty' => false,
+                'placement' => '',
                 'tax_exempt' => false,
             ],
             'attributeLists' => [],

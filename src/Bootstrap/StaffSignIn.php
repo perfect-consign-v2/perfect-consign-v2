@@ -23,15 +23,18 @@ final class StaffSignIn
      *
      * @return array{0: SignInCheck, 1: array{id: string, display_name: string, password_hash: string, role: string, vendor_id: string|null, version: string, can_sign_in: bool}|null}
      */
-    public function check(TenantRecord $tenant, string $username, string $password): array
+    public function check(TenantRecord $tenant, string $username, #[\SensitiveParameter] string $password): array
     {
         $row = $this->lookup($tenant, $username);
         if ($row === null) {
             return [SignInCheck::NoAccount, null];
         }
+        // The hash is checked first and always, so a suspended account
+        // answers as slowly as an open one.
+        $matches = $this->passwordMatches($row, $password);
         if (
             !$row['can_sign_in']
-            || !$this->passwordMatches($row, $password)
+            || !$matches
             || !$this->knownRole($row)
             || !$this->vendorActive($tenant, $row)
         ) {
@@ -135,7 +138,7 @@ final class StaffSignIn
     /**
      * @param array{id: string, display_name: string, password_hash: string, role: string, vendor_id: string|null, version: string, can_sign_in: bool} $row
      */
-    private function passwordMatches(array $row, string $password): bool
+    private function passwordMatches(array $row, #[\SensitiveParameter] string $password): bool
     {
         return password_verify($password, $row['password_hash']);
     }

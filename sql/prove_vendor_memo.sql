@@ -127,7 +127,7 @@ BEGIN
       AND account_id = '01900000-0000-7000-8000-000000000014';
     SELECT COALESCE(sum(debit_minor - credit_minor), 0) INTO rent
     FROM journal_lines
-    WHERE subledger_type = 'booth'
+    WHERE subledger_type = 'stay'
       AND account_id = '01900000-0000-7000-8000-000000000015';
     SELECT carried_payable_minor, adjustment_minor, check_minor
     INTO carried, adjustment, check_amount
@@ -325,13 +325,17 @@ END $$;
 
 DO $$
 BEGIN
+    INSERT INTO tickets (id, session_id, buyer_id)
+    VALUES ('01900000-0000-7000-8000-00000000e707', '01900000-0000-7000-8000-00000000e322', '01900000-0000-7000-8000-00000000e302');
+    INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+    VALUES ('01900000-0000-7000-8000-00000000e707', 1, '01900000-0000-7000-8000-00000000e402', 1000);
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
     ) VALUES (
         '01900000-0000-7000-8000-00000000e807',
         '01900000-0000-7000-8000-000000000001',
-        'sale:memo-draw',
+        'sale:01900000-0000-7000-8000-00000000e707',
         '2042-07-02', '2042-07-02 12:00:00+00',
         '01900000-0000-7000-8000-00000000e321',
         'USD', 'sale', 'memo-draw', 'Draw past zero', 1000, 1000

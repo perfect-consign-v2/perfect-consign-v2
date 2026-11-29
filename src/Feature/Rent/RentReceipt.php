@@ -54,7 +54,12 @@ final class RentReceipt
         array $tender,
         array $waived = [],
         string $note = '',
+        string $token = '',
     ): string {
+        $posted = $token === '' ? null : $this->slips->postedFor($token);
+        if ($posted !== null) {
+            return $posted;
+        }
         $figure = $this->figure($vendorId, $boothId, $today);
         if ($figure === null) {
             throw new DatabaseRefusal('a rent receipt cannot exceed the open rent');
@@ -70,7 +75,7 @@ final class RentReceipt
             $this->clearFees($figure, $today, $waived, $note);
             $journalId = '';
             if ($waived === [] || !$this->unpaid($tender, $amount)) {
-                $journalId = $this->take($figure['vendor_id'], $boothId, $today, $sessionId, $amount, $tender);
+                $journalId = $this->take($figure['vendor_id'], $boothId, $today, $sessionId, $amount, $tender, $token);
             }
             $this->commitOwned();
 
@@ -81,7 +86,7 @@ final class RentReceipt
         }
     }
 
-    public function signOff(string $vendorId, string $overrideUser, string $overridePassword): void
+    public function signOff(string $vendorId, string $overrideUser, #[\SensitiveParameter] string $overridePassword): void
     {
         $this->ceiling->second('rent.waive', $vendorId, $overrideUser, $overridePassword);
     }
@@ -91,7 +96,7 @@ final class RentReceipt
      *
      * @param callable(): void $waive
      */
-    public function waiveSigned(string $vendorId, string $overrideUser, string $overridePassword, callable $waive): void
+    public function waiveSigned(string $vendorId, string $overrideUser, #[\SensitiveParameter] string $overridePassword, callable $waive): void
     {
         $owned = !$this->pdo->inTransaction();
         if ($owned) {
@@ -203,6 +208,7 @@ final class RentReceipt
         string $sessionId,
         string $amount,
         array $tender,
+        string $token,
     ): string {
         $figure = $this->figure($vendorId, $boothId, $today);
         if ($figure === null) {
@@ -227,6 +233,7 @@ final class RentReceipt
             $shaped['minor'],
             $shaped['tender'],
             $lines,
+            $token,
         );
     }
 

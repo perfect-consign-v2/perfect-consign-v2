@@ -20,7 +20,7 @@ final class VendorItemController
         private readonly InventoryStore $items,
         private readonly VendorAccount $account,
         private readonly VendorItemCatalog $catalog,
-        private readonly VendorPlacement $placement,
+        private readonly VendorItemPlacement $placement,
         private readonly ItemForm $forms,
     ) {
     }

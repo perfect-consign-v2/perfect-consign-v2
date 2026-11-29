@@ -113,6 +113,84 @@ final class JobQueueTest extends TestCase
         }
     }
 
+    public function testAStaleClaimantCannotFinishAJobClaimedAgain(): void
+    {
+        ProbeMall::ensure(dirname(__DIR__, 3));
+        $pdo = LocalAdmin::open()->pdo();
+        $queue = new JobQueue();
+        $insert = $pdo->prepare(
+            "INSERT INTO platform.jobs (tenant, kind, payload, run_at, attempts, locked_by, locked_at)
+             VALUES (?, 'reconcile-reports', jsonb_build_object('date', '2099-03-03'::text), clock_timestamp() + interval '1 day', 2, 'worker-b', clock_timestamp())
+             RETURNING id::text"
+        );
+        $insert->execute([ProbeMall::SLUG]);
+        $id = $insert->fetchColumn();
+        self::assertIsString($id);
+        try {
+            self::assertFalse($queue->finish($pdo, $id, 'worker-a', 1, ''));
+            self::assertFalse($queue->finish($pdo, $id, 'worker-b', 1, 'smtp send failed'));
+            self::assertFalse($queue->finish($pdo, $id, 'worker-a', 2, ''));
+            $row = $this->job($pdo, $id);
+            self::assertSame('worker-b', $row['locked_by']);
+            self::assertNull($row['finished_at']);
+            self::assertTrue($queue->finish($pdo, $id, 'worker-b', 2, ''));
+            self::assertNotNull($this->job($pdo, $id)['finished_at']);
+            self::assertFalse($queue->finish($pdo, $id, 'worker-b', 2, ''));
+        } finally {
+            $pdo->prepare('DELETE FROM platform.jobs WHERE id = ?::uuid')->execute([$id]);
+        }
+    }
+
+    public function testALostFifthAttemptIsGivenUpAndNeverClaimedASixthTime(): void
+    {
+        ProbeMall::ensure(dirname(__DIR__, 3));
+        $pdo = LocalAdmin::open()->pdo();
+        $insert = $pdo->prepare(
+            "INSERT INTO platform.jobs (tenant, kind, payload, run_at, attempts, locked_by, locked_at)
+             VALUES (?, 'reconcile-reports', jsonb_build_object('date', '2099-04-04'::text), clock_timestamp() - interval '2 hours', 5, 'worker-gone', clock_timestamp() - interval '1 hour')
+             RETURNING id::text"
+        );
+        $insert->execute([ProbeMall::SLUG]);
+        $id = $insert->fetchColumn();
+        self::assertIsString($id);
+        try {
+            $pdo->prepare(JobQueue::GIVE_UP_LOST)->execute();
+            $row = $this->job($pdo, $id);
+            self::assertNotNull($row['finished_at']);
+            self::assertNull($row['locked_by']);
+            self::assertSame(5, (int) $row['attempts']);
+            self::assertSame('the worker stopped during the last attempt', $row['error']);
+            $given = $pdo->prepare("SELECT count(*) FROM platform.job_attention('given_up') WHERE id = ?");
+            $given->execute([$id]);
+            self::assertSame(1, (int) $given->fetchColumn());
+
+            $pdo->prepare('UPDATE platform.jobs SET finished_at = NULL, error = NULL, locked_at = NULL, locked_by = NULL WHERE id = ?::uuid')
+                ->execute([$id]);
+            $claim = $pdo->prepare(
+                str_replace('WHERE waiting.finished_at IS NULL', 'WHERE waiting.id = ?::uuid AND waiting.finished_at IS NULL', JobQueue::CLAIM)
+            );
+            $claim->execute(['worker-new', $id]);
+            self::assertFalse($claim->fetch(PDO::FETCH_ASSOC));
+        } finally {
+            $pdo->prepare('DELETE FROM platform.jobs WHERE id = ?::uuid')->execute([$id]);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function job(PDO $pdo, string $id): array
+    {
+        $statement = $pdo->prepare(
+            'SELECT locked_by, attempts, finished_at::text AS finished_at, error FROM platform.jobs WHERE id = ?::uuid'
+        );
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($row);
+
+        return $row;
+    }
+
     private function age(PDO $pdo, string $tenant, string $kind, string $date): void
     {
         $statement = $pdo->prepare(

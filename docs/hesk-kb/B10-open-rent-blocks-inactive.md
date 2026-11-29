@@ -1,7 +1,7 @@
 ---
 title: Why open rent blocks Inactive
 category: Vendors and booths
-hesk: published 2026-11-20
+hesk: published 2026-11-29
 as_of: 2026-10-25
 ---
 
@@ -17,11 +17,11 @@ A vendor with open rent cannot be made Inactive; open payable alone does not blo
 
 ## When it happens
 
-Trying to set a vendor to Inactive while booth rent receivable is still positive on a booth they held.
+Trying to set a vendor to Inactive while booth rent receivable is still positive on one of their stays.
 
 ## What the books / screens do
 
-- Open rent = positive rent receivable on a booth that vendor held.
+- Open rent = positive rent receivable on one of that vendor’s stays.
 - Positive vendor payable (store owes the vendor) does **not** by itself block Inactive.
 - Clearing or collecting the rent removes the block.
 

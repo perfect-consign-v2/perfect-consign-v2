@@ -65,3 +65,25 @@ if ($mode === 'later') {
     exit(0);
 }
 $say('250 ok');
+if (!in_array($mode, ['data', 'quit', 'hangup', 'accept'], true)) {
+    exit(0);
+}
+$hear();
+$say('354 go ahead');
+$message = '';
+while (($line = $hear()) !== '' && $line !== ".\r\n") {
+    $message .= $line;
+}
+if (getenv('FAKE_SMTP_MESSAGE') !== false) {
+    file_put_contents((string) getenv('FAKE_SMTP_MESSAGE'), $message);
+}
+if ($mode === 'data') {
+    $say('451 queue is full');
+    exit(0);
+}
+$say('250 queued');
+if ($mode === 'hangup') {
+    exit(0);
+}
+$hear();
+$say($mode === 'quit' ? '500 what' : '221 bye');

@@ -255,7 +255,7 @@ final class StaffController
         string $role,
         string $username,
         string $displayName,
-        string $password,
+        #[\SensitiveParameter] string $password,
         string $email,
     ): string {
         return match ($role) {
@@ -267,7 +267,7 @@ final class StaffController
         };
     }
 
-    private function addCashier(string $username, string $displayName, string $password, string $email): string
+    private function addCashier(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         $this->created('staff.create', function () use ($username, $displayName, $password, $email): string {
             return $this->staff->addCashier($username, $displayName, $password, $email);
@@ -276,7 +276,7 @@ final class StaffController
         return 'Cashier added.';
     }
 
-    private function addManager(string $username, string $displayName, string $password, string $email): string
+    private function addManager(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         $this->created('staff.create', function () use ($username, $displayName, $password, $email): string {
             return $this->staff->addManager($username, $displayName, $password, $email);
@@ -285,7 +285,7 @@ final class StaffController
         return 'Manager added.';
     }
 
-    private function addBooks(string $username, string $displayName, string $password, string $email): string
+    private function addBooks(string $username, string $displayName, #[\SensitiveParameter] string $password, string $email): string
     {
         $this->created('staff.create', function () use ($username, $displayName, $password, $email): string {
             return $this->staff->addBooks($username, $displayName, $password, $email);
@@ -297,7 +297,7 @@ final class StaffController
     private function addOwner(
         TenantRecord $tenant,
         string $username,
-        string $password,
+        #[\SensitiveParameter] string $password,
         string $email,
     ): string {
         $this->created('owner.create', function () use ($tenant, $username, $password, $email): string {

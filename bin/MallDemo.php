@@ -794,7 +794,7 @@ final class MallDemo
     {
         $rows = $this->statements->bound(
             'SELECT id FROM journals WHERE posting_key = ?',
-            ['rent-charge:' . $this->booths[$booth] . ':' . substr($date, 0, 7)]
+            ['rent-charge:' . $this->stayOn($booth, $date)['id'] . ':' . substr($date, 0, 7)]
         );
         if ($rows !== []) {
             return;
@@ -802,29 +802,51 @@ final class MallDemo
         $this->rent->postCharge($this->booths[$booth], $date);
     }
 
+    /**
+     * The stay that holds this demo booth on this day. Rent is posted to the stay.
+     *
+     * @return array{id: string, vendor_id: string}
+     */
+    private function stayOn(string $booth, string $date): array
+    {
+        $rows = $this->statements->bound(
+            'SELECT id::text AS id, vendor_id::text AS vendor_id FROM booth_assignments
+             WHERE booth_id = ?::uuid AND assignment_range @> ?::date',
+            [$this->booths[$booth], $date]
+        );
+        if ($rows === []) {
+            throw new RuntimeException('demo booth ' . $booth . ' has no stay on ' . $date);
+        }
+
+        return [
+            'id' => RowValue::string($rows[0]['id'] ?? null),
+            'vendor_id' => RowValue::string($rows[0]['vendor_id'] ?? null),
+        ];
+    }
+
     private function payOpenRent(string $sessionId, string $booth, string $date): void
     {
+        $stay = $this->stayOn($booth, $date);
         $rows = $this->statements->bound(
             "SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) AS open_minor
              FROM journal_lines AS line
              JOIN chart_roles AS role ON role.account_id = line.account_id
              WHERE role.role = 'booth_rent_receivable'
-               AND line.subledger_type = 'booth'
+               AND line.subledger_type = 'stay'
                AND line.subledger_ref = ?",
-            [$this->booths[$booth]]
+            [$stay['id']]
         );
         $open = RowValue::integer($rows[0]['open_minor'] ?? null);
         if ($open < 1) {
             return;
         }
-        $id = $this->ledger->newId();
         $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-payment:' . $id,
+            postingKey: 'rent-payment:' . $this->ledger->newId(),
             postingDate: $date,
-            source: new JournalSource('rent_payment', $id, 'Rent receipt'),
+            source: new JournalSource('rent_payment', $stay['vendor_id'], 'Rent receipt'),
             lines: [
                 PostedLines::entry($this->ledger->roleAccount('cash'), $open, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $open, 'booth', $this->booths[$booth]),
+                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $open, 'stay', $stay['id']),
             ],
             sessionId: $sessionId,
             tenderedMinor: $open,
@@ -883,14 +905,14 @@ final class MallDemo
 
     private function collectRent(string $sessionId, string $booth, string $date, int $amount, string $check): void
     {
-        $id = $this->ledger->newId();
+        $stay = $this->stayOn($booth, $date);
         $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-payment:' . $id,
+            postingKey: 'rent-payment:' . $this->ledger->newId(),
             postingDate: $date,
-            source: new JournalSource('rent_payment', $id, 'Rent receipt'),
+            source: new JournalSource('rent_payment', $stay['vendor_id'], 'Rent receipt'),
             lines: [
                 PostedLines::entry($this->ledger->roleAccount('checks'), $amount, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $amount, 'booth', $this->booths[$booth]),
+                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $amount, 'stay', $stay['id']),
             ],
             sessionId: $sessionId,
             checkNumber: $check,

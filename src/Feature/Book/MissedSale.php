@@ -30,7 +30,7 @@ final class MissedSale
         return MissedSaleQuote::vendorShare($price, $rate['bps']);
     }
 
-    public function record(string $vendorId, string $itemCode, int $price, string $postingDate, string $description, string $memo, string $token): string
+    public function record(string $vendorId, string $itemCode, int $price, string $postingDate, string $description, string $memo, #[\SensitiveParameter] string $token): string
     {
         $trimmedDescription = trim($description);
         $trimmedMemo = trim($memo);

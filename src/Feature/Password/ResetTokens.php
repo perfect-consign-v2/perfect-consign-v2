@@ -29,7 +29,7 @@ final class ResetTokens
         return $raw;
     }
 
-    public function available(TenantRecord $tenant, string $token): bool
+    public function available(TenantRecord $tenant, #[\SensitiveParameter] string $token): bool
     {
         if (preg_match('/^[A-Za-z0-9_-]{43}$/', $token) !== 1) {
             return false;
@@ -50,7 +50,7 @@ final class ResetTokens
     /**
      * @return array{id: string, kind: string, account: string}|null
      */
-    public function lock(TenantRecord $tenant, string $token): ?array
+    public function lock(TenantRecord $tenant, #[\SensitiveParameter] string $token): ?array
     {
         if (preg_match('/^[A-Za-z0-9_-]{43}$/', $token) !== 1) {
             return null;
@@ -108,7 +108,7 @@ final class ResetTokens
         $statement->execute([$tenant->id, $account->kind, $account->id]);
     }
 
-    private function insert(TenantRecord $tenant, LoginAccount $account, string $hash): void
+    private function insert(TenantRecord $tenant, LoginAccount $account, #[\SensitiveParameter] string $hash): void
     {
         $statement = $this->pdo->prepare(
             'INSERT INTO platform.password_resets (tenant_id, account_kind, account_id, token_hash, expires_at)

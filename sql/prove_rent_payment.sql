@@ -7,8 +7,9 @@ VALUES ('01900000-0000-7000-8000-000000000201', 'A1', 'Booth A1');
 
 SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
-INSERT INTO booth_assignments (booth_id, vendor_id, starts_on)
+INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
+    '01900000-0000-7000-8000-000000000301',
     '01900000-0000-7000-8000-000000000201',
     '01900000-0000-7000-8000-000000000101',
     '2026-01-01'
@@ -46,13 +47,13 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000700',
     '01900000-0000-7000-8000-000000000001',
-    'rent-charge:01900000-0000-7000-8000-000000000201:2026-03',
+    'rent-charge:01900000-0000-7000-8000-000000000301:2026-03',
     '2026-03-01',
     '2026-03-01 08:00:00+00',
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_charge',
-    'A1:2026-03',
+    '01900000-0000-7000-8000-000000000301:2026-03',
     'March rent for booth A1',
     15000,
     15000
@@ -67,8 +68,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     15000,
     0,
-    'booth',
-    '01900000-0000-7000-8000-000000000201'
+    'stay',
+    '01900000-0000-7000-8000-000000000301'
 );
 
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
@@ -93,7 +94,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '7001',
+    '01900000-0000-7000-8000-000000000101',
     'Booth A1 rent paid at the counter',
     5000,
     5000
@@ -118,8 +119,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     5000,
-    'booth',
-    '01900000-0000-7000-8000-000000000201'
+    'stay',
+    '01900000-0000-7000-8000-000000000301'
 );
 
 INSERT INTO register_session_posts (session_id, journal_id)
@@ -150,7 +151,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '7001-again',
+        '01900000-0000-7000-8000-000000000101',
         'Duplicate rent payment',
         15000,
         15000
@@ -176,10 +177,10 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '7002',
+        '01900000-0000-7000-8000-000000000101',
         'Rent payment that debits the bank',
-        15000,
-        15000
+        100,
+        100
     );
     INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
     VALUES (
@@ -187,7 +188,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000001',
         1,
         '01900000-0000-7000-8000-000000000011',
-        15000,
+        100,
         0
     );
     INSERT INTO journal_lines (
@@ -198,9 +199,9 @@ BEGIN
         2,
         '01900000-0000-7000-8000-000000000015',
         0,
-        15000,
-        'booth',
-        '01900000-0000-7000-8000-000000000201'
+        100,
+        'stay',
+        '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000703');
@@ -208,7 +209,9 @@ BEGIN
     RAISE EXCEPTION 'rent payment against the bank was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        NULL;
+        IF SQLERRM NOT LIKE '%a rent receipt debits a tender and credits that stay receivable%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 DO $$
@@ -226,7 +229,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '7007',
+        '01900000-0000-7000-8000-000000000101',
         'Rent check with no number',
         100,
         100
@@ -249,8 +252,8 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'booth',
-        '01900000-0000-7000-8000-000000000201'
+        'stay',
+        '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000707');
@@ -258,7 +261,9 @@ BEGIN
     RAISE EXCEPTION 'a rent check without a number was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        NULL;
+        IF SQLERRM NOT LIKE '%a rent check needs a check number%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 DO $$
@@ -276,7 +281,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '7008',
+        '01900000-0000-7000-8000-000000000101',
         'Cash rent receipt with a check number',
         100,
         100
@@ -299,8 +304,8 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'booth',
-        '01900000-0000-7000-8000-000000000201'
+        'stay',
+        '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000708');
@@ -310,7 +315,9 @@ BEGIN
     RAISE EXCEPTION 'a cash rent receipt with a check number was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        NULL;
+        IF SQLERRM NOT LIKE '%a cash or card rent receipt has no check number%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 INSERT INTO journals (
@@ -325,7 +332,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '7005',
+    '01900000-0000-7000-8000-000000000101',
     'Booth A1 rent paid by check',
     4000,
     4000
@@ -350,8 +357,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     4000,
-    'booth',
-    '01900000-0000-7000-8000-000000000201'
+    'stay',
+    '01900000-0000-7000-8000-000000000301'
 );
 
 INSERT INTO register_session_posts (session_id, journal_id)
@@ -383,7 +390,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '7006',
+    '01900000-0000-7000-8000-000000000101',
     'Booth A1 rent paid by card',
     6000,
     6000
@@ -408,8 +415,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     6000,
-    'booth',
-    '01900000-0000-7000-8000-000000000201'
+    'stay',
+    '01900000-0000-7000-8000-000000000301'
 );
 
 INSERT INTO register_session_posts (session_id, journal_id)
@@ -439,7 +446,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '7003',
+        '01900000-0000-7000-8000-000000000101',
         'Rent payment above the open receivable',
         100,
         100
@@ -462,8 +469,8 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'booth',
-        '01900000-0000-7000-8000-000000000201'
+        'stay',
+        '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000704');
@@ -471,7 +478,9 @@ BEGIN
     RAISE EXCEPTION 'rent overpayment was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        NULL;
+        IF SQLERRM NOT LIKE '%a vendor payable and a booth rent receivable cannot go below zero%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 SET CONSTRAINTS ALL DEFERRED;
@@ -501,13 +510,13 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-00000000070c',
     '01900000-0000-7000-8000-000000000001',
-    'rent-charge:01900000-0000-7000-8000-000000000202:2026-03',
+    'rent-charge:01900000-0000-7000-8000-000000000302:2026-03',
     '2026-03-01',
     '2026-03-01 08:00:00+00',
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_charge',
-    'B2:2026-03',
+    '01900000-0000-7000-8000-000000000302:2026-03',
     'March rent for booth B2',
     1000,
     1000
@@ -522,8 +531,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     1000,
     0,
-    'booth',
-    '01900000-0000-7000-8000-000000000202'
+    'stay',
+    '01900000-0000-7000-8000-000000000302'
 );
 
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
@@ -535,6 +544,110 @@ VALUES (
     0,
     1000
 );
+
+DO $$
+BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
+    INSERT INTO journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id,
+        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
+    ) VALUES (
+        '01900000-0000-7000-8000-000000000709',
+        '01900000-0000-7000-8000-000000000001',
+        'rent-payment:7009',
+        '2026-03-18',
+        '2026-03-18 12:00:00+00',
+        '01900000-0000-7000-8000-000000000021',
+        'USD',
+        'rent_payment',
+        '01900000-0000-7000-8000-000000000101',
+        'Ada pays rent on Bea''s stay',
+        100,
+        100
+    );
+    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+    VALUES (
+        '01900000-0000-7000-8000-000000000709',
+        '01900000-0000-7000-8000-000000000001',
+        1,
+        '01900000-0000-7000-8000-000000000010',
+        100,
+        0
+    );
+    INSERT INTO journal_lines (
+        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
+    ) VALUES (
+        '01900000-0000-7000-8000-000000000709',
+        '01900000-0000-7000-8000-000000000001',
+        2,
+        '01900000-0000-7000-8000-000000000015',
+        0,
+        100,
+        'stay',
+        '01900000-0000-7000-8000-000000000302'
+    );
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000709');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'a rent receipt credited another vendor''s stay';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a rent receipt credits only the paying vendor''s stays%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+DO $$
+BEGIN
+    SET CONSTRAINTS ALL DEFERRED;
+    INSERT INTO journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id,
+        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
+    ) VALUES (
+        '01900000-0000-7000-8000-00000000070a',
+        '01900000-0000-7000-8000-000000000001',
+        'rent-payment:700a',
+        '2026-03-18',
+        '2026-03-18 12:00:00+00',
+        '01900000-0000-7000-8000-000000000021',
+        'USD',
+        'rent_payment',
+        '700a',
+        'Rent receipt that names no vendor',
+        100,
+        100
+    );
+    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+    VALUES (
+        '01900000-0000-7000-8000-00000000070a',
+        '01900000-0000-7000-8000-000000000001',
+        1,
+        '01900000-0000-7000-8000-000000000010',
+        100,
+        0
+    );
+    INSERT INTO journal_lines (
+        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
+    ) VALUES (
+        '01900000-0000-7000-8000-00000000070a',
+        '01900000-0000-7000-8000-000000000001',
+        2,
+        '01900000-0000-7000-8000-000000000015',
+        0,
+        100,
+        'stay',
+        '01900000-0000-7000-8000-000000000302'
+    );
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-00000000070a');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'a rent receipt that names no vendor was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a rent receipt credits only the paying vendor''s stays%' THEN
+            RAISE;
+        END IF;
+END $$;
 
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,
@@ -548,7 +661,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '700d',
+    '01900000-0000-7000-8000-000000000102',
     'Booth B2 rent paid by the same check number',
     1000,
     1000
@@ -573,8 +686,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     1000,
-    'booth',
-    '01900000-0000-7000-8000-000000000202'
+    'stay',
+    '01900000-0000-7000-8000-000000000302'
 );
 
 INSERT INTO register_session_posts (session_id, journal_id)
@@ -600,7 +713,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '700e',
+        '01900000-0000-7000-8000-000000000101',
         'Same vendor repeats check 1001',
         1000,
         1000
@@ -623,8 +736,8 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         1000,
-        'booth',
-        '01900000-0000-7000-8000-000000000201'
+        'stay',
+        '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_checks (journal_id, check_number)
     VALUES ('01900000-0000-7000-8000-00000000070e', '1001');

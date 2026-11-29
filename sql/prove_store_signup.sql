@@ -1,6 +1,6 @@
 -- Public store signup: the rules, the browser check, each answer a request can
 -- get, the signup state machine, who may touch what, and the daily clean-up.
--- Also the older owner email verification table, which stays append-only.
+-- Also the email change table, which stays append-only.
 -- One transaction, then ROLLBACK.
 
 BEGIN;
@@ -503,9 +503,12 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_roles
         WHERE rolname = 'stall_provisioner'
-          AND rolcreaterole AND NOT rolsuper AND NOT rolcanlogin AND NOT rolcreatedb AND NOT rolinherit
+          AND NOT rolcreaterole AND NOT rolsuper AND NOT rolcanlogin AND NOT rolcreatedb AND NOT rolinherit
     ) THEN
-        RAISE EXCEPTION 'stall_provisioner is not a create-role-only role that cannot sign in';
+        RAISE EXCEPTION 'stall_provisioner must be a plain role that cannot sign in or create roles';
+    END IF;
+    IF has_table_privilege('stall_provisioner', 'platform.owners', 'INSERT') THEN
+        RAISE EXCEPTION 'the builder can write owners directly';
     END IF;
     IF NOT pg_has_role('stall_worker', 'stall_provisioner', 'SET')
         OR pg_has_role('stall_worker', 'stall_provisioner', 'USAGE') THEN
@@ -515,6 +518,25 @@ BEGIN
         RAISE EXCEPTION 'the web role can become the builder';
     END IF;
 END $$;
+
+-- The builder adds a first owner only to a store it created in the same
+-- transaction; an existing store cannot take one.
+DO $$
+BEGIN
+    SET LOCAL ROLE stall_provisioner;
+    PERFORM platform.add_signup_owner(
+        (SELECT id FROM platform.tenants WHERE schema_name = current_schema()),
+        'planted', 'hash', 'planted@example.test'
+    );
+    RAISE EXCEPTION 'an owner was planted in an existing store';
+EXCEPTION
+    WHEN insufficient_privilege THEN
+        IF SQLERRM NOT LIKE '%only while that store is built%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+RESET ROLE;
 
 -- A store's poster role must hold every platform grant.
 DO $$
@@ -652,63 +674,66 @@ BEGIN
         RAISE EXCEPTION 'owner email_verified_at was not set';
     END IF;
 
-    INSERT INTO platform.owner_email_verifications (
-        id, owner_id, token_hash, expires_at
+    INSERT INTO platform.email_changes (
+        id, tenant_id, account_kind, account_id, new_email, token_hash, expires_at
     ) VALUES (
         token_id,
+        mall_id,
+        'owner',
         owner_id,
+        'signupowner@example.test',
         repeat('ab', 32),
         clock_timestamp() + interval '30 minutes'
     );
 
     BEGIN
-        UPDATE platform.owner_email_verifications SET token_hash = repeat('cd', 32) WHERE id = token_id;
-        RAISE EXCEPTION 'an email verification body was rewritten';
+        UPDATE platform.email_changes SET token_hash = repeat('cd', 32) WHERE id = token_id;
+        RAISE EXCEPTION 'an email change body was rewritten';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
-            IF SQLERRM NOT LIKE '%an email verification cannot be rewritten%' THEN
+            IF SQLERRM NOT LIKE '%an email change cannot be rewritten%' THEN
                 RAISE;
             END IF;
     END;
 
-    UPDATE platform.owner_email_verifications SET used_at = clock_timestamp() WHERE id = token_id;
-    IF (SELECT used_at FROM platform.owner_email_verifications WHERE id = token_id) IS NULL THEN
-        RAISE EXCEPTION 'an email verification was not marked used';
+    UPDATE platform.email_changes SET used_at = clock_timestamp() WHERE id = token_id;
+    IF (SELECT used_at FROM platform.email_changes WHERE id = token_id) IS NULL THEN
+        RAISE EXCEPTION 'an email change was not marked used';
     END IF;
 
     BEGIN
-        UPDATE platform.owner_email_verifications SET used_at = clock_timestamp() WHERE id = token_id;
-        RAISE EXCEPTION 'a used email verification was reused';
+        UPDATE platform.email_changes SET used_at = clock_timestamp() WHERE id = token_id;
+        RAISE EXCEPTION 'a used email change was reused';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
-            IF SQLERRM NOT LIKE '%an email verification was already used%' THEN
+            IF SQLERRM NOT LIKE '%an email change was already used%' THEN
                 RAISE;
             END IF;
     END;
 
     BEGIN
-        DELETE FROM platform.owner_email_verifications WHERE id = token_id;
-        RAISE EXCEPTION 'an email verification was deleted';
+        DELETE FROM platform.email_changes WHERE id = token_id;
+        RAISE EXCEPTION 'an email change was deleted';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
-            IF SQLERRM NOT LIKE '%an email verification cannot be removed%' THEN
+            IF SQLERRM NOT LIKE '%an email change cannot be removed%' THEN
                 RAISE;
             END IF;
     END;
 
     BEGIN
-        TRUNCATE platform.owner_email_verifications;
-        RAISE EXCEPTION 'email verifications were truncated';
+        TRUNCATE platform.email_changes;
+        RAISE EXCEPTION 'email changes were truncated';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
-            IF SQLERRM NOT LIKE '%email verifications cannot be truncated%' THEN
+            IF SQLERRM NOT LIKE '%email changes cannot be truncated%' THEN
                 RAISE;
             END IF;
     END;
 
     BEGIN
-        ALTER TABLE platform.owner_email_verifications DISABLE TRIGGER owner_email_verifications_append_only;
-        RAISE EXCEPTION 'email verification append-only trigger was disabled';
+        ALTER TABLE platform.email_changes DISABLE TRIGGER email_changes_append_only;
+        RAISE EXCEPTION 'email change append-only trigger was disabled';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             IF SQLERRM NOT LIKE '%append-only triggers cannot be disabled%' THEN
@@ -717,8 +742,8 @@ BEGIN
     END;
 
     BEGIN
-        DROP TRIGGER owner_email_verifications_append_only ON platform.owner_email_verifications;
-        RAISE EXCEPTION 'email verification append-only trigger was dropped';
+        DROP TRIGGER email_changes_append_only ON platform.email_changes;
+        RAISE EXCEPTION 'email change append-only trigger was dropped';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             IF SQLERRM NOT LIKE '%append-only triggers cannot be dropped%' THEN
@@ -727,9 +752,9 @@ BEGIN
     END;
 
     BEGIN
-        CREATE OR REPLACE FUNCTION platform.reject_owner_email_verification_mutation() RETURNS trigger
+        CREATE OR REPLACE FUNCTION platform.reject_email_change_mutation() RETURNS trigger
             LANGUAGE plpgsql AS $fn$ BEGIN RETURN NEW; END; $fn$;
-        RAISE EXCEPTION 'email verification guard function was replaced';
+        RAISE EXCEPTION 'email change guard function was replaced';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             IF SQLERRM NOT LIKE '%a guard function cannot be replaced%' THEN
@@ -739,15 +764,15 @@ BEGIN
 
     BEGIN
         PERFORM set_config('session_replication_role', 'replica', true);
-        UPDATE platform.owner_email_verifications
+        UPDATE platform.email_changes
         SET token_hash = repeat('ef', 32)
         WHERE id = token_id;
         PERFORM set_config('session_replication_role', 'origin', true);
-        RAISE EXCEPTION 'replica session rewrote an email verification';
+        RAISE EXCEPTION 'replica session rewrote an email change';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             PERFORM set_config('session_replication_role', 'origin', true);
-            IF SQLERRM NOT LIKE '%an email verification%' AND SQLERRM NOT LIKE '%already used%' THEN
+            IF SQLERRM NOT LIKE '%an email change%' AND SQLERRM NOT LIKE '%already used%' THEN
                 RAISE;
             END IF;
         WHEN insufficient_privilege THEN

@@ -6,10 +6,31 @@ namespace PerfectConsign\Feature\Backup;
 
 use PDO;
 
+/**
+ * The platform rows that go with one mall's schema dump: the tenant row and every owner row.
+ *
+ * @phpstan-type OwnerRow array{
+ *     id: string,
+ *     username: string,
+ *     password_hash: string,
+ *     created_at: string,
+ *     email: ?string,
+ *     credentials_version: int,
+ *     can_sign_in: bool,
+ *     email_verified_at: ?string
+ * }
+ * @phpstan-type TenantRow array{id: string, slug: string, schema: string, display_name: string, created_at: string}
+ */
 final class PlatformSnapshot
 {
     /**
-     * @return array{id: string, slug: string, schema: string, display_name: string, created_at: string}
+     * The password an owner restored from an owner download has. It is not a password_hash()
+     * result, so password_verify() refuses every password until Forgot password sets one.
+     */
+    public const LOCKED_PASSWORD = '!';
+
+    /**
+     * @return TenantRow
      */
     public function tenant(PDO $pdo, string $slug): array
     {
@@ -27,12 +48,13 @@ final class PlatformSnapshot
     }
 
     /**
-     * @return list<array{id: string, username: string, password_hash: string, created_at: string}>
+     * @return list<OwnerRow>
      */
     public function owners(PDO $pdo, string $tenantId): array
     {
         $statement = $pdo->prepare(
-            'SELECT id, username, password_hash, created_at
+            'SELECT id::text AS id, username, password_hash, created_at::text AS created_at, email,
+                    credentials_version, can_sign_in, email_verified_at::text AS email_verified_at
              FROM platform.owners
              WHERE tenant_id = ?::uuid
              ORDER BY lower(username)'
@@ -47,10 +69,10 @@ final class PlatformSnapshot
     }
 
     /**
-     * @param array{id: string, slug: string, schema: string, display_name: string, created_at: string} $tenant
-     * @param list<array{id: string, username: string, password_hash: string, created_at: string}> $owners
+     * @param TenantRow $tenant
+     * @param list<OwnerRow> $owners
      */
-    public function platformSql(PDO $pdo, array $tenant, array $owners): string
+    public function platformSql(PDO $pdo, array $tenant, array $owners, OwnerSecrets $secrets): string
     {
         $sql = 'INSERT INTO platform.tenants (id, slug, schema_name, display_name, created_at) VALUES ('
             . $this->quote($pdo, $tenant['id']) . ', '
@@ -60,15 +82,15 @@ final class PlatformSnapshot
             . $this->quote($pdo, $tenant['created_at'])
             . ");\n";
         foreach ($owners as $owner) {
-            $sql .= $this->ownerSql($pdo, $tenant['id'], $owner);
+            $sql .= $this->ownerSql($pdo, $tenant['id'], self::released($owner, $secrets));
         }
 
         return $sql;
     }
 
     /**
-     * @param array{id: string, slug: string, schema: string, display_name: string, created_at: string} $tenant
-     * @param list<array{id: string, username: string, password_hash: string, created_at: string}> $owners
+     * @param TenantRow $tenant
+     * @param list<OwnerRow> $owners
      */
     public function manifest(
         string $backupId,
@@ -77,6 +99,7 @@ final class PlatformSnapshot
         array $owners,
         string $version,
         string $schemaHash,
+        OwnerSecrets $secrets,
     ): string {
         $text = 'backup_id=' . $backupId . "\n"
             . 'taken_at=' . $takenAt . "\n"
@@ -85,33 +108,65 @@ final class PlatformSnapshot
             . 'schema=' . $tenant['schema'] . "\n"
             . 'postgres=' . $version . "\n"
             . 'schema_sha256=' . $schemaHash . "\n"
+            . 'owner_secrets=' . $secrets->value . "\n"
             . 'owner_count=' . (string) count($owners) . "\n";
         foreach ($owners as $index => $owner) {
             $prefix = 'owner.' . (string) $index . '.';
             $text .= $prefix . 'id=' . $owner['id'] . "\n"
                 . $prefix . 'username=' . $owner['username'] . "\n"
-                . $prefix . 'password_hash=' . $owner['password_hash'] . "\n";
+                . $prefix . 'email=' . ($owner['email'] ?? '') . "\n"
+                . $prefix . 'credentials_version=' . (string) $owner['credentials_version'] . "\n"
+                . $prefix . 'can_sign_in=' . ($owner['can_sign_in'] ? 'true' : 'false') . "\n"
+                . $prefix . 'email_verified_at=' . ($owner['email_verified_at'] ?? '') . "\n"
+                . $prefix . 'created_at=' . $owner['created_at'] . "\n";
+            if ($secrets === OwnerSecrets::Kept) {
+                $text .= $prefix . 'password_hash=' . $owner['password_hash'] . "\n";
+            }
         }
 
         return $text;
     }
 
     /**
-     * @param array{id: string, username: string, password_hash: string, created_at: string} $owner
+     * The owner row as a backup with these secrets may carry it. A withheld row keeps everything
+     * but the password: the hash is locked and the credentials version moves on, so no session
+     * from before the backup is honoured after a restore either.
+     *
+     * @param OwnerRow $owner
+     * @return OwnerRow
+     */
+    public static function released(array $owner, OwnerSecrets $secrets): array
+    {
+        if ($secrets === OwnerSecrets::Kept) {
+            return $owner;
+        }
+        $owner['password_hash'] = self::LOCKED_PASSWORD;
+        $owner['credentials_version']++;
+
+        return $owner;
+    }
+
+    /**
+     * @param OwnerRow $owner
      */
     private function ownerSql(PDO $pdo, string $tenantId, array $owner): string
     {
-        return 'INSERT INTO platform.owners (id, tenant_id, username, password_hash, created_at) VALUES ('
+        return 'INSERT INTO platform.owners (id, tenant_id, username, password_hash, created_at, email,'
+            . ' credentials_version, can_sign_in, email_verified_at) VALUES ('
             . $this->quote($pdo, $owner['id']) . ', '
             . $this->quote($pdo, $tenantId) . ', '
             . $this->quote($pdo, $owner['username']) . ', '
             . $this->quote($pdo, $owner['password_hash']) . ', '
-            . $this->quote($pdo, $owner['created_at'])
+            . $this->quote($pdo, $owner['created_at']) . ', '
+            . $this->optional($pdo, $owner['email']) . ', '
+            . (string) $owner['credentials_version'] . ', '
+            . ($owner['can_sign_in'] ? 'true' : 'false') . ', '
+            . $this->optional($pdo, $owner['email_verified_at'])
             . ");\n";
     }
 
     /**
-     * @return array{id: string, slug: string, schema: string, display_name: string, created_at: string}|null
+     * @return TenantRow|null
      */
     private function tenantRow(mixed $row, string $slug): ?array
     {
@@ -139,30 +194,33 @@ final class PlatformSnapshot
     }
 
     /**
-     * @return array{id: string, username: string, password_hash: string, created_at: string}
+     * @return OwnerRow
      */
     private function ownerRow(mixed $row): array
     {
         if (!is_array($row)) {
             throw new BackupException('The backup could not be taken.');
         }
-        $id = $row['id'] ?? null;
-        $username = $row['username'] ?? null;
-        $passwordHash = $row['password_hash'] ?? null;
-        $createdAt = $row['created_at'] ?? null;
-        if (!is_string($id) || !is_string($username) || !is_string($passwordHash) || !is_string($createdAt)) {
-            throw new BackupException('The backup could not be taken.');
-        }
-        if (str_contains($passwordHash, "\n") || str_contains($username, "\n")) {
+        $owner = OwnerRows::row(
+            $row['id'] ?? null,
+            $row['username'] ?? null,
+            $row['password_hash'] ?? null,
+            $row['created_at'] ?? null,
+            $row['email'] ?? null,
+            $row['credentials_version'] ?? null,
+            $row['can_sign_in'] ?? null,
+            $row['email_verified_at'] ?? null,
+        );
+        if ($owner === null) {
             throw new BackupException('The backup could not be taken.');
         }
 
-        return [
-            'id' => $id,
-            'username' => $username,
-            'password_hash' => $passwordHash,
-            'created_at' => $createdAt,
-        ];
+        return $owner;
+    }
+
+    private function optional(PDO $pdo, ?string $value): string
+    {
+        return $value === null ? 'NULL' : $this->quote($pdo, $value);
     }
 
     private function quote(PDO $pdo, string $value): string

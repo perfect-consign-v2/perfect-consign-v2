@@ -48,9 +48,11 @@ final class VendorShare
     }
 
     /**
+     * Booth sales from the sale lines. Open rent is the payout quote's figure, passed in, not summed here.
+     *
      * @return array{sold: int, owed: int, rent: int, settled: int}
      */
-    public function dealer(string $vendorId): array
+    public function dealer(string $vendorId, int $openRent): array
     {
         $sales = $this->statements->bound(
             'SELECT COALESCE(sum(sale.price_minor * sale.quantity - sale.discount_minor), 0) AS sold,
@@ -64,21 +66,12 @@ final class VendorShare
                AND journal.is_reversal = false',
             [$vendorId, 'booth', 'sale']
         );
-        $rent = $this->statements->bound(
-            "SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) AS open
-             FROM journal_lines AS line
-             JOIN chart_roles AS role ON role.account_id = line.account_id
-             JOIN booth_assignments AS assignment ON assignment.booth_id::text = line.subledger_ref
-             WHERE role.role = 'booth_rent_receivable'
-               AND assignment.vendor_id = ?::uuid",
-            [$vendorId]
-        );
         $row = $sales[0] ?? [];
 
         return [
             'sold' => RowValue::integer($row['sold'] ?? 0),
             'owed' => RowValue::integer($row['owed'] ?? 0),
-            'rent' => RowValue::integer($rent[0]['open'] ?? 0),
+            'rent' => $openRent,
             'settled' => 0,
         ];
     }

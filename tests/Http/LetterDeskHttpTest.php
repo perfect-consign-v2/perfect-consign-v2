@@ -19,6 +19,7 @@ final class LetterDeskHttpTest extends WebTestCase
         $client->signIn($slug, ProbeMall::USERNAME, ProbeMall::PASSWORD);
         $code = 'v' . bin2hex(random_bytes(3));
         $created = $client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

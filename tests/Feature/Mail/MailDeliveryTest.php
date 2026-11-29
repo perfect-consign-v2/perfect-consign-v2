@@ -97,7 +97,7 @@ final class MailDeliveryTest extends TestCase
     public function testTheClientStopsWhenTheServerRejectsACommand(): void
     {
         $server = $this->server('starttls');
-        $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com');
+        $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com', new NullLogger());
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('smtp send failed');
@@ -116,6 +116,7 @@ final class MailDeliveryTest extends TestCase
             'user',
             'secret',
             'mall@example.com',
+            new NullLogger(),
             static fn (mixed $socket): bool => false
         );
         try {
@@ -136,6 +137,7 @@ final class MailDeliveryTest extends TestCase
             'user',
             'secret',
             'mall@example.com',
+            new NullLogger(),
             static fn (mixed $socket): bool => true
         );
         try {
@@ -155,6 +157,7 @@ final class MailDeliveryTest extends TestCase
             'user',
             'secret',
             'mall@example.com',
+            new NullLogger(),
             static fn (mixed $socket): bool => true
         );
         try {
@@ -198,7 +201,7 @@ final class MailDeliveryTest extends TestCase
     {
         foreach (['garbage', 'tab', 'flood'] as $mode) {
             $server = $this->server($mode);
-            $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com');
+            $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com', new NullLogger());
             try {
                 $client->send('ada@example.com', 'Hello', 'Body');
                 self::fail('a broken greeting was accepted');

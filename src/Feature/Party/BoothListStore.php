@@ -48,13 +48,14 @@ final class BoothListStore
                  ORDER BY assignment.starts_on'
             ),
             'open_rent' => $this->statements->rows(
-                "SELECT line.subledger_ref AS booth_id,
+                "SELECT stay.booth_id::text AS booth_id,
                         sum(line.debit_minor - line.credit_minor) AS open_minor
                  FROM journal_lines AS line
                  JOIN chart_roles AS role ON role.account_id = line.account_id
+                 JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
                  WHERE role.role = 'booth_rent_receivable'
-                   AND line.subledger_type = 'booth'
-                 GROUP BY line.subledger_ref
+                   AND line.subledger_type = 'stay'
+                 GROUP BY stay.booth_id
                  HAVING sum(line.debit_minor - line.credit_minor) > 0"
             ),
             'blocked' => $this->statements->rows(

@@ -12,7 +12,7 @@ require __DIR__ . '/load-env.php';
 use PerfectConsign\Feature\Admin\Mfa\AdminMfaKeyFile;
 
 $path = $argv[1] ?? dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
-if (!is_string($path) || $path === '') {
+if ($path === '') {
     fwrite(STDERR, "the environment file is missing\n");
     exit(1);
 }

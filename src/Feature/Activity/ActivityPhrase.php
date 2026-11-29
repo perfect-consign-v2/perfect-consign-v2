@@ -20,6 +20,8 @@ final class ActivityPhrase
         'check.return' => 'Recorded a bounced check',
         'customer.create' => 'Added a customer',
         'customer.edit' => 'Changed a customer',
+        'email.change' => 'Changed a sign-in email',
+        'email.change_request' => 'Asked to change a sign-in email',
         'export.records' => 'Downloaded records',
         'floor.note' => 'Wrote a floor note',
         'item.create' => 'Added an item',
@@ -67,6 +69,7 @@ final class ActivityPhrase
         'tax.save' => 'Saved sales tax',
         'vendor.create' => 'Added a vendor',
         'vendor.edit' => 'Changed a vendor',
+        'vendor.sign_in' => "Set a vendor's portal sign-in",
         'vendor_memo.record' => 'Recorded a vendor memo',
         'year.close' => 'Closed the year',
     ];

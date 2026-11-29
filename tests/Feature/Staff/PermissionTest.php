@@ -26,5 +26,12 @@ final class PermissionTest extends TestCase
         self::assertFalse(Permission::allows('manager', 'payout.disburse'));
         self::assertFalse(Permission::allows('supervisor', 'sale.post'));
         self::assertContains('sale.discount', Permission::VERBS);
+        self::assertTrue(Permission::allows('manager', 'floor.edit'));
+        self::assertFalse(Permission::allows('manager', 'terms.edit'));
+        self::assertFalse(Permission::allows('manager', 'item.buy'));
+        self::assertTrue(Permission::allows('owner', 'terms.edit'));
+        self::assertTrue(Permission::allows('owner', 'item.buy'));
+        self::assertFalse(Permission::allows('cashier', 'floor.edit'));
+        self::assertFalse(Permission::allows('owner', 'not.a.verb'));
     }
 }

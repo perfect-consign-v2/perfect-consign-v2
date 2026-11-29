@@ -504,13 +504,11 @@ final class OwnerActionSweep
         if ($donateId !== '') {
             $this->http->post('/inventory/' . $donateId . '/dispose', [
                 'kind' => 'donate',
-                'posted_on' => self::DATE,
             ], ['Marked donated.']);
         }
         if ($buyId !== '') {
             $this->http->post('/inventory/' . $buyId . '/buy', [
                 'amount' => '4.00',
-                'posted_on' => self::DATE,
                 'form_token' => bin2hex(random_bytes(16)),
             ], ['Bought for the store.']);
         }
@@ -695,13 +693,6 @@ final class OwnerActionSweep
         if (preg_match('/posting_key&quot;:&quot;([0-9a-f-]{36})/', $snapPage->body, $match) === 1) {
             $key = $match[1];
         }
-        $this->http->json('/pos/snap', [
-            'posting_key' => '01900000-0000-7000-8000-000000000099',
-            'item_id' => $this->payoutItemId,
-            'price' => '1.00',
-            'tax' => '0.00',
-            'quantity' => '1',
-        ], ['that snap is not on this register']);
         if ($key !== '') {
             $this->http->json('/pos/sync', ['posting_key' => $key], ['journal_no']);
         }

@@ -35,7 +35,7 @@ try {
         liftProbeBanList($store);
         exit(0);
     }
-    if (!is_string($address) || preg_match('/\A[A-Za-z0-9:.]{1,64}\z/', $address) !== 1) {
+    if (preg_match('/\A[A-Za-z0-9:.\/]{1,64}\z/', $address) !== 1) {
         throw new RuntimeException('give the banned address, then the admin email');
     }
     if (!is_string($email)) {

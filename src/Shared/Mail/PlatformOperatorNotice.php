@@ -9,13 +9,17 @@ use Psr\Log\LoggerInterface;
 /**
  * Emails STALL_PLATFORM_ADMIN_EMAIL when Gmail/SMTP or a server fault needs an operator.
  * Uses the platform mailbox (env), never the mall Gmail row, so a bad store password can still alert.
+ * A repeat of the same alert (same subject and origin) inside OperatorAlertThrottle::WINDOW_SECONDS
+ * is held back and counted; the next one sent says how many were held.
  */
 final class PlatformOperatorNotice
 {
     private static bool $sending = false;
 
-    public function __construct(private readonly LoggerInterface $logger)
-    {
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly OperatorAlertThrottle $throttle = new OperatorAlertThrottle(),
+    ) {
     }
 
     /**
@@ -38,7 +42,23 @@ final class PlatformOperatorNotice
         foreach ($this->contextLines($context) as $line) {
             $lines[] = $line;
         }
-        $this->alert('Perfect Consign: mail delivery failed', implode("\n", $lines) . "\n");
+        $this->alert(
+            'Perfect Consign: mail delivery failed',
+            implode("\n", $lines) . "\n",
+            implode('|', ['mail', $purpose, $error::class, ...$this->smtpFingerprint($error)]),
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function smtpFingerprint(\Throwable $error): array
+    {
+        if (!$error instanceof MailDeliveryFailed) {
+            return [];
+        }
+
+        return [(string) $error->status(), $error->stage()];
     }
 
     /**
@@ -106,7 +126,16 @@ final class PlatformOperatorNotice
             $lines[] = 'Trace:';
             $lines[] = $context['trace'];
         }
-        $this->alert('Perfect Consign: server error', implode("\n", $lines) . "\n");
+        $this->alert(
+            'Perfect Consign: server error',
+            implode("\n", $lines) . "\n",
+            implode('|', ['server', $summary, self::scalar($context['file'] ?? ''), self::scalar($context['line'] ?? '')]),
+        );
+    }
+
+    private static function scalar(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**
@@ -132,7 +161,7 @@ final class PlatformOperatorNotice
         return true;
     }
 
-    private function alert(string $subject, string $body): void
+    private function alert(string $subject, string $body, string $fingerprint): void
     {
         if (self::$sending) {
             $this->logger->error('platform operator notice skipped while one is already sending');
@@ -145,6 +174,15 @@ final class PlatformOperatorNotice
         }
         self::$sending = true;
         try {
+            $held = $this->throttle->admit($fingerprint, time());
+            if ($held === null) {
+                $this->logger->info('platform operator notice held back as a repeat', ['subject' => $subject]);
+
+                return;
+            }
+            if ($held > 0) {
+                $body .= "\n" . $held . " more like this were held back since the last one was sent.\n";
+            }
             $this->deliver($to, $subject, $body);
         } catch (\Throwable $error) {
             $this->logger->error(
@@ -174,6 +212,7 @@ final class PlatformOperatorNotice
                 $gmail['username'],
                 $gmail['password'],
                 $gmail['from'],
+                $this->logger,
             ))->send($to, $subject, $body);
 
             return;

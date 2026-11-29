@@ -28,6 +28,7 @@ use PerfectConsign\Feature\Inventory\ItemPhotoController;
 use PerfectConsign\Feature\Inventory\ItemPhotoIntake;
 use PerfectConsign\Feature\Inventory\ItemQueries;
 use PerfectConsign\Feature\Inventory\ItemSale;
+use PerfectConsign\Feature\Inventory\ItemTerms;
 use PerfectConsign\Feature\Inventory\ItemWriter;
 use PerfectConsign\Feature\Inventory\LabelCatalog;
 use PerfectConsign\Feature\Inventory\LabelRequest;
@@ -90,13 +91,13 @@ final class InventoryMissCoverageTest extends TestCase
     {
         $desk = $this->desk()->desk;
         try {
-            $desk->dispose(self::ITEM, 'keep', '2026-01-01');
+            $desk->dispose(self::ITEM, 'keep');
             self::fail('a bad kind was disposed');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose return or donate.', $error->getMessage());
         }
         try {
-            $desk->dispose('nope', 'return', '2026-01-01');
+            $desk->dispose('nope', 'return');
             self::fail('a bad item was disposed');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose an item.', $error->getMessage());
@@ -179,7 +180,6 @@ final class InventoryMissCoverageTest extends TestCase
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/dispose', [], [
             'csrf' => 'csrf-token',
             'kind' => 'keep',
-            'posted_on' => 'yesterday',
         ]));
         $controller = new ExpireDeskController($door->app, $this->desk()->desk, $door->mall);
         $html = $this->capture(function () use ($controller): void {
@@ -192,7 +192,6 @@ final class InventoryMissCoverageTest extends TestCase
         $again = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/dispose', [], [
             'csrf' => 'csrf-token',
             'kind' => 'return',
-            'posted_on' => '2026-01-02',
         ]));
         $refused = new ExpireDeskController($again->app, $refusing->desk, $again->mall);
         $page = $this->capture(function () use ($refused): void {
@@ -248,7 +247,7 @@ final class InventoryMissCoverageTest extends TestCase
         $statements->boundErrorSql = 'INSERT INTO colors';
         $mall = $this->mall($statements);
         $lists = new NameListStore($statements, new CatalogLinks($statements));
-        $adding = new IntakeController($open->app, new IntakeCatalog($statements), $lists, $mall, new StoreTake());
+        $adding = new IntakeController($open->app, new IntakeCatalog($statements), $lists, $mall, new StoreTake(), $open->actor);
         $json = $this->capture(function () use ($adding): void {
             $adding->addName(MallDoor::SLUG, 'colors');
         });
@@ -480,7 +479,7 @@ final class InventoryMissCoverageTest extends TestCase
                 'error' => UPLOAD_ERR_OK,
                 'size' => 1,
                 'name' => 'dir',
-            ], false);
+            ]);
             self::fail('an unreadable upload was read as a photo');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That photo could not be read.', $error->getMessage());
@@ -517,21 +516,11 @@ final class InventoryMissCoverageTest extends TestCase
                 'error' => UPLOAD_ERR_OK,
                 'size' => 0,
                 'name' => 'empty.jpg',
-            ], false);
+            ]);
             self::fail('an empty photo was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That photo could not be read.', $error->getMessage());
         }
-
-        $gif = new ItemPhotoIntake(new NullLogger(), new MissPhotoFacts());
-        $gif->standInMedia('image/gif');
-        $gifted = $this->routed();
-        $gifted->boundRoutes[] = ['match' => 'item_photos', 'rows' => [['vendor_id' => self::VENDOR, 'photo' => $jpeg]]];
-        $door = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/photo', [], []));
-        $body = $this->capture(function () use ($door, $gifted, $gif): void {
-            $this->photos($door, $gifted, $gif)->show(MallDoor::SLUG, self::ITEM);
-        });
-        self::assertNotSame('', $body);
 
         $hidden = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/photo', [], []));
         $hidden->session->set('actor_role', 'vendor');
@@ -548,7 +537,6 @@ final class InventoryMissCoverageTest extends TestCase
         $owner = $this->routed();
         $owner->boundRoutes[] = ['match' => 'FROM items', 'rows' => [['id' => self::ITEM]]];
         $skip = new ItemPhotoIntake(new NullLogger(), new MissPhotoFacts());
-        $skip->skipPhotoBytes(true);
         $this->capture(function () use ($save, $owner, $skip): void {
             $this->photos($save, $owner, $skip)->save(MallDoor::SLUG, self::ITEM);
         });
@@ -629,7 +617,7 @@ final class InventoryMissCoverageTest extends TestCase
         $missing = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/inventory/import', [], [
             'csrf' => 'csrf-token',
         ]));
-        $blank = new TagImportController($missing->app, $this->tagImport($this->routed()));
+        $blank = new TagImportController($missing->app, $this->tagImport($this->routed()), new MissPhotoFacts());
         $page = $this->capture(function () use ($blank): void {
             $blank->load(MallDoor::SLUG);
         });
@@ -647,9 +635,16 @@ final class InventoryMissCoverageTest extends TestCase
         ], '', '', '', [
             'tags' => ['tmp_name' => $file, 'error' => UPLOAD_ERR_OK, 'size' => 80, 'name' => 'tags.csv'],
         ]));
-        $controller = new TagImportController($door->app, $this->tagImport($statements));
-        $controller->acceptLocalFile(true);
         try {
+            $local = new TagImportController($door->app, $this->tagImport($statements), new MissPhotoFacts());
+            $refused = $this->capture(function () use ($local): void {
+                $local->load(MallDoor::SLUG);
+            });
+            self::assertStringContainsString('Choose a CSV file.', $refused);
+            self::assertStringNotContainsString('the books refused', $refused);
+
+            $uploaded = new MissPhotoFacts(static fn (string $path): bool => $path === $file);
+            $controller = new TagImportController($door->app, $this->tagImport($statements), $uploaded);
             $html = $this->capture(function () use ($controller): void {
                 $controller->load(MallDoor::SLUG);
             });
@@ -717,6 +712,26 @@ final class InventoryMissCoverageTest extends TestCase
         }
     }
 
+    public function testAStorePiecePhotoShowsToStaffAndNotToAVendor(): void
+    {
+        $jpeg = bin2hex("\xFF\xD8\xFF");
+        $staff = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/photo', [], []));
+        $store = $this->routed();
+        $store->boundRoutes[] = ['match' => 'item_photos', 'rows' => [['vendor_id' => null, 'photo' => $jpeg]]];
+        $shown = $this->capture(function () use ($staff, $store): void {
+            $this->photos($staff, $store, new ItemPhotoIntake(new NullLogger(), new MissPhotoFacts()))->show(MallDoor::SLUG, self::ITEM);
+        });
+        self::assertSame("\xFF\xD8\xFF", $shown);
+
+        $vendor = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/photo', [], []));
+        $vendor->session->set('actor_role', 'vendor');
+        $vendor->session->set('actor_vendor', self::VENDOR);
+        $hidden = $this->capture(function () use ($vendor, $store): void {
+            $this->photos($vendor, $store, new ItemPhotoIntake(new NullLogger(), new MissPhotoFacts()))->show(MallDoor::SLUG, self::ITEM);
+        });
+        self::assertStringContainsString('Not found', $hidden);
+    }
+
     private function showPhoto(string $hex, string $kind, string $ext): void
     {
         $door = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/photo', [], []));
@@ -759,6 +774,7 @@ final class InventoryMissCoverageTest extends TestCase
             $mall,
             new LabelCatalog(),
             $photos,
+            new ItemTerms($door->actor, $take),
         );
     }
 
@@ -773,6 +789,7 @@ final class InventoryMissCoverageTest extends TestCase
             new NameListStore($statements, new CatalogLinks($statements)),
             $this->mall($statements),
             new StoreTake(),
+            $door->actor,
         );
     }
 

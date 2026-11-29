@@ -1,7 +1,7 @@
 ---
 title: Late fees on booth rent
 category: Rent
-hesk: published 2026-11-20
+hesk: published 2026-11-29
 as_of: 2026-10-25
 ---
 
@@ -13,7 +13,7 @@ as_of: 2026-10-25
 
 ## In one sentence
 
-Late fees charge a booth’s rent receivable (and late-fee income); they never reduce what the mall owes a vendor.
+Late fees charge a stay’s rent receivable (and late-fee income); they never reduce what the mall owes a vendor.
 
 ## When it happens
 
@@ -23,7 +23,7 @@ Mall settings turn late fees on (grace days, first fee, later fee). A job posts 
 
 - Turning late fees on sets the effective date to that day. Fees start from then, not from older unpaid history before the feature was enabled.
 - Grace days are 0–28. First and later fee amounts must be positive while the feature is on.
-- Post: debit booth rent receivable, credit late-fee income. Own posting key per booth/period/ordinal.
+- Post: debit booth rent receivable, credit late-fee income. Own posting key per stay/period/ordinal; a fee for a vendor who has moved out stays on that vendor’s stay.
 - Waive is a reversal of that late-fee journal.
 
 ## What is refused

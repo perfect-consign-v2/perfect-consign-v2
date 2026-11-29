@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Shared\Mail;
 
+use Psr\Log\LoggerInterface;
+
 final class SmtpClient
 {
+    /** TLS 1.2 is the floor; STREAM_CRYPTO_METHOD_TLS_CLIENT would still allow 1.0 and 1.1. */
+    public const TLS_METHODS = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+
+    /** Raw bytes per RFC 2047 encoded word: 45 bytes is 60 base64 characters, 72 with the wrapper. */
+    private const WORD_BYTES = 45;
+
     /**
      * @param null|\Closure(mixed): bool $crypto
      */
@@ -13,17 +21,20 @@ final class SmtpClient
         private readonly string $host,
         private readonly int $port,
         private readonly string $username,
-        private readonly string $password,
+        #[\SensitiveParameter] private readonly string $password,
         private readonly string $from,
+        private readonly LoggerInterface $logger,
         private readonly ?\Closure $crypto = null,
     ) {
     }
 
     public function send(string $to, string $subject, string $body): void
     {
-        $to = $this->line($to);
+        if (!MailAddress::deliverable($to) || !MailAddress::deliverable($this->from)) {
+            throw new \InvalidArgumentException('mail was refused');
+        }
         $subject = $this->line($subject);
-        $from = $this->line($this->from);
+        $from = $this->from;
         $username = $this->line($this->username);
         $password = $this->line($this->password);
         $errno = 0;
@@ -54,7 +65,7 @@ final class SmtpClient
             $crypto = $this->crypto;
             $secured = $crypto !== null
                 ? $crypto($socket)
-                : stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+                : stream_socket_enable_crypto($socket, true, self::TLS_METHODS);
             if ($secured !== true) {
                 throw new \RuntimeException('smtp send failed');
             }
@@ -67,9 +78,26 @@ final class SmtpClient
             $this->command($socket, 'DATA', 354, 'data');
             $this->write($socket, $this->payload($from, $to, $subject, $body));
             $this->expect($socket, 250, 'data');
-            $this->command($socket, 'QUIT', 221, 'quit');
+            $this->quit($socket);
         } finally {
             fclose($socket);
+        }
+    }
+
+    /**
+     * The server owns the message once it answers the end of DATA with 250 (RFC 5321 4.1.1.4).
+     * Nothing after that may fail the send: a failed send is retried, and the retry would deliver
+     * the message a second time. A refused or broken QUIT is logged and the send stands.
+     */
+    private function quit(mixed $socket): void
+    {
+        try {
+            $this->command($socket, 'QUIT', 221, 'quit');
+        } catch (\RuntimeException | \ErrorException $error) {
+            $this->logger->warning('smtp quit failed after the message was accepted', MailDeliveryFailed::context($error, [
+                'host' => $this->host,
+                'message' => $error->getMessage(),
+            ]));
         }
     }
 
@@ -138,6 +166,36 @@ final class SmtpClient
         return str_replace(["\r", "\n"], '', $value);
     }
 
+    /**
+     * An ASCII header is sent as it is. Anything else is UTF-8 sent as RFC 2047 "B" encoded words,
+     * each holding whole characters, folded onto continuation lines.
+     */
+    private function header(string $value): string
+    {
+        if (preg_match('/^[\x20-\x7E]*$/', $value) === 1) {
+            return $value;
+        }
+        $characters = [];
+        if (preg_match_all('/./su', $value, $characters) === false) {
+            throw new \InvalidArgumentException('mail was refused');
+        }
+        $words = [];
+        $word = '';
+        foreach ($characters[0] as $character) {
+            if ($word !== '' && strlen($word . $character) > self::WORD_BYTES) {
+                $words[] = $word;
+                $word = '';
+            }
+            $word .= $character;
+        }
+        $words[] = $word;
+
+        return implode("\r\n ", array_map(
+            static fn (string $chunk): string => '=?UTF-8?B?' . base64_encode($chunk) . '?=',
+            $words,
+        ));
+    }
+
     private function payload(string $from, string $to, string $subject, string $body): string
     {
         $text = str_replace(["\r\n", "\r"], "\n", $body);
@@ -156,7 +214,7 @@ final class SmtpClient
             . 'Message-ID: <' . $messageId . ">\r\n"
             . 'From: <' . $from . ">\r\n"
             . 'To: <' . $to . ">\r\n"
-            . 'Subject: ' . $subject . "\r\n"
+            . 'Subject: ' . $this->header($subject) . "\r\n"
             . "MIME-Version: 1.0\r\n"
             . "Content-Type: text/plain; charset=utf-8\r\n"
             . "\r\n"

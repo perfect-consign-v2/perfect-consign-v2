@@ -104,10 +104,7 @@ final class StoreProvisionJob
         string $email,
         string $name,
     ): void {
-        $insert = $this->pdo->prepare(
-            'INSERT INTO platform.owners (id, tenant_id, username, password_hash, email, email_verified_at)
-             VALUES (uuidv7(), ?::uuid, ?, ?, ?, clock_timestamp())'
-        );
+        $insert = $this->pdo->prepare('SELECT platform.add_signup_owner(?::uuid, ?::text, ?::text, ?::text)');
         $insert->execute([$tenantId, $owner, $hash, $email]);
         $ready = $this->pdo->prepare(
             "UPDATE platform.store_signups

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Bootstrap\Permission;
 use PerfectConsign\Shared\Http\View;
 
 /** @var string $slug */
@@ -58,7 +59,7 @@ $submit = $creating ? 'Create customer' : 'Save customer';
     </div>
     <button class="btn btn-primary" type="submit"><?= View::text($submit) ?></button>
 </form>
-<?php if (!$creating): ?>
+<?php if (!$creating && Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'terms.edit')): ?>
 <form class="stack card mt-6" method="post" action="<?= View::text($sellerRoleAction) ?>">
     <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
     <h2 class="h3">Also a seller</h2>

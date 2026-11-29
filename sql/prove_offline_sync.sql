@@ -103,21 +103,110 @@ BEGIN
     END IF;
 END $$;
 
+-- Each snap below stands on a real open ticket holding its line, as a minted
+-- snap does, so the ticket checks pass and the named rule is the one that
+-- refuses. The store piece is on a ticket but is not a consigned sale line.
+INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity, commission_bps, placement)
+VALUES
+    ('01900000-0000-7000-8000-0000000005a2', 'Scarf', '01900000-0000-7000-8000-000000000101', 'Silk scarf', 10000, 'BC-SCARF', DATE '2096-03-01', 1, 2000, 'consigned'),
+    ('01900000-0000-7000-8000-0000000005a3', 'Lamp', '01900000-0000-7000-8000-000000000101', 'Brass lamp', 10000, 'BC-LAMP', DATE '2096-03-01', 1, 2000, 'consigned'),
+    ('01900000-0000-7000-8000-0000000005a4', 'Vase', '01900000-0000-7000-8000-000000000101', 'Glass vase', 10000, 'BC-VASE', DATE '2096-03-01', 1, 2000, 'consigned');
+
+UPDATE mall SET store_stock_enabled = true;
+
+INSERT INTO items (id, code, description, price_minor, barcode, intake_on, quantity, placement, cost_minor)
+VALUES ('01900000-0000-7000-8000-0000000005a9', 'Stock', 'Store stock', 10000, 'BC-STOCK', DATE '2096-03-01', 1, 'store', 4000);
+
+INSERT INTO registers (id, name)
+VALUES
+    ('01900000-0000-7000-8000-000000000d93', 'Snap lamp'),
+    ('01900000-0000-7000-8000-000000000d94', 'Snap vase');
+
+INSERT INTO register_sessions (id, register_id, cashier, opening_counts, opening_cash_minor)
+VALUES
+    ('01900000-0000-7000-8000-000000000d24', '01900000-0000-7000-8000-000000000d93', 'Cy', '{"10000":0,"5000":0,"2000":0,"1000":0,"500":0,"100":0,"25":0,"10":0,"5":0,"1":0}'::jsonb, 0),
+    ('01900000-0000-7000-8000-000000000d25', '01900000-0000-7000-8000-000000000d94', 'Di', '{"10000":0,"5000":0,"2000":0,"1000":0,"500":0,"100":0,"25":0,"10":0,"5":0,"1":0}'::jsonb, 0);
+
+INSERT INTO tickets (id, session_id)
+VALUES
+    ('01900000-0000-7000-8000-00000000c102', '01900000-0000-7000-8000-000000000d22'),
+    ('01900000-0000-7000-8000-00000000c103', '01900000-0000-7000-8000-000000000d24'),
+    ('01900000-0000-7000-8000-00000000c104', '01900000-0000-7000-8000-000000000d25');
+
+INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor, quantity)
+VALUES
+    ('01900000-0000-7000-8000-00000000c102', 1, '01900000-0000-7000-8000-0000000005a2', 10000, 1),
+    ('01900000-0000-7000-8000-00000000c102', 2, '01900000-0000-7000-8000-0000000005a9', 10000, 1),
+    ('01900000-0000-7000-8000-00000000c103', 1, '01900000-0000-7000-8000-0000000005a3', 10000, 1),
+    ('01900000-0000-7000-8000-00000000c104', 1, '01900000-0000-7000-8000-0000000005a4', 10000, 1);
+
+INSERT INTO ticket_tenders (ticket_id, role, amount_minor)
+VALUES ('01900000-0000-7000-8000-00000000c104', 'card', 5000);
+
+-- a102 replays the coat after its ticket was posted and cleared. a106 asks for
+-- more scarves than are on hand. a107 names no ticket. a109 is on a ticket that
+-- already holds a card tender. a110 waits on the lamp ticket until it is parked.
 INSERT INTO register_snaps (
-    posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, commission_bps, tax_bps, quantity
+    posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, commission_bps, tax_bps, quantity,
+    ticket_id, line_no
 ) VALUES
-    ('01900000-0000-7000-8000-00000000a102', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a1', 10000, 0, 0, 0, 0, 1),
-    ('01900000-0000-7000-8000-00000000a103', '01900000-0000-7000-8000-000000000d22', DATE '2095-03-30', '01900000-0000-7000-8000-0000000005a1', 10000, 0, 0, 0, 0, 1),
-    ('01900000-0000-7000-8000-00000000a104', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a9', 10000, 0, 0, 0, 0, 1),
-    ('01900000-0000-7000-8000-00000000a105', '01900000-0000-7000-8000-000000000d23', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a1', 10000, 0, 0, 0, 0, 1);
+    ('01900000-0000-7000-8000-00000000a102', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a1', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c101', 1),
+    ('01900000-0000-7000-8000-00000000a103', '01900000-0000-7000-8000-000000000d22', DATE '2095-03-30', '01900000-0000-7000-8000-0000000005a2', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c102', 1),
+    ('01900000-0000-7000-8000-00000000a104', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a9', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c102', 2),
+    ('01900000-0000-7000-8000-00000000a105', '01900000-0000-7000-8000-000000000d23', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a1', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c101', 1),
+    ('01900000-0000-7000-8000-00000000a106', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a2', 10000, 0, 0, 0, 0, 2, '01900000-0000-7000-8000-00000000c102', 1),
+    ('01900000-0000-7000-8000-00000000a107', '01900000-0000-7000-8000-000000000d22', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a2', 10000, 0, 0, 0, 0, 1, NULL, NULL),
+    ('01900000-0000-7000-8000-00000000a109', '01900000-0000-7000-8000-000000000d25', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a4', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c104', 1),
+    ('01900000-0000-7000-8000-00000000a110', '01900000-0000-7000-8000-000000000d24', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a3', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c103', 1);
+
+-- Parking the lamp ticket retires its waiting snap. A snap that still arrives
+-- for it afterward is refused, never posted as cash.
+UPDATE tickets SET status = 'parked', park_label = 'Hold' WHERE id = '01900000-0000-7000-8000-00000000c103';
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a110') THEN
+        RAISE EXCEPTION 'a waiting snap outlived its parked ticket';
+    END IF;
+END $$;
+
+INSERT INTO register_snaps (
+    posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, commission_bps, tax_bps, quantity,
+    ticket_id, line_no
+) VALUES
+    ('01900000-0000-7000-8000-00000000a108', '01900000-0000-7000-8000-000000000d24', DATE '2096-03-30', '01900000-0000-7000-8000-0000000005a3', 10000, 0, 0, 0, 0, 1, '01900000-0000-7000-8000-00000000c103', 1);
 
 DO $$
 BEGIN
     IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a102') IS NOT NULL THEN
         RAISE EXCEPTION 'the last unit posted twice';
     END IF;
-    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a102') IS DISTINCT FROM 'there are not enough on hand' THEN
+    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a102') IS DISTINCT FROM 'the ticket was paid or changed at the till' THEN
         RAISE EXCEPTION 'the second snap was not refused';
+    END IF;
+    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a106') IS NOT NULL THEN
+        RAISE EXCEPTION 'a snap above the on-hand quantity posted';
+    END IF;
+    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a106') IS DISTINCT FROM 'there are not enough on hand' THEN
+        RAISE EXCEPTION 'the short quantity was not named';
+    END IF;
+    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a107') IS NOT NULL THEN
+        RAISE EXCEPTION 'a snap without a ticket posted';
+    END IF;
+    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a107') IS DISTINCT FROM 'a snap needs its ticket' THEN
+        RAISE EXCEPTION 'the missing ticket was not named';
+    END IF;
+    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a108') IS NOT NULL THEN
+        RAISE EXCEPTION 'a snap on a parked ticket posted';
+    END IF;
+    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a108') IS DISTINCT FROM 'the ticket was paid or changed at the till' THEN
+        RAISE EXCEPTION 'the parked ticket was not named';
+    END IF;
+    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a109') IS NOT NULL THEN
+        RAISE EXCEPTION 'a snap on a ticket with a card tender posted';
+    END IF;
+    IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a109') IS DISTINCT FROM 'a ticket with another tender is paid at the till' THEN
+        RAISE EXCEPTION 'the held tender was not named';
     END IF;
     IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a103') IS NOT NULL THEN
         RAISE EXCEPTION 'a closed period posted';

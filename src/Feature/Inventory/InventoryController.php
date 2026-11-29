@@ -20,6 +20,7 @@ final class InventoryController
         private readonly MallSettings $mall,
         private readonly LabelCatalog $stocks,
         private readonly ItemPhotoController $photos,
+        private readonly ItemTerms $terms,
     ) {
     }
 
@@ -91,6 +92,9 @@ final class InventoryController
         $saved = '';
         $photo = null;
         try {
+            $terms = $this->terms->kept($draft['store_take'], $draft['tax_exempt'], $this->stored($id));
+            $draft['store_take'] = $terms['store_take'];
+            $draft['tax_exempt'] = $terms['tax_exempt'];
             if ($id === null) {
                 $photo = $this->photos->accepted($this->app->request()->upload('photo'));
             }
@@ -121,6 +125,14 @@ final class InventoryController
             );
         }
         $this->app->redirect('/' . $slug . '/inventory/' . $saved . '/edit', 'Item saved.');
+    }
+
+    /**
+     * @return array<string, mixed>|null the stored item, or null for a new one
+     */
+    private function stored(?string $id): ?array
+    {
+        return $id === null ? null : $this->items->find($id);
     }
 
     private function write(?string $id, ItemEntry $item): string
@@ -160,6 +172,7 @@ final class InventoryController
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * }
      */
@@ -253,6 +266,7 @@ final class InventoryController
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * } $item
      */
@@ -277,6 +291,7 @@ final class InventoryController
             'sold' => $sold,
             'hasPhoto' => $item['id'] !== '' && $this->photos->has($item['id']),
             'photoRule' => $this->photos->rule(),
+            'termsEditable' => $this->terms->editable(),
             'error' => $error,
         ]);
     }

@@ -1,13 +1,15 @@
 ---
 title: Booth piece vs consigned vs store stock
 category: Inventory
-hesk: published 2026-11-20
-as_of: 2026-10-25
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Booth piece vs consigned vs store stock
 
 ## As of
+
+2026-11-28 — Staff add and edit a store piece on the item form. The vendor and store take fields hide for a store piece, and its photo shows to staff.
 
 2026-10-25
 
@@ -25,10 +27,12 @@ Intake and sale of inventory.
 - Booth: needs rent on + open assignment; does not expire; sale owes the vendor.
 - Consigned: needs consignment on; may expire; sale owes the vendor.
 - Store: needs store stock on; no store-take override; sale credits store sales for full net, no vendor payable; cost (if present) posts COGS and relieves inventory.
+- The staff item form offers Store when store stock is on. Choosing it hides the vendor and store take fields. Its photo shows to staff; a vendor sees only their own pieces' photos.
 
 ## What is refused
 
-Intake that violates the matching switch / assignment rules.
+- Intake that violates the matching switch / assignment rules.
+- A store piece that names a vendor.
 
 ## How to check
 

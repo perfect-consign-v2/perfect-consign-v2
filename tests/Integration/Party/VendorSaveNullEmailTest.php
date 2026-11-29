@@ -77,7 +77,7 @@ final class VendorSaveNullEmailTest extends TestCase
                 'tax_exempt_number' => '',
                 'business_name' => '',
                 'expiry_action' => 'donate',
-            ], null));
+            ], null), 'pay');
             $saved = $store->findVendor($id);
             self::assertNotNull($saved);
             self::assertSame('donate', $saved['expiry_action'] ?? null);

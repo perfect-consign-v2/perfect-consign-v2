@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Vendor\VendorFigures;
+use PerfectConsign\Feature\Payout\VendorQuote;
 use PerfectConsign\Feature\Vendor\VendorLetter;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Mail\MailAttempt;
@@ -30,14 +30,15 @@ final class DigestLetters
     public function send(string $kind, string $date, string $subject, int $minimumRent): void
     {
         $statements = new Statements($this->pdo);
-        $figures = new VendorFigures($statements);
+        // Payable and rent are the database's payout quote, never a second sum here.
+        $quotes = new VendorQuote($this->pdo, $statements);
         $waiting = false;
         foreach ($this->vendors($statements) as $vendor) {
             $email = RowValue::optionalString($vendor['email'] ?? null);
             if ($email === null || $this->progress->sent($statements, $kind, $date, $email)) {
                 continue;
             }
-            $numbers = $figures->numbers(RowValue::string($vendor['id'] ?? null));
+            $numbers = $quotes->active(RowValue::string($vendor['id'] ?? null), $date);
             if ($numbers['rent'] < $minimumRent) {
                 continue;
             }
@@ -67,7 +68,7 @@ final class DigestLetters
 
     /**
      * @param array<string, mixed> $vendor
-     * @param array{payable: int, rent: int, clawback: int} $numbers
+     * @param array{payable: int, rent: int} $numbers
      */
     private function deliver(
         Statements $statements,

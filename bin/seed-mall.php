@@ -66,10 +66,6 @@ if ($pdo->exec($provisioner->rewrite($mallSql, $schema, $provisioner->roleName('
     exit(1);
 }
 $hash = password_hash($ownerPassword, PASSWORD_DEFAULT);
-if ($hash === false) {
-    fwrite(STDERR, "the password hash could not be created\n");
-    exit(1);
-}
 $ownerEmail = getenv('STALL_OWNER_EMAIL');
 if (!is_string($ownerEmail) || trim($ownerEmail) === '') {
     $ownerEmail = null;

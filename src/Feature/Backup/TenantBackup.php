@@ -9,6 +9,10 @@ use DateTimeZone;
 use PDO;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @phpstan-import-type OwnerRow from PlatformSnapshot
+ * @phpstan-import-type TenantRow from PlatformSnapshot
+ */
 final class TenantBackup
 {
     public function __construct(
@@ -19,7 +23,7 @@ final class TenantBackup
     ) {
     }
 
-    public function create(BackupConnection $connection, string $slug, ?PDO $pdo = null): BackupFile
+    public function create(BackupConnection $connection, string $slug, OwnerSecrets $secrets, ?PDO $pdo = null): BackupFile
     {
         $this->requireSlug($slug);
         $takenAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
@@ -27,7 +31,7 @@ final class TenantBackup
         $pdo->exec('BEGIN ISOLATION LEVEL REPEATABLE READ');
         $directory = '';
         try {
-            $file = $this->capture($connection, $pdo, $slug, $takenAt, $directory);
+            $file = $this->capture($connection, $pdo, $slug, $takenAt, $secrets, $directory);
             $pdo->exec('COMMIT');
 
             return $file;
@@ -77,6 +81,7 @@ final class TenantBackup
         PDO $pdo,
         string $slug,
         DateTimeImmutable $takenAt,
+        OwnerSecrets $secrets,
         string &$directory,
     ): BackupFile {
         $snapshot = $this->snapshot($pdo);
@@ -85,7 +90,7 @@ final class TenantBackup
         $backupId = $this->backupId($pdo);
         $directory = $this->workspace->make($backupId);
         $schemaHash = $this->dumpSchema($connection, $tenant['schema'], $snapshot, $directory);
-        $this->writeNotes($pdo, $directory, $backupId, $takenAt, $tenant, $owners, $schemaHash);
+        $this->writeNotes($pdo, $directory, $backupId, $takenAt, $tenant, $owners, $schemaHash, $secrets);
 
         return $this->package($directory, $slug, $takenAt, $backupId);
     }
@@ -99,8 +104,8 @@ final class TenantBackup
     }
 
     /**
-     * @param array{id: string, slug: string, schema: string, display_name: string, created_at: string} $tenant
-     * @param list<array{id: string, username: string, password_hash: string, created_at: string}> $owners
+     * @param TenantRow $tenant
+     * @param list<OwnerRow> $owners
      */
     private function writeNotes(
         PDO $pdo,
@@ -110,9 +115,10 @@ final class TenantBackup
         array $tenant,
         array $owners,
         string $schemaHash,
+        OwnerSecrets $secrets,
     ): void {
         $platformPath = $directory . DIRECTORY_SEPARATOR . 'platform.sql';
-        $this->workspace->write($platformPath, $this->platform->platformSql($pdo, $tenant, $owners));
+        $this->workspace->write($platformPath, $this->platform->platformSql($pdo, $tenant, $owners, $secrets));
         $manifestPath = $directory . DIRECTORY_SEPARATOR . 'manifest.txt';
         $this->workspace->write($manifestPath, $this->platform->manifest(
             $backupId,
@@ -120,7 +126,8 @@ final class TenantBackup
             $tenant,
             $owners,
             $this->version($pdo),
-            $schemaHash
+            $schemaHash,
+            $secrets,
         ));
         $this->workspace->zip(
             $directory . DIRECTORY_SEPARATOR . 'backup.zip',

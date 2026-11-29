@@ -151,6 +151,7 @@ final class VendorForm
             'discount_by' => $facts['discount_by'],
             'keep_days' => $facts['keep_days'],
             'expiry_action' => $facts['expiry_action'],
+            'payout_mode' => $this->app->request()->field('payout_mode'),
         ];
         if ($id !== null) {
             $values['id'] = $id;

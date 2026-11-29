@@ -1,15 +1,15 @@
 ---
 title: Vendor clawback (they owe us after return/void)
 category: Payouts and settlement
-hesk: published 2026-11-20
-as_of: 2026-10-25
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Vendor clawback (they owe us after return/void)
 
 ## As of
 
-2026-10-25
+2026-11-28 — undoing a payout run also reverses the clawback that run applied.
 
 ## In one sentence
 
@@ -24,6 +24,7 @@ Return or void on a sale whose vendor payable was already settled or disbursed; 
 - **Return:** debit open payable only up to what is still open; debit vendor receivable for the rest; credit the tender.
 - **Void after payout:** first a clawback reclass (debit receivable, credit payable for the shortfall), then the exact reverse of the sale.
 - **Payout close:** apply the smaller of open payable and open receivable for that vendor (no cash), then settle rent as usual.
+- **Payout undo:** reverses the run's clawback with its settlement, so the vendor owes the mall again exactly what they owed before the run.
 - Vendor screen shows **They owe us (returns)** when receivable is open.
 - Vendor receivable is a control account (subledger = vendor) and cannot go below zero.
 

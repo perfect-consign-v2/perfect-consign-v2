@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Rent;
 
 use PerfectConsign\Ledger\Money;
+use PerfectConsign\Shared\Http\FormToken;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -12,6 +13,20 @@ final class RentSlip
 {
     public function __construct(private readonly Statements $statements)
     {
+    }
+
+    /**
+     * The receipt a rent form already posted, so the same form sent again
+     * lands on that receipt instead of taking the money twice.
+     */
+    public function postedFor(string $token): ?string
+    {
+        $rows = $this->statements->bound(
+            "SELECT id::text AS id FROM journals WHERE posting_key = ? AND source_type = 'rent_payment'",
+            ['rent-payment:' . FormToken::required($token)]
+        );
+
+        return RowValue::optionalString($rows[0]['id'] ?? null);
     }
 
     /**
@@ -79,16 +94,13 @@ final class RentSlip
         foreach (
             $this->statements->bound(
                 "SELECT booth.code AS booth,
-                    COALESCE(vendor.name, '') AS vendor_name
+                    vendor.name AS vendor_name
              FROM journal_lines AS line
-             JOIN journals AS posted ON posted.id = line.journal_id
-             JOIN booths AS booth ON booth.id = line.subledger_ref::uuid
-             LEFT JOIN booth_assignments AS assignment
-               ON assignment.booth_id = booth.id
-              AND assignment.assignment_range @> posted.posting_date
-             LEFT JOIN vendors AS vendor ON vendor.id = assignment.vendor_id
+             JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
+             JOIN booths AS booth ON booth.id = stay.booth_id
+             JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              WHERE line.journal_id = ?::uuid
-               AND line.subledger_type = 'booth'
+               AND line.subledger_type = 'stay'
                AND line.credit_minor > 0
              ORDER BY booth.code",
                 [$journalId]

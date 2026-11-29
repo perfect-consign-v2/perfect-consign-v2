@@ -11,19 +11,20 @@ require_once __DIR__ . '/load-env.php';
 
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-use PerfectApp\Logger\FileLogger;
 use PerfectConsign\Feature\Backup\BackupConnection;
 use PerfectConsign\Feature\Backup\BackupException;
 use PerfectConsign\Feature\Backup\DailyBackupFiles;
 use PerfectConsign\Feature\Backup\BackupWorkspace;
 use PerfectConsign\Feature\Backup\CommandProcess;
 use PerfectConsign\Feature\Backup\DirectoryTree;
+use PerfectConsign\Feature\Backup\OwnerSecrets;
 use PerfectConsign\Feature\Backup\PlatformSnapshot;
 use PerfectConsign\Feature\Backup\PostgresTools;
 use PerfectConsign\Feature\Backup\TenantBackup;
+use PerfectConsign\Shared\Log\PrivateLog;
 
 $slug = $argv[1] ?? '';
-if (!is_string($slug) || $slug === '') {
+if ($slug === '') {
     fwrite(STDERR, "usage: php bin/backup-tenant.php <slug>\n");
     exit(1);
 }
@@ -33,12 +34,12 @@ if (!is_string($root) || $root === '') {
     exit(1);
 }
 
-$logDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-if (!is_dir($logDirectory) && !mkdir($logDirectory, 0755, true) && !is_dir($logDirectory)) {
-    fwrite(STDERR, "The log directory could not be created.\n");
+try {
+    $logger = PrivateLog::logger(dirname(__DIR__), 'app.log');
+} catch (RuntimeException $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
     exit(1);
 }
-$logger = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'app.log');
 $archives = new TenantBackup(
     $logger,
     new PostgresTools(new CommandProcess($logger)),
@@ -47,7 +48,7 @@ $archives = new TenantBackup(
 );
 $archive = null;
 try {
-    $archive = $archives->create(BackupConnection::stallBackup(), $slug);
+    $archive = $archives->create(BackupConnection::stallBackup(), $slug, OwnerSecrets::Kept);
     $pdo = BackupConnection::stallBackup()->pdo();
     $statement = $pdo->prepare('SELECT schema_name FROM platform.tenants WHERE slug = ?');
     $statement->execute([$slug]);

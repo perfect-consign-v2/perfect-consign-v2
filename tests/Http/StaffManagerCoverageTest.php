@@ -68,6 +68,22 @@ final class StaffManagerCoverageTest extends WebTestCase
         self::assertStringContainsString('nav-group-label">People</div>', $asManager->body);
         self::assertStringNotContainsString('nav-label">Staff</span>', $asManager->body);
         self::assertStringNotContainsString('>Settings<', $asManager->body);
+
+        // A manager reads the seller and booth lists but never posts their money terms.
+        $vendors = $this->client->get('/' . self::SLUG . '/vendors');
+        self::assertSame(200, $vendors->status);
+        self::assertStringNotContainsString('/' . self::SLUG . '/vendors/new"', $vendors->body);
+        $booths = $this->client->get('/' . self::SLUG . '/booths');
+        self::assertSame(200, $booths->status);
+        self::assertStringNotContainsString('/' . self::SLUG . '/booths/new"', $booths->body);
+        self::assertSame(404, $this->client->get('/' . self::SLUG . '/vendors/new')->status);
+        self::assertSame(404, $this->client->post('/' . self::SLUG . '/vendors', ['code' => 'MGR'])->status);
+        self::assertSame(404, $this->client->post('/' . self::SLUG . '/booths', ['code' => 'MGR'])->status);
+        self::assertSame(404, $this->client->post('/' . self::SLUG . '/offers', ['name' => 'MGR'])->status);
+        self::assertSame(
+            404,
+            $this->client->post('/' . self::SLUG . '/vendors/00000000-0000-7000-8000-000000000099/sign-in', [])->status,
+        );
     }
 
     private function match(string $html, string $pattern): string

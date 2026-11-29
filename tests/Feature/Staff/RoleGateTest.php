@@ -180,4 +180,62 @@ final class RoleGateTest extends TestCase
         self::assertFalse(RoleGate::allows('manager', '/registers/new', 'GET'));
         self::assertFalse(RoleGate::allows('manager', '/registers', 'POST'));
     }
+
+    public function testAManagerPostsOnlyTheFloorAllowlistAndNeverMoneyTerms(): void
+    {
+        $id = '01900000-0000-7000-8000-000000000d10';
+        foreach ([
+            '/inventory',
+            '/inventory/' . $id,
+            '/inventory/' . $id . '/delete',
+            '/inventory/' . $id . '/dispose',
+            '/inventory/' . $id . '/photo',
+            '/inventory/labels',
+            '/inventory/import',
+            '/inventory/brands',
+            '/customers',
+            '/customers/' . $id,
+            '/wait-list',
+            '/wait-list/' . $id,
+            '/wait-list/' . $id . '/delete',
+            '/letters',
+            '/vendors/' . $id . '/customer-role',
+            '/consignors/' . $id . '/customer-role',
+        ] as $allowed) {
+            self::assertTrue(RoleGate::allows('manager', $allowed, 'POST'), $allowed);
+        }
+        foreach ([
+            '/vendors',
+            '/consignors',
+            '/vendors/' . $id,
+            '/consignors/' . $id,
+            '/vendors/' . $id . '/standing',
+            '/vendors/' . $id . '/delete',
+            '/vendors/' . $id . '/sign-in',
+            '/consignors/' . $id . '/sign-in',
+            '/booths',
+            '/booths/' . $id,
+            '/booths/' . $id . '/active',
+            '/booths/' . $id . '/delete',
+            '/offers',
+            '/offers/' . $id,
+            '/offers/' . $id . '/end',
+            '/customers/' . $id . '/vendor-role',
+            '/customers/' . $id . '/consignors-role',
+            '/inventory/' . $id . '/buy',
+            '/parties/' . $id,
+            '/inventory/' . $id . '/edit',
+        ] as $refused) {
+            self::assertFalse(RoleGate::allows('manager', $refused, 'POST'), $refused);
+            self::assertTrue(RoleGate::allows('owner', $refused, 'POST'), $refused);
+        }
+        foreach (['/vendors/new', '/consignors/new', '/vendors/' . $id . '/edit', '/booths/new', '/booths/' . $id . '/edit', '/offers/new', '/offers/' . $id] as $form) {
+            self::assertFalse(RoleGate::allows('manager', $form, 'GET'), $form);
+        }
+        self::assertTrue(RoleGate::allows('manager', '/vendors/' . $id, 'GET'));
+        self::assertTrue(RoleGate::allows('manager', '/inventory/' . $id . '/edit', 'GET'));
+        self::assertTrue(RoleGate::allows('manager', '/inventory/expired', 'GET'));
+        self::assertFalse(RoleGate::allows('manager', '/inventory/' . $id, 'PUT'));
+        self::assertFalse(RoleGate::allows('manager', '/vendors/' . $id, 'DELETE'));
+    }
 }

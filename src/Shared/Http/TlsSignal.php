@@ -7,7 +7,7 @@ namespace PerfectConsign\Shared\Http;
 final class TlsSignal
 {
     /**
-     * @param array<string, mixed> $server
+     * @param array<mixed> $server
      */
     public static function secure(array $server, string $trustedProxiesEnv): bool
     {
@@ -23,7 +23,7 @@ final class TlsSignal
     }
 
     /**
-     * @param array<string, mixed> $server
+     * @param array<mixed> $server
      */
     private static function nativeHttps(array $server): bool
     {
@@ -33,7 +33,7 @@ final class TlsSignal
     }
 
     /**
-     * @param array<string, mixed> $server
+     * @param array<mixed> $server
      */
     private static function forwardedHttps(array $server): bool
     {

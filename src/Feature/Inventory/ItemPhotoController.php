@@ -39,15 +39,9 @@ final class ItemPhotoController
         if ($kind === null) {
             $this->app->notFound();
         }
-        $ext = match ($kind) {
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            default => 'bin',
-        };
-        header('Content-Type: ' . $kind);
+        header('Content-Type: ' . $kind->value);
         header('Content-Length: ' . (string) strlen($bytes));
-        header('Content-Disposition: inline; filename="photo.' . $ext . '"');
+        header('Content-Disposition: inline; filename="photo.' . $kind->extension() . '"');
         header('Cache-Control: private, max-age=3600');
         echo $bytes;
         throw new ResponseSent('photo');
@@ -63,12 +57,9 @@ final class ItemPhotoController
         }
         $back = '/' . $slug . '/inventory/' . $id . '/edit';
         try {
-            $hex = $this->intake->hex($this->app->request()->upload('photo'), true);
+            $hex = $this->intake->required($this->app->request()->upload('photo'));
         } catch (\InvalidArgumentException $error) {
             $this->app->redirect($back, '', $error->getMessage());
-        }
-        if ($hex === null) {
-            $this->app->redirect($back, '', 'Choose a photo.');
         }
         if (!$this->keep($id, $hex)) {
             $this->app->redirect($back, '', 'The photo was not saved.');
@@ -86,7 +77,7 @@ final class ItemPhotoController
      */
     public function accepted(?array $file): ?string
     {
-        return $this->intake->hex($file, false);
+        return $this->intake->hex($file);
     }
 
     public function keep(string $id, string $hex): bool
@@ -134,7 +125,7 @@ final class ItemPhotoController
     }
 
     /**
-     * @return array{vendor_id: string, photo: string}|null
+     * @return array{vendor_id: ?string, photo: string}|null
      */
     private function stored(string $id): ?array
     {
@@ -151,11 +142,12 @@ final class ItemPhotoController
         }
         $vendorId = $row['vendor_id'] ?? null;
         $photo = $row['photo'] ?? null;
-        if (!is_string($vendorId) || !is_string($photo) || $photo === '') {
+        if (!is_string($photo) || $photo === '') {
             return null;
         }
 
-        return ['vendor_id' => $vendorId, 'photo' => $photo];
+        // A store piece names no vendor. Its photo is the store's, and no vendor sees it.
+        return ['vendor_id' => is_string($vendorId) && $vendorId !== '' ? $vendorId : null, 'photo' => $photo];
     }
 
     private function ownerId(string $id): ?string
@@ -169,12 +161,12 @@ final class ItemPhotoController
         return is_string($found) ? $found : null;
     }
 
-    private function visible(string $vendorId): bool
+    private function visible(?string $vendorId): bool
     {
         if ($this->actor->role() !== 'vendor') {
             return true;
         }
 
-        return $this->actor->vendor() === $vendorId;
+        return $vendorId !== null && $this->actor->vendor() === $vendorId;
     }
 }

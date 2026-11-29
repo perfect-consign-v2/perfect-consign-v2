@@ -45,7 +45,7 @@ final class ReceiptMailSettings
         return is_string($password) && $password !== '';
     }
 
-    public function save(string $via, string $address, string $password): void
+    public function save(string $via, string $address, #[\SensitiveParameter] string $password): void
     {
         $chosen = ReceiptMailDraft::via($via);
         $gmail = ReceiptMailDraft::address($address);

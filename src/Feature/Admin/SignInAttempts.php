@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Admin;
 
 use PDO;
+use PerfectConsign\Shared\Http\ClientAddress;
 
 /**
  * Reads platform.sign_in_attempts for Admin, Sign-ins: newest first, at most
@@ -34,7 +35,7 @@ final class SignInAttempts
     public function listed(string $email, string $address, string $outcome): array
     {
         $email = strtolower(trim($email));
-        $address = trim($address);
+        $address = ClientAddress::limitKey(trim($address));
         $outcome = array_key_exists($outcome, self::OUTCOMES) ? $outcome : '';
         $statement = $this->pdo->prepare(
             "SELECT a.attempted_at::text AS at, a.door, coalesce(a.email_tried, '') AS email,

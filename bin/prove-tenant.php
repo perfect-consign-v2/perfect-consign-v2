@@ -121,7 +121,7 @@ final class TenantProof
             throw new RuntimeException('could not check the rolled-back tenants');
         }
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row) || (string) ($row['tenants'] ?? '') !== '0' || (string) ($row['schemas'] ?? '') !== '0') {
+        if (!is_array($row) || !in_array($row['tenants'] ?? null, [0, '0'], true) || !in_array($row['schemas'] ?? null, [0, '0'], true)) {
             throw new RuntimeException('the tenant proof left a schema or a tenant row');
         }
     }

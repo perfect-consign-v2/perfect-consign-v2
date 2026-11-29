@@ -15,7 +15,7 @@ final class SignupInput
     /**
      * @return array{0: string, 1: string}
      */
-    public static function checked(string $storeName, string $email, string $password, string $confirm): array
+    public static function checked(string $storeName, string $email, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): array
     {
         $storeName = trim($storeName);
         $email = strtolower(trim($email));

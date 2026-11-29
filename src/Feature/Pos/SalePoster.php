@@ -107,7 +107,7 @@ final class SalePoster
         string $date,
         string $journalId,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         return $this->reversals->voidSale($sessionId, $date, $journalId, $overrideUser, $overridePassword);
     }
@@ -123,7 +123,7 @@ final class SalePoster
         array $credit,
         ?string $check,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         return $this->reversals->returnItem(
             $sessionId,

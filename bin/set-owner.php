@@ -21,7 +21,7 @@ if (!is_string($password) || $password === '') {
     exit(1);
 }
 $email = ownerEmail(getenv('STALL_OWNER_EMAIL'));
-if (!is_string($slug) || $slug === '' || !is_string($username) || $username === '') {
+if ($slug === '' || $username === '') {
     fwrite(STDERR, "usage: php bin/set-owner.php <slug> <username>\n");
     exit(1);
 }

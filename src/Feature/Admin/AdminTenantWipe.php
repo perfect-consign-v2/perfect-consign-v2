@@ -38,7 +38,7 @@ final class AdminTenantWipe
         TenantRecord $tenant,
         string $confirmation,
         string $secondEmail,
-        string $secondPassword,
+        #[\SensitiveParameter] string $secondPassword,
     ): void {
         $this->requireSlug($admin, $tenant, $confirmation);
         $email = strtolower(trim($secondEmail));
@@ -153,7 +153,7 @@ final class AdminTenantWipe
     /**
      * @return array{id: string, email: string}|null
      */
-    private function secondAdmin(string $actingId, string $email, string $password): ?array
+    private function secondAdmin(string $actingId, string $email, #[\SensitiveParameter] string $password): ?array
     {
         $email = strtolower(trim($email));
         if (!$this->usableSecondCredentials($email, $password)) {
@@ -170,7 +170,7 @@ final class AdminTenantWipe
         return ['id' => $row['id'], 'email' => strtolower($row['email'])];
     }
 
-    private function usableSecondCredentials(string $email, string $password): bool
+    private function usableSecondCredentials(string $email, #[\SensitiveParameter] string $password): bool
     {
         return preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) === 1
             && strlen($email) <= 200
@@ -211,7 +211,7 @@ final class AdminTenantWipe
                  WHERE email = ?
                    AND client_address = ?
                    AND failed_at > clock_timestamp() - interval '15 minutes'",
-                [$email, $this->request->address],
+                [$email, $this->request->limitAddress()],
                 5,
             ],
             [
@@ -219,7 +219,7 @@ final class AdminTenantWipe
                  FROM platform.admin_wipe_failures
                  WHERE client_address = ?
                    AND failed_at > clock_timestamp() - interval '15 minutes'",
-                [$this->request->address],
+                [$this->request->limitAddress()],
                 40,
             ],
         ];
@@ -257,7 +257,7 @@ final class AdminTenantWipe
         $failed = $this->pdo->prepare(
             'INSERT INTO platform.admin_wipe_failures (email, client_address) VALUES (?, ?)'
         );
-        $failed->execute([$email, $this->request->address]);
+        $failed->execute([$email, $this->request->limitAddress()]);
     }
 
     private function clearWipeFailures(string $email): void
@@ -265,6 +265,6 @@ final class AdminTenantWipe
         $clear = $this->pdo->prepare(
             'DELETE FROM platform.admin_wipe_failures WHERE email = ? AND client_address = ?'
         );
-        $clear->execute([$email, $this->request->address]);
+        $clear->execute([$email, $this->request->limitAddress()]);
     }
 }

@@ -29,7 +29,7 @@ final class MailTestKit
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new LetterMailbox(new ReceiptMailSettings($statements), $mail, new GmailSender($notices)),
+            new LetterMailbox(new ReceiptMailSettings($statements), $mail, new GmailSender($notices, $log)),
             $log,
             $notices,
         );
@@ -47,7 +47,7 @@ final class MailTestKit
         return new LetterMailbox(
             new ReceiptMailSettings($statements),
             $mail,
-            new GmailSender($notices),
+            new GmailSender($notices, $log),
         );
     }
 }

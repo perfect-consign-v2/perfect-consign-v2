@@ -8,7 +8,7 @@ final class InstantOverride
 {
     public function __construct(
         public readonly string $user = '',
-        public readonly string $password = '',
+        #[\SensitiveParameter] public readonly string $password = '',
     ) {
     }
 }

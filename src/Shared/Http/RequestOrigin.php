@@ -30,14 +30,13 @@ final class RequestOrigin
 
     private static function allowHost(): bool
     {
-        $env = getenv('APP_ENV');
-        if (is_string($env) && in_array(strtolower($env), ['production', 'prod'], true)) {
+        if (AppEnvironment::currentProductionLike()) {
             return false;
         }
         if (getenv('STALL_ALLOW_HOST_ORIGIN') !== 'true') {
             return false;
         }
-        if (is_string($env) && in_array($env, ['local', 'development', 'dev'], true)) {
+        if (AppEnvironment::currentLocal()) {
             return true;
         }
 

@@ -18,28 +18,15 @@ final class SnapController
     ) {
     }
 
-    #[Route('/([a-z][a-z0-9-]{0,62})/pos/snap', ['POST'])]
-    public function save(string $slug): void
-    {
-        $this->app->checkCsrf();
-        $this->app->open($slug, true);
-        $this->gate->session($slug);
-        $this->send([
-            'posted' => false,
-            'error' => 'that snap is not on this register',
-            'notice' => 'This sale is not posted.',
-        ], 422);
-    }
-
     #[Route('/([a-z][a-z0-9-]{0,62})/pos/sync', ['POST'])]
     public function sync(string $slug): void
     {
         $this->app->checkCsrf();
         $this->app->open($slug, true);
-        $this->gate->session($slug);
+        $session = $this->gate->session($slug);
         $key = $this->app->request()->field('posting_key');
         try {
-            $number = $this->snaps->sync($key);
+            $number = $this->snaps->sync($key, $session);
         } catch (DatabaseRefusal $refusal) {
             $this->send(['error' => $this->app->catchRefusal($refusal), 'posted' => false], 422);
         }

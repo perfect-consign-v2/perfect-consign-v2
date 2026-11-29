@@ -310,6 +310,8 @@ final class InstantStatements extends Statements
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
                 'store_discount_minor' => 0,
+                'mall_sale_minor' => 0,
+                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => $this->missLine ? 'nope' : $this->code,
                 'description' => 'Hat',

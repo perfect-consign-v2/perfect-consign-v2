@@ -63,6 +63,8 @@ final class TicketPricingTest extends TestCase
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
                 'store_discount_minor' => 0,
+                'mall_sale_minor' => 0,
+                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => 'c1',
                 'description' => 'Coat',
@@ -109,6 +111,8 @@ final class TicketPricingTest extends TestCase
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
                 'store_discount_minor' => 0,
+                'mall_sale_minor' => 0,
+                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => 'c1',
                 'description' => 'Coat',
@@ -189,6 +193,8 @@ final class TicketPricingTest extends TestCase
                 'line_discount_minor' => 100,
                 'offer_discount_minor' => 25,
                 'store_discount_minor' => 10,
+                'mall_sale_minor' => 0,
+                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => 'c1',
                 'description' => 'Coat',
@@ -214,7 +220,7 @@ final class TicketPricingTest extends TestCase
         self::assertSame('0.01', $lines[0]['line_discount_value']);
     }
 
-    public function testAMallSaleTakenByTheVendorChangesTheDiscount(): void
+    public function testAMallSaleTheDatabaseFiguredChangesTheDiscount(): void
     {
         $vendor = $this->quotedMall('vendor');
         self::assertSame(200, $vendor[0]['discount']);
@@ -232,7 +238,6 @@ final class TicketPricingTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('change');
-        $statements->method('rows')->willReturn([['percent_bps' => 1000, 'absorbed_by' => $absorbed]]);
         $statements->method('bound')->willReturnOnConsecutiveCalls(
             [[
                 'line_no' => 1,
@@ -242,6 +247,8 @@ final class TicketPricingTest extends TestCase
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
                 'store_discount_minor' => 0,
+                'mall_sale_minor' => $absorbed === 'vendor' ? 200 : 0,
+                'mall_sale_store_minor' => $absorbed === 'mall' ? 200 : 0,
                 'offer_name' => '',
                 'code' => 'c1',
                 'description' => 'Coat',

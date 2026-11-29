@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Shared\Http;
 
-use InvalidArgumentException;
-
+/**
+ * The single-file uploads of a request. A multi-file field, or a file name
+ * that is not UTF-8 text, refuses the whole request (RequestRefused): it is
+ * never dropped as "no file".
+ */
 final class RequestUploads
 {
     /**
@@ -20,7 +23,7 @@ final class RequestUploads
                 continue;
             }
             if (self::isMulti($file)) {
-                throw new InvalidArgumentException('multi-file uploads are refused');
+                throw new RequestRefused('multi-file uploads are refused');
             }
             $parsed = self::single($file);
             if ($parsed === null) {
@@ -44,6 +47,9 @@ final class RequestUploads
         $name = $file['name'] ?? null;
         if (!is_string($tmp) || !is_int($error) || !is_int($size) || !is_string($name)) {
             return null;
+        }
+        if (!RequestText::readable($name)) {
+            throw new RequestRefused('an upload name is not UTF-8 text');
         }
 
         return [

@@ -26,7 +26,7 @@ final class AdminSignIn
     ) {
     }
 
-    public function attempt(string $email, string $password): AdminSignInResult
+    public function attempt(string $email, #[\SensitiveParameter] string $password): AdminSignInResult
     {
         $email = strtolower(trim($email));
         $row = null;
@@ -48,7 +48,7 @@ final class AdminSignIn
      *
      * @return array{id: string, hash: string, version: string}|null
      */
-    private function checked(string $email, string $password): ?array
+    private function checked(string $email, #[\SensitiveParameter] string $password): ?array
     {
         $row = null;
         $right = $this->gate->attemptAdmin($email, $password, function () use ($email, &$row): ?string {

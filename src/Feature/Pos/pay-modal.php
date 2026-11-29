@@ -85,12 +85,11 @@ $amountAttrs = static function (string $value) use (&$amountFocus, $amountInvali
             <?php $closeModal = 'enter-payment'; require $templateDirectory . '/Shared/Web/modal-x.php'; ?>
             <div class="h3" id="enter-payment-title">Payment</div>
         </div>
-        <form id="pos-pay" class="pay-split ticket-command" method="post" action="/<?= View::text($slug) ?>/pos/pay" data-due="<?= View::text($amount($due)) ?>" data-cash="<?= View::text($amount($cashDue)) ?>" data-round="<?= View::text((string) $roundStep) ?>" data-cash-quote="<?= $showCashDue ? '1' : '0' ?>" data-lines="<?= View::text((string) count($cart['lines'])) ?>" data-snaps="<?= View::text($snapJson) ?>" data-sales="<?= View::text((string) $sales) ?>" data-buyer="<?= View::text($cart['buyer_id']) ?>" data-shopper="<?= View::text(is_string($shopperId ?? null) ? $shopperId : '') ?>" data-gift-lookup="/<?= View::text($slug) ?>/pos/gift-certificate.json" data-gift-over="<?= View::text(RegisterStore::GIFT_CERTIFICATE_BELOW_ZERO) ?>">
+        <form id="pos-pay" class="pay-split ticket-command" method="post" action="/<?= View::text($slug) ?>/pos/pay" data-due="<?= View::text($amount($due)) ?>" data-cash="<?= View::text($amount($cashDue)) ?>" data-round="<?= View::text((string) $roundStep) ?>" data-cash-quote="<?= $showCashDue ? '1' : '0' ?>" data-lines="<?= View::text((string) count($cart['lines'])) ?>" data-snaps="<?= View::text($snapJson) ?>" data-sales="<?= View::text((string) $sales) ?>" data-buyer="<?= View::text($cart['buyer_id']) ?>" data-held-tenders="<?= is_array($tenders ?? null) && $tenders !== [] ? '1' : '0' ?>" data-shopper="<?= View::text(is_string($shopperId ?? null) ? $shopperId : '') ?>" data-gift-lookup="/<?= View::text($slug) ?>/pos/gift-certificate.json" data-gift-over="<?= View::text(RegisterStore::GIFT_CERTIFICATE_BELOW_ZERO) ?>">
             <p class="error" id="pay-error" role="alert"<?= $modalError === '' ? ' hidden' : '' ?>><?= View::text($modalError) ?></p>
             <div class="card-body stack">
                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                 <input type="hidden" name="posting_key" value="<?= View::text($cart['posting_key'] ?? '') ?>">
-                <input type="hidden" name="vendor_id" value="<?= View::text($cart['buyer_id']) ?>">
                 <div class="pay-quick" role="group" aria-label="Pay the full amount">
                     <button class="btn" type="button" data-pay-full="cash">Full Amount Cash</button>
                     <button class="btn" type="button" data-pay-full="card">Full Amount Card</button>

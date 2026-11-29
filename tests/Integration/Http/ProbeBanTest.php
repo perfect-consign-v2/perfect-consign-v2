@@ -15,6 +15,7 @@ use PerfectConsign\Tests\Support\ProbeBanFixture;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class ProbeBanTest extends TestCase
 {
@@ -50,7 +51,9 @@ final class ProbeBanTest extends TestCase
             self::assertSame(1, substr_count($written, 'probe banned'));
             self::assertStringContainsString('scanner', $written);
 
-            self::assertTrue($shield->blocked($this->request($address, '/', 'Mozilla/5.0'), false));
+            self::assertTrue($shield->blocked($this->request($address, '/signup', 'Mozilla/5.0'), false));
+            self::assertTrue($shield->blocked($this->request($address, '/', 'Mozilla/5.0 ZAP'), false));
+            self::assertFalse($shield->blocked($this->request($address, '/', 'Mozilla/5.0'), false));
             self::assertSame(1, substr_count($this->logText($log), 'probe banned'));
         } finally {
             ProbeBanFixture::release($address);
@@ -88,7 +91,7 @@ final class ProbeBanTest extends TestCase
         try {
             $store = $this->store();
             self::assertFalse($store->hit($address, 'browser', '/x.php'));
-            $shield = new ProbeShield($store, new FileLogger($this->logFile()));
+            $shield = new ProbeShield($store, new FileLogger($this->logFile()), new NullLogger());
             $shield->finished($this->request($address, '/'), 200, false, false);
             $shield->finished($this->request($address, '/'), 303, false, false);
             self::assertSame(1, $this->streak($address));
@@ -102,7 +105,7 @@ final class ProbeBanTest extends TestCase
         $address = '203.0.113.16';
         ProbeBanFixture::release($address);
         try {
-            $shield = new ProbeShield($this->store(), new FileLogger($this->logFile()));
+            $shield = new ProbeShield($this->store(), new FileLogger($this->logFile()), new NullLogger());
             $shield->finished($this->request($address, '/mall/inventory/missing'), 404, false, false);
             self::assertNull($this->streakOrNull($address));
             $shield->finished($this->request($address, '/mall/nowhere'), 404, true, true);
@@ -151,7 +154,7 @@ final class ProbeBanTest extends TestCase
             self::assertFalse($store->insertBan($address, 'streak', 'browser', '/x.php'));
             $this->endBan($address);
             self::assertFalse($store->banned($address));
-            self::assertFalse($shield->blocked($this->request($address, '/'), false));
+            self::assertFalse($shield->blocked($this->request($address, '/signup'), false));
             $listed = $this->listed($address);
             self::assertFalse($listed['active']);
             self::assertSame(1, $listed['strikes']);
@@ -241,15 +244,34 @@ final class ProbeBanTest extends TestCase
         try {
             $store = $this->store();
             self::assertTrue($store->insertBan($address, 'streak', 'browser', '/missing'));
-            $shield = new ProbeShield($store, new FileLogger($log));
-            self::assertTrue($shield->blocked($this->request($address, '/'), false));
+            $shield = new ProbeShield($store, new FileLogger($log), new NullLogger());
+            self::assertTrue($shield->blocked($this->request($address, '/signup'), false));
             self::assertTrue($store->lift($address));
             self::assertFalse($store->lift($address));
             self::assertFalse($store->banned($address));
-            self::assertFalse($shield->blocked($this->request($address, '/'), false));
+            self::assertFalse($shield->blocked($this->request($address, '/signup'), false));
         } finally {
             ProbeBanFixture::release($address);
             $this->dropLog($log);
+        }
+    }
+
+    public function testAScannerBanCoversItsWholeIpv6Slash64AndLiftsByEitherAddress(): void
+    {
+        $key = '2001:db8:fe:' . dechex(random_int(1, 0xffff)) . '::/64';
+        $prefix = substr($key, 0, -5);
+        ProbeBanFixture::release($key);
+        try {
+            $shield = $this->shield($this->logFile());
+            self::assertTrue($shield->blocked($this->request($prefix . '::1', '/', 'sqlmap/1.7'), false));
+            self::assertTrue($this->store()->banned($prefix . ':ffff:ffff:ffff:ffff'));
+            self::assertTrue($shield->blocked($this->request($prefix . ':abcd::9', '/signup'), false));
+            self::assertFalse($this->store()->banned('2001:db8:ff::1'));
+            self::assertSame('scanner', $this->listed($key)['reason']);
+            self::assertTrue($this->store()->lift($prefix . '::42'));
+            self::assertFalse($this->store()->banned($prefix . '::1'));
+        } finally {
+            ProbeBanFixture::release($key);
         }
     }
 
@@ -269,7 +291,7 @@ final class ProbeBanTest extends TestCase
 
     private function shield(string $log): ProbeShield
     {
-        return new ProbeShield($this->store(), new FileLogger($log));
+        return new ProbeShield($this->store(), new FileLogger($log), new NullLogger());
     }
 
     private function store(): ProbeBanStore

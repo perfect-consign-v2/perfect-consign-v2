@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Bootstrap\Permission;
 use PerfectConsign\Shared\Http\View;
 
 /** @var string $slug */
@@ -21,6 +22,7 @@ use PerfectConsign\Shared\Http\View;
  *     vendor_name: string,
  *     expiry_action: string
  * }> $items */
+$canBuy = Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'item.buy');
 ?>
 <div class="page-head">
     <div class="titles">
@@ -69,7 +71,7 @@ use PerfectConsign\Shared\Http\View;
                             <form class="row gap-2 flex-wrap" method="post" action="/<?= View::text($slug) ?>/inventory/<?= View::text($item['id']) ?>/dispose">
                                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                                 <input type="hidden" name="form_token" value="<?= View::text($formToken) ?>">
-                                <input type="hidden" name="posted_on" value="<?= View::text($today) ?>">
+                                <?php if ($canBuy): ?>
                                 <label class="muted text-sm" for="amount-<?= View::text($item['id']) ?>">Buy $</label>
                                 <input
                                     class="input"
@@ -80,9 +82,12 @@ use PerfectConsign\Shared\Http\View;
                                     value="<?= View::text($price) ?>"
                                     <?= $suggest === 'buy' ? 'required' : '' ?>
                                 >
+                                <?php endif; ?>
                                 <button class="btn btn-sm<?= $suggest === 'return' ? ' btn-primary' : '' ?>" type="submit" name="kind" value="return">Return</button>
                                 <button class="btn btn-sm<?= $suggest === 'donate' ? ' btn-primary' : '' ?>" type="submit" name="kind" value="donate">Donate</button>
+                                <?php if ($canBuy): ?>
                                 <button class="btn btn-sm<?= $suggest === 'buy' ? ' btn-primary' : '' ?>" type="submit" name="kind" value="buy" formaction="/<?= View::text($slug) ?>/inventory/<?= View::text($item['id']) ?>/buy">Buy</button>
+                                <?php endif; ?>
                             </form>
                         </td>
                     </tr>

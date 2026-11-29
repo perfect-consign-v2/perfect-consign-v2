@@ -40,9 +40,6 @@ final class PosTenderController
             $request = $this->app->request();
             $role = $request->field('tender_role');
             $reference = $request->field('tender_reference');
-            if ($role === 'vendor_draw') {
-                $reference = $request->field('vendor_id');
-            }
             $this->held->apply(
                 $cart['ticket_id'],
                 $role,

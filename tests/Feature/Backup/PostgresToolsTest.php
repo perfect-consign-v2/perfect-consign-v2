@@ -38,6 +38,39 @@ final class PostgresToolsTest extends TestCase
         self::assertSame($before, $this->passwordFiles());
     }
 
+    public function testTheChildGetsOnlyWhatTheClientNeeds(): void
+    {
+        $child = PostgresTools::childEnvironment([
+            'Path' => 'C:\\Program Files\\PostgreSQL\\18\\bin',
+            'SystemRoot' => 'C:\\Windows',
+            'TEMP' => 'C:\\Temp',
+            'LANG' => 'en_US.UTF-8',
+            'LC_ALL' => 'C.UTF-8',
+            'HOME' => '/home/stall',
+            'PGSSLMODE' => 'verify-full',
+            'DOCKER_HOST' => 'npipe:////./pipe/docker_engine',
+            'PGPASSWORD' => 'the-parent-password',
+            'PGPASSFILE' => '/home/stall/.pgpass',
+            'STALL_DB_PASSWORD' => 'owner-secret',
+            'STALL_APP_PASSWORD' => 'app-secret',
+            'STALL_MAIL_KEY' => 'mail-key',
+            'STALL_SOURCE_DB_PASSWORD' => 'source-secret',
+            'STALL_GMAIL_APP_PASSWORD' => 'gmail-secret',
+        ], 'this-connection');
+
+        self::assertSame([
+            'Path' => 'C:\\Program Files\\PostgreSQL\\18\\bin',
+            'SystemRoot' => 'C:\\Windows',
+            'TEMP' => 'C:\\Temp',
+            'LANG' => 'en_US.UTF-8',
+            'LC_ALL' => 'C.UTF-8',
+            'HOME' => '/home/stall',
+            'PGSSLMODE' => 'verify-full',
+            'DOCKER_HOST' => 'npipe:////./pipe/docker_engine',
+            'PGPASSWORD' => 'this-connection',
+        ], $child);
+    }
+
     public function testAnEmptyPsqlSettingUsesTheSiblingName(): void
     {
         $previous = getenv('STALL_PSQL');

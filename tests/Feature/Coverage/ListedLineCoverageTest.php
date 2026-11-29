@@ -122,7 +122,6 @@ use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\MailKeyFile;
 use PerfectConsign\Shared\Mail\MailOutbox;
 use PerfectConsign\Shared\Mail\MailProgress;
-use PerfectConsign\Shared\Mail\MailboxSeal;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -135,6 +134,7 @@ use PDOStatement;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
@@ -152,20 +152,21 @@ final class ListedLineCoverageTest extends TestCase
     protected function tearDown(): void
     {
         ReceiptMailSettings::useTransport('smtp.gmail.com', 587);
-        ErrorHandling::$shutdown = null;
     }
 
     public function testErrorShutdownSeesNoErrorAndAWarning(): void
     {
-        $logger = $this->createStub(LoggerInterface::class);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('error');
         ErrorHandling::register($logger);
-        $shutdown = ErrorHandling::$shutdown;
-        self::assertNotNull($shutdown);
-        $shutdown();
+        error_clear_last();
+        ErrorHandling::shutdown($logger, null);
         $this->swallow(static function (): void {
             trigger_error('listed warning', E_USER_WARNING);
         });
-        $shutdown();
+        ob_start();
+        ErrorHandling::shutdown($logger, null);
+        self::assertSame('', ob_get_clean());
         restore_error_handler();
     }
 
@@ -303,14 +304,14 @@ final class ListedLineCoverageTest extends TestCase
         $method = new ReflectionMethod(RentReceipt::class, 'take');
         $tender = $this->blankTender();
         try {
-            $method->invoke($receipt, '', '', '2026-06-15', 'session', '1.00', $tender);
+            $method->invoke($receipt, '', '', '2026-06-15', 'session', '1.00', $tender, '');
             self::fail('a missing figure was collected');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a rent receipt cannot exceed the open rent', $error->getMessage());
         }
         $open = $this->receipt(true);
         try {
-            $method->invoke($open, self::VENDOR, self::VENDOR, '2026-06-15', '', '1.00', $tender);
+            $method->invoke($open, self::VENDOR, self::VENDOR, '2026-06-15', '', '1.00', $tender, '');
             self::fail('a closed register collected rent');
         } catch (DatabaseRefusal $error) {
             self::assertSame('Open a register to collect', $error->getMessage());
@@ -318,7 +319,7 @@ final class ListedLineCoverageTest extends TestCase
         try {
             $tender['way'] = 'cash';
             $tender['tendered'] = '0';
-            $method->invoke($open, self::VENDOR, self::VENDOR, '2026-06-15', 'session', '0', $tender);
+            $method->invoke($open, self::VENDOR, self::VENDOR, '2026-06-15', 'session', '0', $tender, '');
             self::fail('a zero tender was collected');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a rent receipt needs a tender', $error->getMessage());
@@ -359,7 +360,7 @@ final class ListedLineCoverageTest extends TestCase
                     return [];
                 }
                 if (str_contains($sql, 'starts_on')) {
-                    return [['starts_on' => '2026-01-01']];
+                    return [['id' => self::VENDOR, 'starts_on' => '2026-01-01']];
                 }
 
                 return [];
@@ -1090,7 +1091,7 @@ final class ListedLineCoverageTest extends TestCase
             self::assertSame('claim failed', $error->getMessage());
             self::assertFalse($open);
         }
-        $queue->finish($pdo, self::VENDOR, 'still waiting');
+        self::assertTrue($queue->finish($pdo, self::VENDOR, 'worker', 1, 'still waiting'));
 
         $runnerPdo = $this->createStub(PDO::class);
         $runnerPdo->method('prepare')->willReturnCallback(static function (string $sql): PDOStatement {
@@ -1212,19 +1213,11 @@ final class ListedLineCoverageTest extends TestCase
         }
     }
 
-    public function testSealedSecretAndMailboxSealFailures(): void
+    public function testASealedSecretThatIsNotBase64IsRefused(): void
     {
-        try {
-            SealedSecret::open('v1:!!!');
-            self::fail('bad base64 opened');
-        } catch (RuntimeException $error) {
-            self::assertSame('the mail password is not sealed', $error->getMessage());
-        }
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('query')->willReturn(new ScriptedResult(rows: ['secret']));
-        $pdo->method('prepare')->willReturn(false);
         $this->expectException(RuntimeException::class);
-        MailboxSeal::sealPlain($pdo);
+        $this->expectExceptionMessage('the mail password is not sealed');
+        SealedSecret::open('v1:!!!');
     }
 
     public function testLetterMailboxGmailAndSaleNoticeRecord(): void
@@ -1240,7 +1233,7 @@ final class ListedLineCoverageTest extends TestCase
                 ]];
             }));
             $logger = $this->createStub(LoggerInterface::class);
-            $mailbox = new LetterMailbox($settings, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger)));
+            $mailbox = new LetterMailbox($settings, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             self::assertFalse($mailbox->ready());
             $gmail = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
                 return [[
@@ -1249,7 +1242,7 @@ final class ListedLineCoverageTest extends TestCase
                     'gmail_app_password' => null,
                 ]];
             }));
-            $letters = new LetterMailbox($gmail, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger)));
+            $letters = new LetterMailbox($gmail, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             try {
                 $letters->send('ada@mall.test', 'Hello', 'Body');
                 self::fail('missing gmail was sent');
@@ -1265,7 +1258,7 @@ final class ListedLineCoverageTest extends TestCase
                     'gmail_app_password' => SealedSecret::seal('app-password'),
                 ]];
             }));
-            $sender = new LetterMailbox($sealed, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger)));
+            $sender = new LetterMailbox($sealed, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             try {
                 $this->swallow(static function () use ($sender): void {
                     $sender->send('ada@mall.test', 'Hello', 'Body');
@@ -1398,7 +1391,7 @@ final class ListedLineCoverageTest extends TestCase
             } catch (MailDeliveryFailed $error) {
                 self::assertSame('greeting', $error->stage());
             }
-            $client = new SmtpClient('127.0.0.1', $stand['port'], 'ada', 'secret', 'ada@mall.test');
+            $client = new SmtpClient('127.0.0.1', $stand['port'], 'ada', 'secret', 'ada@mall.test', new NullLogger());
             $read = new ReflectionMethod(SmtpClient::class, 'read');
             $write = new ReflectionMethod(SmtpClient::class, 'write');
             try {
@@ -1656,7 +1649,6 @@ final class ListedLineCoverageTest extends TestCase
         $checks = new VendorCheck(
             $statements,
             new PayoutStore($door->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
-            new VendorAccount($statements, new ItemQueries($statements), new ItemForm(new IntakeCatalog($statements), new NameListStore($statements, new CatalogLinks($statements)), $door->mall, new StoreTake()), new StoreTake()),
             $door->mall,
         );
 
@@ -1856,7 +1848,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $stand = $this->listen("250 ok\r\n");
         try {
-            $client = new SmtpClient('127.0.0.1', $stand['port'], 'ada@mall.test', 'secret', 'ada@mall.test');
+            $client = new SmtpClient('127.0.0.1', $stand['port'], 'ada@mall.test', 'secret', 'ada@mall.test', new NullLogger());
             $client->send('ada@mall.test', 'Hello', 'Body');
             self::fail('a 250 greeting was accepted');
         } catch (RuntimeException $error) {
@@ -1866,7 +1858,7 @@ final class ListedLineCoverageTest extends TestCase
         }
         $read = new ReflectionMethod(SmtpClient::class, 'read');
         $write = new ReflectionMethod(SmtpClient::class, 'write');
-        $client = new SmtpClient('127.0.0.1', 1, 'ada@mall.test', 'secret', 'ada@mall.test');
+        $client = new SmtpClient('127.0.0.1', 1, 'ada@mall.test', 'secret', 'ada@mall.test', new NullLogger());
         try {
             $read->invoke($client, null);
             self::fail('a missing socket was read');
@@ -1887,7 +1879,7 @@ final class ListedLineCoverageTest extends TestCase
 
         return new PlatformMailbox(
             new OutboundMail($logger),
-            new GmailSender(new PlatformOperatorNotice($logger)),
+            new GmailSender(new PlatformOperatorNotice($logger), $logger),
             new PlatformOperatorNotice($logger),
         );
     }

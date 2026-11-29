@@ -1,8 +1,8 @@
 ---
 title: Self-serve store signup
 category: Platform notes
-hesk: published 2026-11-26
-as_of: 2026-11-25
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Self-serve store signup
@@ -22,7 +22,7 @@ When Admin → Signups has "Allow public store signup" on. An operator can also 
 ## What the books / screens do
 
 - Root shows Create your store only when public signup is on.
-- `/signup` asks for the store name, email, and password. A rejected form keeps those fields filled and shows the error in red. Create store stays grey until the browser finishes its check (a second or two). Without JavaScript the page asks to turn it on.
+- `/signup` asks for the store name, email, and password. A rejected form keeps the store name and email filled, leaves the password boxes empty, and shows the error in red. The password is kept exactly as typed, spaces included. Create store stays grey until the browser finishes its check (a second or two). Without JavaScript the page asks to turn it on.
 - After Create store the page always says "Check your email for a link to finish setting up your store." A new email gets the link. An email that already has a store gets a note with the sign-in and forgot-password links instead. Nothing is built yet.
 - The link shows a Set up my store button. Opening the link alone changes nothing.
 - After the button, the page says the store is being set up and checks again by itself every five seconds. The worker builds the store, then emails "Your store is ready" with a sign-in link that fills in the email. The link page then goes to sign in.

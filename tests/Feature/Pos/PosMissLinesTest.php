@@ -315,6 +315,8 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
+            'mall_sale_minor' => 0,
+            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -665,13 +667,20 @@ final class PosMissLinesTest extends TestCase
         $issued->boundRoutes[] = ['match' => 'posting_key', 'rows' => [['id' => MallDoor::JOURNAL]]];
         self::assertSame(MallDoor::JOURNAL, (new GiftIssuePosting($issued, $sale))->issue(MallDoor::DRAWER, '2026-11-12', '', 100, 'cash', null, 'gift_card', str_repeat('ab', 16)));
 
-        $sync = new SnapSync(new RoutedStatements($this->createStub(PDO::class)));
+        $snapRows = new RoutedStatements($this->createStub(PDO::class));
+        $snapRows->boundRoutes[] = ['match' => 'session_id::text', 'rows' => [['session_id' => MallDoor::DRAWER]]];
+        $sync = new SnapSync($snapRows);
         try {
-            $sync->sync('nope');
+            $sync->sync('nope', MallDoor::DRAWER);
             self::fail('a bad snap key must be refused');
         } catch (DatabaseRefusal) {
         }
-        self::assertNull($sync->sync(self::TICKET));
+        try {
+            (new SnapSync(new RoutedStatements($this->createStub(PDO::class))))->sync(self::TICKET, MallDoor::DRAWER);
+            self::fail('another register took the snap');
+        } catch (DatabaseRefusal) {
+        }
+        self::assertNull($sync->sync(self::TICKET, MallDoor::DRAWER));
         self::assertSame('', $sync->refusal(self::TICKET));
         $door = $this->door('POST', '/' . MallDoor::SLUG . '/pos/sync', [], ['csrf' => 'csrf-token', 'posting_key' => self::TICKET]);
         $this->capture(function () use ($door): void {
@@ -875,6 +884,8 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
+            'mall_sale_minor' => 0,
+            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -902,6 +913,8 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
+            'mall_sale_minor' => 0,
+            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -1346,6 +1359,8 @@ final class CartStatements extends RoutedStatements
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
                 'store_discount_minor' => 0,
+                'mall_sale_minor' => 0,
+                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => str_repeat('A', 41),
                 'description' => '',

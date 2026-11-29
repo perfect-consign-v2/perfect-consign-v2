@@ -368,7 +368,7 @@ final class ReceiptEmailCoverageTest extends TestCase
 
         return new ReceiptMailer(
             $settings,
-            new LetterMailbox($settings, new OutboundMail($logger), new GmailSender($notice)),
+            new LetterMailbox($settings, new OutboundMail($logger), new GmailSender($notice, $logger)),
             new ReceiptLetter(),
         );
     }

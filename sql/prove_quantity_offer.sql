@@ -106,7 +106,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e71',
     '01900000-0000-7000-8000-000000000001',
-    'sale:bulk-vendor', CURRENT_DATE, clock_timestamp(),
+    'sale:01900000-0000-7000-8000-000000000e51', CURRENT_DATE, clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'sale', 'bulk-vendor', 'Vendor bundle', 2500, 2500
 );
@@ -240,7 +240,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e72',
     '01900000-0000-7000-8000-000000000001',
-    'sale:bulk-store', CURRENT_DATE, clock_timestamp(),
+    'sale:01900000-0000-7000-8000-000000000e53', CURRENT_DATE, clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'sale', 'bulk-store', 'Store bundle', 3000, 3000
 );

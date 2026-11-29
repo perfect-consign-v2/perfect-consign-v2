@@ -21,14 +21,6 @@ final class VendorAccount
     }
 
     /**
-     * @return array{payable: int, rent: int}
-     */
-    public function numbers(string $vendorId): array
-    {
-        return (new VendorFigures($this->statements))->numbers($vendorId);
-    }
-
-    /**
      * @return list<array<string, mixed>>
      */
     public function items(string $vendorId, string $query, string $stock): array

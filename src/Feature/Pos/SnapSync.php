@@ -35,9 +35,21 @@ final class SnapSync
         return $keys;
     }
 
-    public function sync(string $postingKey): ?int
+    /**
+     * Posts one snapped line. Only the register session that minted the snap
+     * may post it, so a queue left behind on a shared terminal cannot post
+     * another register's sale.
+     */
+    public function sync(string $postingKey, string $sessionId): ?int
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $postingKey) !== 1) {
+            throw new DatabaseRefusal('that snap is not on this register');
+        }
+        $owner = $this->statements->bound(
+            'SELECT session_id::text AS session_id FROM register_snaps WHERE posting_key = ?',
+            [$postingKey]
+        );
+        if (RowValue::optionalString($owner[0]['session_id'] ?? null) !== $sessionId) {
             throw new DatabaseRefusal('that snap is not on this register');
         }
         $rows = $this->statements->bound(

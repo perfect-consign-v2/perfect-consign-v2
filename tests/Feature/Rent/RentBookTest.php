@@ -29,7 +29,7 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A10', 'North')],
                 [$this->stay(self::NORTH, self::ADA, 'Ada', '2026-10-01', null)],
-                [$this->rate(self::NORTH, 4000)],
+                [$this->rate(self::NORTH, 4000, self::ADA)],
                 [],
                 []
             ),
@@ -60,9 +60,9 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A1', 'North')],
                 [$this->stay(self::NORTH, self::ADA, 'Ada', '2020-01-01', null)],
-                [$this->rate(self::NORTH, 10000)],
-                [$this->charge(self::NORTH, '2026-06', 10000, false)],
-                [['booth_id' => self::NORTH, 'open_minor' => 10000]]
+                [$this->rate(self::NORTH, 10000, self::ADA)],
+                [$this->charge(self::NORTH, self::ADA, '2026-06', 10000, false)],
+                [$this->owes(self::NORTH, self::ADA, 'Ada', '2020-01-01', null, 10000)]
             ),
             '2026-06',
             '2026-10-03'
@@ -86,10 +86,10 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A1', 'North')],
                 [$this->stay(self::NORTH, self::ADA, 'Ada', '2026-10-01', null)],
-                [$this->rate(self::NORTH, 4000)],
+                [$this->rate(self::NORTH, 4000, self::ADA)],
                 [
-                    $this->charge(self::NORTH, '2026-10', 4000, true),
-                    $this->charge(self::NORTH, '2026-09', 4000, false),
+                    $this->charge(self::NORTH, self::ADA, '2026-10', 4000, true),
+                    $this->charge(self::NORTH, self::ADA, '2026-09', 4000, false),
                 ],
                 []
             ),
@@ -116,8 +116,8 @@ final class RentBookTest extends TestCase
                 [],
                 [],
                 [
-                    ['booth_id' => self::EAST, 'open_minor' => 10050],
-                    ['booth_id' => self::NORTH, 'open_minor' => 0],
+                    $this->owes(self::EAST, self::ADA, 'Ada', '2026-01-01', '2026-09-30', 10050),
+                    $this->owes(self::NORTH, self::BEA, 'Bea', '2026-01-01', '2026-09-30', 0),
                 ]
             ),
             '2026-10',
@@ -125,8 +125,11 @@ final class RentBookTest extends TestCase
         );
 
         self::assertSame(['C1'], array_column($book['rows'], 'code'));
-        self::assertNull($book['rows'][0]['vendor_id']);
+        self::assertSame(self::ADA, $book['rows'][0]['vendor_id'], 'owing( keeps the stay that owes after it left');
+        self::assertSame($this->stayId(self::EAST, self::ADA), $book['rows'][0]['stay_id']);
+        self::assertSame('booth-' . self::EAST, $book['rows'][0]['anchor']);
         self::assertNull($book['rows'][0]['rate_minor']);
+        self::assertFalse($book['rows'][0]['chargeable'], 'a stay that left before the month is not charged again');
         self::assertSame(10050, $book['rows'][0]['open_minor']);
         self::assertSame('100.50', $book['rows'][0]['collect_amount']);
         self::assertSame(10050, $book['stats']['owed_minor'], 'openBalances( skips a zero balance');
@@ -146,8 +149,8 @@ final class RentBookTest extends TestCase
                     $this->stay(self::SOUTH, self::BEA, 'Bea', '2020-01-01', null),
                 ],
                 [
-                    $this->rate(self::NORTH, 9000),
-                    $this->rate(self::SOUTH, 8000),
+                    $this->rate(self::NORTH, 9000, self::ADA),
+                    $this->rate(self::SOUTH, 8000, self::BEA),
                 ],
                 [],
                 []
@@ -175,7 +178,7 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A1', 'North')],
                 [$this->stay(self::NORTH, self::ADA, 'Ada', '2026-03-15', null)],
-                [$this->rate(self::NORTH, 6200)],
+                [$this->rate(self::NORTH, 6200, self::ADA)],
                 [],
                 []
             ),
@@ -194,7 +197,7 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A1', 'North')],
                 [$this->stay(self::NORTH, self::ADA, 'Ada', '2026-10-20', null)],
-                [$this->rate(self::NORTH, 4000)],
+                [$this->rate(self::NORTH, 4000, self::ADA)],
                 [],
                 []
             ),
@@ -214,10 +217,13 @@ final class RentBookTest extends TestCase
             $this->facts(
                 [$this->booth(self::NORTH, 'A1', 'North')],
                 [
-                    $this->stay(self::NORTH, self::ADA, 'Ada', '2026-06-01', null),
+                    $this->stay(self::NORTH, self::ADA, 'Ada', '2026-06-01', '2026-06-14'),
                     $this->stay(self::NORTH, self::BEA, 'Bea', '2026-06-15', '2026-06-30'),
                 ],
-                [$this->rate(self::NORTH, 1000)],
+                [
+                    $this->rate(self::NORTH, 1000, self::ADA),
+                    $this->rate(self::NORTH, 1000, self::BEA),
+                ],
                 [],
                 []
             ),
@@ -225,9 +231,52 @@ final class RentBookTest extends TestCase
             '2026-10-03'
         );
 
-        self::assertSame(self::BEA, $book['rows'][0]['vendor_id'], 'holder( keeps the later start');
+        self::assertSame(self::BEA, $book['rows'][0]['vendor_id'], 'held( puts the later start first');
         self::assertSame('Bea', $book['rows'][0]['vendor_name'], 'stays( reads both assignments');
         self::assertSame('2026-06-15', $book['rows'][0]['charge_date'], 'endDate( keeps an end inside the month');
+        self::assertSame('booth-' . self::NORTH, $book['rows'][0]['anchor'], 'the first row of a booth anchors the booth');
+        self::assertSame(self::ADA, $book['rows'][1]['vendor_id'], 'held( keeps the earlier stay in the month');
+        self::assertSame('stay-' . $this->stayId(self::NORTH, self::ADA), $book['rows'][1]['anchor']);
+    }
+
+    public function testAMidMonthHandoverChargesEachStayOnItsOwn(): void
+    {
+        $book = $this->book()->assemble(
+            $this->facts(
+                [$this->booth(self::NORTH, 'A1', 'North')],
+                [
+                    $this->stay(self::NORTH, self::ADA, 'Ada', '2026-01-01', '2026-06-14'),
+                    $this->stay(self::NORTH, self::BEA, 'Bea', '2026-06-15', null),
+                ],
+                [
+                    $this->rate(self::NORTH, 30000, self::ADA),
+                    $this->rate(self::NORTH, 30000, self::BEA),
+                ],
+                [$this->charge(self::NORTH, self::ADA, '2026-06', 30000, false)],
+                [$this->owes(self::NORTH, self::ADA, 'Ada', '2026-01-01', '2026-06-14', 30000)]
+            ),
+            '2026-06',
+            '2026-10-03'
+        );
+        $byVendor = [];
+        foreach ($book['rows'] as $row) {
+            $byVendor[(string) $row['vendor_id']] = $row;
+        }
+
+        self::assertSame(['A1', 'A1'], array_column($book['rows'], 'code'), 'a booth shows one row per stay in the month');
+        self::assertSame($this->stayId(self::NORTH, self::ADA), $byVendor[self::ADA]['stay_id']);
+        self::assertTrue($byVendor[self::ADA]['charged'], 'the outgoing stay keeps its own full-month charge');
+        self::assertSame(30000, $byVendor[self::ADA]['charge_minor']);
+        self::assertSame(30000, $byVendor[self::ADA]['open_minor']);
+        self::assertSame($this->stayId(self::NORTH, self::BEA), $byVendor[self::BEA]['stay_id']);
+        self::assertFalse($byVendor[self::BEA]['charged'], 'the outgoing charge does not count as the incoming one');
+        self::assertTrue($byVendor[self::BEA]['chargeable']);
+        self::assertSame('2026-06-15', $byVendor[self::BEA]['charge_date']);
+        self::assertSame(16000, $byVendor[self::BEA]['rate_minor'], 'the incoming stay is prorated from its move-in');
+        self::assertSame(0, $byVendor[self::BEA]['open_minor']);
+        self::assertSame(1, $book['stats']['charged_count']);
+        self::assertSame(1, $book['stats']['due_count']);
+        self::assertSame(16000, $book['stats']['due_minor']);
     }
 
     public function testSearchAndStandingNarrowTheBook(): void
@@ -243,11 +292,11 @@ final class RentBookTest extends TestCase
                     $this->stay(self::SOUTH, self::BEA, 'Bea', '2026-10-01', null),
                 ],
                 [
-                    $this->rate(self::NORTH, 1000),
-                    $this->rate(self::SOUTH, 2000),
+                    $this->rate(self::NORTH, 1000, self::ADA),
+                    $this->rate(self::SOUTH, 2000, self::BEA),
                 ],
-                [$this->charge(self::SOUTH, '2026-10', 2000, false)],
-                [['booth_id' => self::NORTH, 'open_minor' => 1000]]
+                [$this->charge(self::SOUTH, self::BEA, '2026-10', 2000, false)],
+                [$this->owes(self::NORTH, self::ADA, 'Ada', '2026-10-01', null, 1000)]
             ),
             '2026-10',
             '2026-10-03'
@@ -308,7 +357,7 @@ final class RentBookTest extends TestCase
                 $this->facts(
                     [$this->booth(self::NORTH, 'A1', 'North')],
                     [$this->stay(self::NORTH, self::ADA, 'Ada', 'not-a-date', null)],
-                    [$this->rate(self::NORTH, 1000)],
+                    [$this->rate(self::NORTH, 1000, self::ADA)],
                     [],
                     []
                 ),
@@ -361,10 +410,10 @@ final class RentBookTest extends TestCase
                 [$this->rate(self::SOUTH, 5000)],
                 [],
                 [
-                    ['booth_id' => self::NORTH, 'open_minor' => 1],
-                    ['booth_id' => self::SOUTH, 'open_minor' => 2500],
-                    ['booth_id' => self::SOUTH, 'open_minor' => 0],
-                    ['booth_id' => self::SOUTH, 'open_minor' => -50],
+                    $this->owes(self::NORTH, self::ADA, 'Ada', '2026-01-01', '2026-05-31', 1),
+                    $this->owes(self::SOUTH, self::BEA, 'Bea', '2026-01-01', '2026-05-31', 2500),
+                    $this->owes(self::SOUTH, self::EAST, 'Cal', '2025-01-01', '2025-12-31', 0),
+                    $this->owes(self::SOUTH, self::JOURNAL, 'Dot', '2024-01-01', '2024-12-31', -50),
                 ]
             ),
             '2026-06',
@@ -391,7 +440,7 @@ final class RentBookTest extends TestCase
                     $this->stay(self::NORTH, self::ADA, 'Ada', '2026-06-01', null),
                     $this->stay(self::NORTH, self::BEA, 'Bea', '2026-06-01', null),
                 ],
-                [$this->rate(self::NORTH, 1000)],
+                [$this->rate(self::NORTH, 1000, self::BEA)],
                 [],
                 []
             ),
@@ -399,7 +448,9 @@ final class RentBookTest extends TestCase
             '2026-10-03'
         );
 
-        self::assertSame(self::BEA, $book['rows'][0]['vendor_id'], 'holder( replaces an assignment with the same start');
+        self::assertSame([self::ADA, self::BEA], array_column($book['rows'], 'vendor_id'), 'held( keeps both stays, neither replaces the other');
+        self::assertNull($book['rows'][0]['rate_minor'], 'rates( reads each stay rate on its own');
+        self::assertSame(1000, $book['rows'][1]['rate_minor']);
     }
 
     public function testAStayOnTheMonthBoundaryStillHoldsTheBooth(): void
@@ -414,7 +465,7 @@ final class RentBookTest extends TestCase
                     $this->stay(self::NORTH, self::ADA, 'Ada', '2026-06-30', null),
                     $this->stay(self::SOUTH, self::BEA, 'Bea', '2026-01-01', '2026-06-01'),
                 ],
-                [$this->rate(self::SOUTH, 8000)],
+                [$this->rate(self::SOUTH, 8000, self::BEA)],
                 [],
                 []
             ),
@@ -471,12 +522,18 @@ final class RentBookTest extends TestCase
         return ['id' => $id, 'code' => $code, 'name' => $name];
     }
 
+    private function stayId(string $boothId, string $vendorId): string
+    {
+        return $boothId . '/' . $vendorId;
+    }
+
     /**
-     * @return array{booth_id: string, vendor_id: string, vendor_name: string, starts_on: string, ends_on: ?string}
+     * @return array{stay_id: string, booth_id: string, vendor_id: string, vendor_name: string, starts_on: string, ends_on: ?string}
      */
     private function stay(string $boothId, string $vendorId, string $name, string $starts, ?string $ends): array
     {
         return [
+            'stay_id' => $this->stayId($boothId, $vendorId),
             'booth_id' => $boothId,
             'vendor_id' => $vendorId,
             'vendor_name' => $name,
@@ -486,21 +543,38 @@ final class RentBookTest extends TestCase
     }
 
     /**
-     * @return array{booth_id: string, amount_minor: int}
+     * What a stay still owes, with the stay itself.
+     *
+     * @return array{stay_id: string, booth_id: string, vendor_id: string, vendor_name: string, starts_on: string, ends_on: ?string, open_minor: int}
      */
-    private function rate(string $boothId, int $amount): array
+    private function owes(string $boothId, string $vendorId, string $name, string $starts, ?string $ends, int $open): array
     {
-        return ['booth_id' => $boothId, 'amount_minor' => $amount];
+        return $this->stay($boothId, $vendorId, $name, $starts, $ends) + ['open_minor' => $open];
+    }
+
+    /**
+     * A stay rate, or a booth rate when no vendor is named (nobody holds the booth).
+     *
+     * @return array{booth_id: string, amount_minor: int, stay_id?: string}
+     */
+    private function rate(string $boothId, int $amount, ?string $vendorId = null): array
+    {
+        $rate = ['booth_id' => $boothId, 'amount_minor' => $amount];
+        if ($vendorId !== null) {
+            $rate['stay_id'] = $this->stayId($boothId, $vendorId);
+        }
+
+        return $rate;
     }
 
     /**
      * @return array{journal_id: string, posting_key: string, debit_total_minor: int, reversed: bool}
      */
-    private function charge(string $boothId, string $month, int $amount, bool $reversed): array
+    private function charge(string $boothId, string $vendorId, string $month, int $amount, bool $reversed): array
     {
         return [
             'journal_id' => self::JOURNAL,
-            'posting_key' => 'rent-charge:' . $boothId . ':' . $month,
+            'posting_key' => 'rent-charge:' . $this->stayId($boothId, $vendorId) . ':' . $month,
             'debit_total_minor' => $amount,
             'reversed' => $reversed,
         ];

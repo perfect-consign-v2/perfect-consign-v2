@@ -98,7 +98,7 @@ final class MallOwners
         return $value === true || $value === 1 || $value === '1' || $value === 't' || $value === 'true';
     }
 
-    public function add(TenantRecord $tenant, string $username, string $password, string $email): string
+    public function add(TenantRecord $tenant, string $username, #[\SensitiveParameter] string $password, string $email): string
     {
         $username = strtolower(trim($username));
         if (preg_match('/^[a-z][a-z0-9-]{0,62}$/', $username) !== 1) {
@@ -125,7 +125,7 @@ final class MallOwners
         return $id;
     }
 
-    public function replaceSignIn(TenantRecord $tenant, string $id, string $password, string $email): void
+    public function replaceSignIn(TenantRecord $tenant, string $id, #[\SensitiveParameter] string $password, string $email): void
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $id) !== 1) {
             throw new \InvalidArgumentException('Choose an owner.');

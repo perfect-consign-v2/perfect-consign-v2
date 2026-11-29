@@ -213,7 +213,7 @@ final class StoreSignupTest extends TestCase
         $quiet = new NullLogger();
         $notices = new PlatformOperatorNotice($quiet);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($quiet), new GmailSender($notices), $notices), $logger ?? $quiet);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($quiet), new GmailSender($notices, $quiet), $notices), $logger ?? $quiet);
     }
 
     private function audit(PDO $pdo): \PerfectConsign\Feature\Admin\AdminAudit

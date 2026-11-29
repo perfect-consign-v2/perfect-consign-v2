@@ -10,7 +10,6 @@ use PerfectConsign\Schema\MigrationLock;
 use PerfectConsign\Schema\MigrationRecord;
 use PerfectConsign\Schema\SchemaBaseline;
 use PerfectConsign\Schema\SchemaCatalog;
-use PerfectConsign\Schema\SchemaPresence;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -70,31 +69,5 @@ final class SchemaBaselineTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('could not read schema migrations');
         (new MigrationRecord($pdo, $catalog))->applied('platform');
-    }
-
-    public function testAPresenceCheckRefusesABadSchemaName(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('schema name is not a tenant schema');
-        (new SchemaPresence($this->createStub(PDO::class)))->coverage('public', [
-            'tables' => [],
-            'routines' => [],
-            'columns' => [],
-            'triggers' => [],
-            'constraints' => [],
-        ]);
-    }
-
-    public function testAPresenceCheckRefusesABadObjectName(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('schema object name is invalid');
-        (new SchemaPresence($this->createStub(PDO::class)))->coverage('tenant_0123456789abcdef0123456789abcdef', [
-            'tables' => ['Bad Name'],
-            'routines' => [],
-            'columns' => [],
-            'triggers' => [],
-            'constraints' => [],
-        ]);
     }
 }

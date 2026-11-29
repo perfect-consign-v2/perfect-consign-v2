@@ -22,7 +22,7 @@ final class StoreAccounts
     ) {
     }
 
-    public function check(TenantRecord $tenant, string $username, string $password): StoreAccountMatch
+    public function check(TenantRecord $tenant, string $username, #[\SensitiveParameter] string $password): StoreAccountMatch
     {
         $owner = $this->owner($tenant->id, $username);
         if ($owner === null) {
@@ -30,7 +30,10 @@ final class StoreAccounts
 
             return new StoreAccountMatch($found, null, $staff);
         }
-        $right = $owner['can_sign_in'] && password_verify($password, $owner['hash']);
+        // The hash is checked even for an account that cannot sign in, so a
+        // suspended account answers as slowly as an open one.
+        $matches = password_verify($password, $owner['hash']);
+        $right = $owner['can_sign_in'] && $matches;
 
         return new StoreAccountMatch($right ? SignInCheck::Right : SignInCheck::Wrong, $owner, null);
     }

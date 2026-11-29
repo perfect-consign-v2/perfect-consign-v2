@@ -17,6 +17,7 @@ final class PayoutRunScreenTest extends WebTestCase
         $client->signIn(ProbeMall::SLUG, ProbeMall::USERNAME, ProbeMall::PASSWORD);
         $code = 'p' . bin2hex(random_bytes(3));
         $created = $client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Pack',
             'last_name' => $code,

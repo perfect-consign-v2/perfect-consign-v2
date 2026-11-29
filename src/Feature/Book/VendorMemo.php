@@ -45,7 +45,7 @@ final class VendorMemo
         return RowValue::integer($rows[0]['owed'] ?? null);
     }
 
-    public function record(string $vendorId, string $direction, int $amount, string $postingDate, string $reason, string $token): string
+    public function record(string $vendorId, string $direction, int $amount, string $postingDate, string $reason, #[\SensitiveParameter] string $token): string
     {
         $trimmed = trim($reason);
         if ($trimmed === '') {

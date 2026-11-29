@@ -48,18 +48,18 @@ final class AdminMfaLockoutTest extends TestCase
                 $first->record($pairId, $pairEmail);
             }
             try {
-                $this->failures($pdo, $pairAddress)->assertOpen($pairEmail);
+                $this->failures($pdo, $pairAddress)->guard($pairEmail, static fn (): bool => true);
                 self::fail('a new session reset the authenticator pair lock');
             } catch (SignInLocked) {
                 self::assertTrue(true);
             }
-            $this->failures($pdo, 'mfa-other-' . bin2hex(random_bytes(3)))->assertOpen($pairEmail);
+            $this->failures($pdo, 'mfa-other-' . bin2hex(random_bytes(3)))->guard($pairEmail, static fn (): bool => true);
 
             for ($attempt = 0; $attempt < 40; $attempt++) {
                 $this->insertFailure($pdo, 'mfa-spray-' . $attempt . '-' . bin2hex(random_bytes(2)) . '@example.test', $sprayAddress);
             }
             try {
-                $this->failures($pdo, $sprayAddress)->assertOpen('mfa-spray-new-' . bin2hex(random_bytes(2)) . '@example.test');
+                $this->failures($pdo, $sprayAddress)->guard('mfa-spray-new-' . bin2hex(random_bytes(2)) . '@example.test', static fn (): bool => true);
                 self::fail('one address was allowed to spray authenticator codes');
             } catch (SignInLocked) {
                 self::assertTrue(true);
@@ -69,7 +69,7 @@ final class AdminMfaLockoutTest extends TestCase
                 $this->insertFailure($pdo, $emailLock, 'mfa-addr-' . $attempt . '-' . bin2hex(random_bytes(2)));
             }
             try {
-                $this->failures($pdo, 'mfa-addr-new-' . bin2hex(random_bytes(2)))->assertOpen($emailLock);
+                $this->failures($pdo, 'mfa-addr-new-' . bin2hex(random_bytes(2)))->guard($emailLock, static fn (): bool => true);
                 self::fail('one email was allowed another authenticator guess');
             } catch (SignInLocked) {
                 self::assertTrue(true);
@@ -284,7 +284,7 @@ final class AdminMfaLockoutTest extends TestCase
                 $tokens,
                 new PlatformMailbox(
                     new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger)),
+                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,

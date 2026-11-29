@@ -76,6 +76,7 @@ final class ProbeSurfaceSeed
 
         $code = 'S' . strtoupper(bin2hex(random_bytes(2)));
         $vendor = $owner->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Surface',
             'last_name' => 'Vendor',

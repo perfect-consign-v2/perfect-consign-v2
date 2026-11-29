@@ -75,7 +75,8 @@ final class ExpireDesk
         return $list;
     }
 
-    public function dispose(string $itemId, string $kind, string $postedOn): void
+    /** The database dates a return or a donation on the mall's today. */
+    public function dispose(string $itemId, string $kind): void
     {
         if (!in_array($kind, ['return', 'donate'], true)) {
             throw new InvalidArgumentException('Choose return or donate.');
@@ -84,12 +85,12 @@ final class ExpireDesk
             throw new InvalidArgumentException('Choose an item.');
         }
         $this->statements->change(
-            'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (?::uuid, ?, ?::date)',
-            [$itemId, $kind, $postedOn]
+            'INSERT INTO item_dispositions (item_id, kind) VALUES (?::uuid, ?)',
+            [$itemId, $kind]
         );
     }
 
-    public function buy(string $itemId, string $amountText, string $postedOn, string $token): string
+    public function buy(string $itemId, string $amountText, string $postedOn, #[\SensitiveParameter] string $token): string
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $itemId) !== 1) {
             throw new InvalidArgumentException('Choose an item.');

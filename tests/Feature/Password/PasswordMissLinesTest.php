@@ -6,12 +6,14 @@ namespace PerfectConsign\Tests\Feature\Password;
 
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
+use PerfectConsign\Feature\Password\CurrentPasswordCheck;
 use PerfectConsign\Feature\Password\LoginAccount;
 use PerfectConsign\Feature\Password\LoginAccounts;
 use PerfectConsign\Feature\Password\OwnPassword;
 use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
+use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetController;
 use PerfectConsign\Feature\Password\ResetLetter;
 use PerfectConsign\Feature\Password\ResetRequests;
@@ -26,6 +28,7 @@ use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
 use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
 use PerfectConsign\Tests\Support\ScriptPdo;
+use PerfectConsign\Tests\Support\SignInTestKit;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -63,33 +66,18 @@ final class PasswordMissLinesTest extends TestCase
         $duplicate->errorInfo = ['23505', null, 'duplicate'];
         $other = new PDOException('other');
         $other->errorInfo = ['23503', null, 'other'];
-        $passwords = new OwnPassword(
-            $this->passwordPdo($hash, $duplicate, 1),
-            new DatabaseRole($this->rolePdo()),
-            new PasswordChoice(),
-            new RecoveryAddress(),
-        );
-        $missing = new OwnPassword(
-            $this->passwordPdo($hash, null, 0),
-            new DatabaseRole($this->rolePdo()),
-            new PasswordChoice(),
-            new RecoveryAddress(),
-        );
-        $foreign = new OwnPassword(
-            $this->passwordPdo($hash, $other, 1),
-            new DatabaseRole($this->rolePdo()),
-            new PasswordChoice(),
-            new RecoveryAddress(),
-        );
+        $passwords = new SignInEmail($this->passwordPdo($hash, $duplicate, 1), new DatabaseRole($this->rolePdo()));
+        $missing = new SignInEmail($this->passwordPdo($hash, null, 0), new DatabaseRole($this->rolePdo()));
+        $foreign = new SignInEmail($this->passwordPdo($hash, $other, 1), new DatabaseRole($this->rolePdo()));
 
         $this->assertInvalid('That email is already used on another sign-in.', function () use ($passwords): void {
-            $passwords->emailOwner($this->tenant(), MallDoor::ACCOUNT, 'current-pass', 'ada@example.test');
+            $passwords->store($this->tenant(), 'owner', MallDoor::ACCOUNT, 'ada@example.test');
         });
         $this->assertInvalid('That sign-in was not found.', function () use ($missing): void {
-            $missing->emailStaff($this->tenant(), MallDoor::ACCOUNT, 'current-pass', 'ada@example.test');
+            $missing->store($this->tenant(), 'staff', MallDoor::ACCOUNT, 'ada@example.test');
         });
         try {
-            $foreign->emailStaff($this->tenant(), MallDoor::ACCOUNT, 'current-pass', 'ada@example.test');
+            $foreign->store($this->tenant(), 'staff', MallDoor::ACCOUNT, 'ada@example.test');
             self::fail('a foreign database error must surface');
         } catch (PDOException $error) {
             self::assertSame('23503', $error->errorInfo[0] ?? null);
@@ -262,7 +250,7 @@ final class ReadyMailbox extends LetterMailbox
         parent::__construct(
             new ReceiptMailSettings($statements),
             new OutboundMail($logger),
-            new GmailSender(new PlatformOperatorNotice($logger)),
+            new GmailSender(new PlatformOperatorNotice($logger), $logger),
         );
     }
 

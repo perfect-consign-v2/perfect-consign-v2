@@ -1,15 +1,15 @@
 ---
 title: Email sign-in finds the mall
 category: Platform notes
-hesk: published 2026-11-20
-as_of: 2026-11-19
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Email sign-in finds the mall
 
 ## As of
 
-2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `STALL_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
+2026-11-28 — a new sign-in email is confirmed by a link mailed to it while signed in; the old address is told. 2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `STALL_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
 
 ## In one sentence
 
@@ -24,7 +24,9 @@ An owner, manager, cashier, books login, or vendor opens the site root, or uses 
 - `platform.sign_in_directory` holds one row per owner or staff account that has a sign-in email.
 - Email is unique across the whole platform (lowercased). Owner and staff share that uniqueness.
 - Saving an owner or staff email updates the directory through triggers (`052` / `053`).
-- The account menu Change password screen updates the password first, then the sign-in email. The mall company email is not a password-reset fallback.
+- The account menu Change password screen updates the password first, then asks for a new sign-in email. A new sign-in email is not saved when it is typed. The Change password screen takes the new address and the current password (counted like a sign-in try), refuses an address another sign-in holds or the one already in use, and mails a 30-minute link to the new address through the store's mailbox, plus a notice to the address in use now. A store whose mail is not set up refuses the change. The link works only while signed in as the account that asked; opening it shows a Use this email button and changes nothing, so a mail scanner cannot spend it. Pressing the button saves the address, ends the link, signs that account out everywhere, and is audited as `email.change` (the request is `email.change_request`). A newer request ends the older link. Requests live in `platform.email_changes` (only a SHA-256 of the token), which is append-only like password resets. The mall company email is not a password-reset fallback.
+- Typing the current password there counts as a sign-in try: wrong ones count toward the same lock, and a locked account is refused there too.
+- A new password or a new sign-in email ends every open reset link for that person.
 - Wrong password and unknown email show the same message. Five failures in fifteen minutes for the same email and client address lock that pair. Forty failures from one client address across any emails lock that address. Twenty failures for the same email from any addresses lock the email. Older failure rows are pruned when a new failure is recorded. Mall username and platform admin failure rows prune the same way.
 - `/forgot` looks up the email and, when found, sends the reset email in that request through the mall mailbox in Settings; the success message is always the same whether the email is known or not (anti-enumeration). When the email is known and mail setup or delivery fails, the user still sees that same success flash; operators get a platform notice so the failure is not silent.
 - A form whose session check fails shows Try again (a fresh copy of that page) and Sign in. When the session already belongs to a store, the same page also links to that store.
@@ -33,6 +35,7 @@ An owner, manager, cashier, books login, or vendor opens the site root, or uses 
 
 - A second account claiming an email already in the directory.
 - Sign-in while the failure lock is active.
+- An owner and a staff member with the same sign-in name in one store (case ignored): "That sign-in name is already used."
 - Empty or malformed emails in the directory.
 - Tenant slugs `admin`, `forgot`, `signup`, and `assets`.
 

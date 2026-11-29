@@ -1,4 +1,4 @@
--- Session B waits on the same unit. After A commits, the second snap stays unposted.
+-- Session B waits on the same ticket. After A commits, the second snap of that line stays unposted.
 BEGIN;
 CREATE TEMP TABLE snap_result (journal_no bigint, refusal text) ON COMMIT DROP;
 INSERT INTO snap_result (journal_no)
@@ -11,7 +11,7 @@ SET refusal = (
 );
 SELECT 1 / (
     CASE
-        WHEN journal_no IS NULL AND refusal = 'there are not enough on hand' THEN 1
+        WHEN journal_no IS NULL AND refusal = 'the ticket was paid or changed at the till' THEN 1
         ELSE 0
     END
 )

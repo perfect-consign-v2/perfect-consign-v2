@@ -65,8 +65,7 @@ final class MailOutbox
         $statement = $this->pdo->prepare(
             'SELECT id::text AS id, tenant, mailbox, purpose, address, subject, body,
                     COALESCE(sent_at::text, \'\') AS sent_at
-             FROM platform.mail_outbox
-             WHERE id = ?::uuid'
+             FROM platform.outbound_mail(?::uuid)'
         );
         $statement->execute([$id]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
@@ -91,11 +90,7 @@ final class MailOutbox
         if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id) !== 1) {
             throw new InvalidArgumentException('the mail is missing');
         }
-        $statement = $this->pdo->prepare(
-            'UPDATE platform.mail_outbox
-             SET sent_at = clock_timestamp()
-             WHERE id = ?::uuid AND sent_at IS NULL'
-        );
+        $statement = $this->pdo->prepare('SELECT platform.mark_mail_sent(?::uuid)');
         $statement->execute([$id]);
     }
 
@@ -126,7 +121,7 @@ final class MailOutbox
     private function normalizedAddress(string $address): string
     {
         $address = strtolower(trim($address));
-        if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $address) !== 1 || strlen($address) > 200) {
+        if (!MailAddress::deliverable($address)) {
             throw new InvalidArgumentException('that email is not an email address');
         }
 

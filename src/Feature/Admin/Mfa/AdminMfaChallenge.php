@@ -18,7 +18,7 @@ final class AdminMfaChallenge
     ) {
     }
 
-    public function submit(string $code, string $recovery, int $now): AdminMfaAttempt
+    public function submit(#[\SensitiveParameter] string $code, #[\SensitiveParameter] string $recovery, int $now): AdminMfaAttempt
     {
         $pending = $this->pending->challenge($now);
         if ($pending === null) {
@@ -27,18 +27,19 @@ final class AdminMfaChallenge
         if (($code !== '' && $recovery !== '') || ($code === '' && $recovery === '')) {
             return AdminMfaAttempt::invalid('Enter a code or a recovery code.');
         }
-        $this->failures->assertOpen($pending['email']);
-        if ($recovery !== '') {
-            return $this->recovery($pending, $recovery);
-        }
 
-        return $this->totp($pending, $code, $now);
+        return $this->failures->guard(
+            $pending['email'],
+            fn (): AdminMfaAttempt => $recovery !== ''
+                ? $this->recovery($pending, $recovery)
+                : $this->totp($pending, $code, $now),
+        );
     }
 
     /**
      * @param array{id: string, email: string} $pending
      */
-    private function totp(array $pending, string $code, int $now): AdminMfaAttempt
+    private function totp(array $pending, #[\SensitiveParameter] string $code, int $now): AdminMfaAttempt
     {
         try {
             $step = $this->store->acceptedStep($pending['id'], $code, $now);
@@ -71,7 +72,7 @@ final class AdminMfaChallenge
     /**
      * @param array{id: string, email: string} $pending
      */
-    private function recovery(array $pending, string $recovery): AdminMfaAttempt
+    private function recovery(array $pending, #[\SensitiveParameter] string $recovery): AdminMfaAttempt
     {
         $hash = RecoveryCode::hash(RecoveryCode::normalize($recovery));
         if ($hash === '' || !$this->store->burn($pending['id'], $hash)) {

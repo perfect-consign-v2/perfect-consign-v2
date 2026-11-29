@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Shared\Http;
 
+/**
+ * Builds the Request from the PHP globals. A request the site will not read
+ * (see RequestRefused and RequestText) is refused here, before anything
+ * touches the database.
+ */
 final class RequestFactory
 {
     private const ACCEPT_MAX = 1024;
@@ -26,10 +31,16 @@ final class RequestFactory
             $method = 'GET';
         }
         $https = TlsSignal::secure($server, $trustedProxiesEnv);
+        $path = RequestPath::fromServer($server);
+        if (!RequestText::readable($path)) {
+            throw new RequestRefused('the path is not UTF-8 text');
+        }
+        RequestText::assertReadable($query, 'query');
+        RequestText::assertReadable($post, 'form');
 
         return new Request(
             strtoupper($method),
-            RequestPath::fromServer($server),
+            $path,
             $query,
             $post,
             SameHostReferer::path($server, $https),
@@ -180,17 +191,6 @@ final class RequestFactory
 
     private static function plain(mixed $value, int $max): string
     {
-        if (!is_string($value) || $value === '') {
-            return '';
-        }
-        $clean = preg_replace('/[\x00-\x1F\x7F]/', '', $value);
-        if (!is_string($clean) || $clean === '') {
-            return '';
-        }
-        if (strlen($clean) > $max) {
-            return substr($clean, 0, $max);
-        }
-
-        return $clean;
+        return RequestText::trace($value, $max);
     }
 }

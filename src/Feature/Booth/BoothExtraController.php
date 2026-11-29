@@ -91,19 +91,18 @@ final class BoothExtraController
         $amount = Money::parseMinor($request->field('amount'));
         $this->signer();
         [$debit, $credit] = $this->sides($charge, $release);
-        $debitBooth = $debit === 'booth_deposit_held' || $debit === 'booth_rent_receivable' ? $booth : null;
-        $creditBooth = $credit === 'booth_deposit_held' || $credit === 'booth_rent_receivable' ? $booth : null;
+        $postingDate = $request->field('posting_date');
         $this->ledger->post(new JournalDraft(
             postingKey: $key . $reference,
-            postingDate: $request->field('posting_date'),
+            postingDate: $postingDate,
             source: new JournalSource($source, $reference, $description),
             sessionId: $this->drawer($slug, $charge),
             beforeCommit: function (string $journalId) use ($source): void {
                 $this->audit->record($source, 'journal', $journalId);
             },
             lines: [
-                $this->line($debit, $amount, 0, $debitBooth),
-                $this->line($credit, 0, $amount, $creditBooth),
+                $this->line($debit, $amount, 0, $this->subledger($debit, $booth, $postingDate)),
+                $this->line($credit, 0, $amount, $this->subledger($credit, $booth, $postingDate)),
             ],
         ));
     }
@@ -142,16 +141,49 @@ final class BoothExtraController
     }
 
     /**
+     * A deposit is held for the booth. A booth charge is rent owed, so it lands on the stay
+     * that holds the booth on the charge day.
+     *
+     * @return array{type: ?string, ref: ?string}
+     */
+    private function subledger(string $role, string $booth, string $postingDate): array
+    {
+        if ($role === 'booth_deposit_held') {
+            return ['type' => 'booth', 'ref' => $booth];
+        }
+        if ($role !== 'booth_rent_receivable') {
+            return ['type' => null, 'ref' => null];
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $postingDate) !== 1) {
+            throw new DatabaseRefusal('Enter the day of the charge.');
+        }
+        $rows = $this->statements->bound(
+            'SELECT id::text AS id FROM booth_assignments
+             WHERE booth_id = ?::uuid
+               AND starts_on <= ?::date
+               AND (ends_on IS NULL OR ends_on >= ?::date)',
+            [$booth, $postingDate, $postingDate]
+        );
+        $stay = $rows[0]['id'] ?? null;
+        if (!is_string($stay) || $stay === '') {
+            throw new DatabaseRefusal('nobody holds that booth on that day');
+        }
+
+        return ['type' => 'stay', 'ref' => $stay];
+    }
+
+    /**
+     * @param array{type: ?string, ref: ?string} $subledger
      * @return array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}
      */
-    private function line(string $role, int $debit, int $credit, ?string $booth): array
+    private function line(string $role, int $debit, int $credit, array $subledger): array
     {
         return [
             'account_id' => $this->ledger->roleAccount($role),
             'debit' => $debit,
             'credit' => $credit,
-            'subledger_type' => $booth === null ? null : 'booth',
-            'subledger_ref' => $booth,
+            'subledger_type' => $subledger['type'],
+            'subledger_ref' => $subledger['ref'],
         ];
     }
 

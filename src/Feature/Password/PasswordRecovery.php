@@ -37,12 +37,12 @@ final class PasswordRecovery
         return $this->letters->sendReset($tenant, $account, $origin, $this->accounts);
     }
 
-    public function available(TenantRecord $tenant, string $token): bool
+    public function available(TenantRecord $tenant, #[\SensitiveParameter] string $token): bool
     {
         return $this->tokens->available($tenant, $token);
     }
 
-    public function redeem(TenantRecord $tenant, string $token, string $password, string $confirm): void
+    public function redeem(TenantRecord $tenant, #[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): void
     {
         $this->pdo->beginTransaction();
         try {
@@ -51,8 +51,10 @@ final class PasswordRecovery
                 throw new \InvalidArgumentException(ResetNotice::EXPIRED);
             }
             $identity = $this->identity($tenant, $locked);
-            $this->replace($tenant, $locked, $identity['hash'], $password, $confirm);
+            // This link is spent first: the new password ends every other
+            // open link for the account (platform.expire_password_resets).
             $this->tokens->consume($locked['id']);
+            $this->replace($tenant, $locked, $identity['hash'], $password, $confirm);
             $this->clear($tenant->id, $identity['username']);
             $this->pdo->commit();
         } catch (\Throwable $error) {
@@ -64,7 +66,7 @@ final class PasswordRecovery
     /**
      * @param array{id: string, kind: string, account: string} $locked
      */
-    private function replace(TenantRecord $tenant, array $locked, string $currentHash, string $password, string $confirm): void
+    private function replace(TenantRecord $tenant, array $locked, #[\SensitiveParameter] string $currentHash, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm): void
     {
         $hash = $this->passwords->replacement($currentHash, $password, $confirm);
         if ($locked['kind'] === 'owner') {
@@ -113,7 +115,7 @@ final class PasswordRecovery
         return ['hash' => $hash, 'username' => $username];
     }
 
-    private function writeOwner(string $tenantId, string $accountId, string $hash): void
+    private function writeOwner(string $tenantId, string $accountId, #[\SensitiveParameter] string $hash): void
     {
         $statement = $this->pdo->prepare(
             'UPDATE platform.owners
@@ -126,7 +128,7 @@ final class PasswordRecovery
         }
     }
 
-    private function writeStaff(string $table, string $accountId, string $hash): void
+    private function writeStaff(string $table, string $accountId, #[\SensitiveParameter] string $hash): void
     {
         $statement = $this->pdo->prepare(
             'UPDATE ' . $table . '

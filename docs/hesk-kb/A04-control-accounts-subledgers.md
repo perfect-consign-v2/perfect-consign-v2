@@ -1,7 +1,7 @@
 ---
 title: Control accounts and subledgers
 category: Money spine
-hesk: published 2026-11-20
+hesk: published 2026-11-29
 as_of: 2026-10-25
 ---
 
@@ -13,7 +13,7 @@ as_of: 2026-10-25
 
 ## In one sentence
 
-A control account tracks many parties; every line on it must name the right subledger (vendor id or booth id).
+A control account tracks many parties; every line on it must name the right subledger (vendor id, stay id, or booth id).
 
 ## When it happens
 
@@ -23,7 +23,7 @@ Any post to vendor payable, vendor receivable (clawback), or booth rent receivab
 
 - A control account requires a subledger type.
 - A line on that account requires that subledger reference.
-- Vendor id is the payable and clawback receivable subledger ref. Booth id is the rent subledger ref.
+- Vendor id is the payable and clawback receivable subledger ref. The stay (booth assignment) id is the rent subledger ref, so rent always names the vendor who owed it. Booth id is the deposit subledger ref.
 - Vendor payable, vendor receivable, and booth rent cannot go below zero (except the special vendor-memo debit case on payable documented under payouts).
 
 ## What is refused
@@ -34,7 +34,7 @@ Any post to vendor payable, vendor receivable (clawback), or booth rent receivab
 
 ## How to check
 
-Statement for one vendor: payable and receivable lines for that vendor id plus rent lines for that booth, in order.
+Statement for one vendor: payable and receivable lines for that vendor id plus rent lines for that vendor's stays, in order.
 
 ## Source
 

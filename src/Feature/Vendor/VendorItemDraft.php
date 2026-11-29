@@ -23,7 +23,7 @@ final class VendorItemDraft
     public function __construct(
         private readonly ItemWriter $writer,
         private readonly StoreTake $take,
-        private readonly VendorPlacement $placement,
+        private readonly VendorItemPlacement $placement,
         private readonly InventoryStore $items,
     ) {
     }

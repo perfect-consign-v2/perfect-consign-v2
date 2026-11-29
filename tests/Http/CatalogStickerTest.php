@@ -91,6 +91,7 @@ final class CatalogStickerTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(3));
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

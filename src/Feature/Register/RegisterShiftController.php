@@ -9,6 +9,7 @@ use PerfectConsign\Bootstrap\ActiveRegister;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Shared\Http\FormToken;
 
 final class RegisterShiftController
 {
@@ -111,7 +112,8 @@ final class RegisterShiftController
             $this->sessions->drop(
                 $id,
                 DenominationCount::money($this->app->request()->field('amount'), false),
-                $postingDate
+                $postingDate,
+                FormToken::required($this->app->request()->field('form_token')),
             );
         } catch (DatabaseRefusal $refusal) {
             $this->hub->show($slug, $this->app->catchRefusal($refusal), 'drop-' . $id, $id, '');

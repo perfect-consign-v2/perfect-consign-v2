@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use PerfectApp\Container\Container;
-use PerfectApp\Logger\FileLogger;
 use PerfectApp\Routing\Router;
 use PerfectApp\Session\Session;
 use PerfectConsign\Bootstrap\SignInDevice;
@@ -19,6 +18,7 @@ use PerfectConsign\Shared\Http\AssetServer;
 use PerfectConsign\Shared\Http\DatabaseConfig;
 use PerfectConsign\Shared\Http\EdgeFile;
 use PerfectConsign\Shared\Http\EmptyNotFound;
+use PerfectConsign\Shared\Http\EnvFile;
 use PerfectConsign\Shared\Http\ErrorHandling;
 use PerfectConsign\Shared\Http\ProbeBanStore;
 use PerfectConsign\Shared\Http\ProbeShield;
@@ -27,15 +27,19 @@ use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\RequestCoverage;
 use PerfectConsign\Shared\Http\RequestId;
 use PerfectConsign\Shared\Http\RequestFactory;
+use PerfectConsign\Shared\Http\RequestRefused;
 use PerfectConsign\Shared\Http\ResponseSent;
+use PerfectConsign\Shared\Http\ServerUploadOrigin;
 use PerfectConsign\Shared\Http\TlsSignal;
+use PerfectConsign\Shared\Http\UploadOrigin;
 use PerfectConsign\Shared\Http\View;
+use PerfectConsign\Shared\Log\PrivateLog;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use Psr\Log\LoggerInterface;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
-require dirname(__DIR__) . '/bin/load-env.php';
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+ErrorHandling::keepArgumentsOutOfTraces();
+EnvFile::applyWeb(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 $coverageDirectory = getenv('PC_COVERAGE');
 $coverageStarted = RequestCoverage::enable($coverageDirectory, getenv('APP_ENV'));
@@ -47,15 +51,15 @@ $debug = ErrorHandling::exposeDetails(getenv('APP_ENV'), getenv('APP_DEBUG'));
 ErrorHandling::applyDisplayErrors($debug);
 error_reporting(E_ALL);
 
-$logDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-if (!is_dir($logDirectory) && !mkdir($logDirectory, 0700, true) && !is_dir($logDirectory)) {
+try {
+    $logger = PrivateLog::logger(dirname(__DIR__), 'app.log');
+    $probeLog = PrivateLog::logger(dirname(__DIR__), 'probe.log');
+} catch (RuntimeException) {
     http_response_code(500);
     header('Content-Type: text/html; charset=utf-8');
     echo 'The log directory could not be created.';
     exit;
 }
-$logFile = $logDirectory . DIRECTORY_SEPARATOR . 'app.log';
-$logger = new FileLogger($logFile);
 $operatorNotices = new PlatformOperatorNotice($logger);
 ErrorHandling::register($logger, $operatorNotices);
 
@@ -110,8 +114,7 @@ try {
     }
     $adminPath = AdminPath::fromEnv();
     $pdo = (new AppDatabase())->connect(DatabaseConfig::fromEnv());
-    $probeLog = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'probe.log');
-    $shield = new ProbeShield(new ProbeBanStore($pdo), $probeLog);
+    $shield = new ProbeShield(new ProbeBanStore($pdo), $probeLog, $logger);
     if (SignedInVisitor::hasCookie($_COOKIE)) {
         $session = new Session();
         $signedIn = SignedInVisitor::present($session, $request);
@@ -126,6 +129,7 @@ try {
     $container->set(PDO::class, $pdo);
     $container->set(LoggerInterface::class, $logger);
     $container->set(PhotoFacts::class, ServerPhotoFacts::class);
+    $container->set(UploadOrigin::class, ServerUploadOrigin::class);
     $container->set(AdminPath::class, $adminPath);
     $container->set(Session::class, static function () use (&$session): Session {
         return $session ??= new Session();
@@ -142,21 +146,38 @@ try {
         $router = new Router($container);
         $router->setNotFoundHandler(static function () use ($container, &$routeMissed): void {
             $routeMissed = true;
-            $container->get(MallApp::class)->notFound(MallApp::MISS_ROUTE);
+            $app = $container->get(MallApp::class);
+            if (!$app instanceof MallApp) {
+                throw new LogicException('the container has no MallApp');
+            }
+            $app->notFound(MallApp::MISS_ROUTE);
         });
         RegisterFeatures::register($router, $featureDirectory);
         $router->dispatch($request->path, $request->method);
     }
 } catch (ResponseSent) {
     return;
+} catch (RequestRefused $refused) {
+    $logger->warning('request refused', [
+        'request_id' => $requestId,
+        'reason' => $refused->getMessage(),
+    ]);
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    if (!headers_sent()) {
+        http_response_code(400);
+        header('Content-Type: text/plain; charset=utf-8');
+    }
+    echo 'The request could not be read.';
 } catch (Throwable $error) {
     $fault = [
         'file' => $error->getFile(),
         'line' => $error->getLine(),
         'trace' => $error->getTraceAsString(),
         'request_id' => $requestId,
-        'method' => $request?->method ?? ($_SERVER['REQUEST_METHOD'] ?? ''),
-        'path' => $request?->path ?? ($_SERVER['REQUEST_URI'] ?? ''),
+        'method' => $request->method ?? ($_SERVER['REQUEST_METHOD'] ?? ''),
+        'path' => $request->path ?? ($_SERVER['REQUEST_URI'] ?? ''),
         'message' => $error->getMessage(),
     ];
     $logger->error($error->getMessage(), $fault);
@@ -168,9 +189,14 @@ try {
         http_response_code(500);
         header('Content-Type: text/html; charset=utf-8');
     }
-    echo $debug ? $error->getMessage() : 'The page could not be shown.';
+    echo $debug
+        ? htmlspecialchars($error->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8')
+        : 'The page could not be shown.';
 } finally {
     if ($pdo instanceof PDO) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $pdo->exec('RESET ROLE');
     }
     $status = http_response_code();

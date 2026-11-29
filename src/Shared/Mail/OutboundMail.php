@@ -56,7 +56,7 @@ final class OutboundMail
 
             return;
         }
-        if ($this->unsafe($to) || $this->unsafe($subject) || preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $to) !== 1) {
+        if ($this->unsafe($subject) || !MailAddress::deliverable($to)) {
             throw new \InvalidArgumentException('mail was refused');
         }
         $file = getenv('STALL_MAIL_FILE');
@@ -92,6 +92,7 @@ final class OutboundMail
                 $settings['username'],
                 $settings['password'],
                 $settings['from'],
+                $this->logger,
             ))->send($to, $subject, $body);
         } catch (MailDeliveryFailed $failed) {
             throw $failed;
@@ -112,7 +113,7 @@ final class OutboundMail
         if ($username === '' || $password === '' || $from === '') {
             return null;
         }
-        if (preg_match('/^[A-Za-z0-9.-]+$/', $host) !== 1 || preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $from) !== 1) {
+        if (preg_match('/^[A-Za-z0-9.-]+$/', $host) !== 1 || !MailAddress::deliverable($from)) {
             return null;
         }
         $port = $this->port();

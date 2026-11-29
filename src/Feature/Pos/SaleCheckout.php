@@ -52,7 +52,7 @@ final class SaleCheckout
         $this->sales->refuse($slug);
         $deposits = $this->basket->deposits($cart['ticket_id']);
         $holding = $request->field('hold') === '1';
-        $entered = $this->entered($request, $holding, $cart['ticket_id'], $cart['due'], $deposits);
+        $entered = $this->entered($request, $holding, $cart, $deposits);
         if ($holding && $entered['sum'] < $cart['due'] - $deposits) {
             return $this->hold($slug, $session, $cart, $entered);
         }
@@ -89,6 +89,7 @@ final class SaleCheckout
     }
 
     /**
+     * @param array{ticket_id: string, due: int, buyer_id: string} $cart
      * @return array{
      *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
      *     sum: int,
@@ -96,17 +97,17 @@ final class SaleCheckout
      *     cash: int
      * }
      */
-    private function entered(Request $request, bool $holding, string $ticketId, int $due, int $deposits): array
+    private function entered(Request $request, bool $holding, array $cart, int $deposits): array
     {
         if ($holding) {
-            return $this->tenders->read($request);
+            return $this->tenders->read($request, $cart['buyer_id']);
         }
-        $held = $this->basket->heldSplit($ticketId, $due, $deposits);
+        $held = $this->basket->heldSplit($cart['ticket_id'], $cart['due'], $deposits);
         if ($held !== null) {
             return $held;
         }
 
-        return $this->tenders->read($request);
+        return $this->tenders->read($request, $cart['buyer_id']);
     }
 
     /**

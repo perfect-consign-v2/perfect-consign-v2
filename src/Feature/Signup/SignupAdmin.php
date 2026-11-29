@@ -30,7 +30,7 @@ final class SignupAdmin
     /**
      * @param array{id: string, email: string} $admin
      */
-    public function create(string $storeName, string $email, string $password, string $confirm, array $admin): string
+    public function create(string $storeName, string $email, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm, array $admin): string
     {
         [$storeName, $email] = SignupInput::checked($storeName, $email, $password, $confirm);
         $statement = $this->pdo->prepare('SELECT platform.signup_admin_create(?, ?, ?, ?, ?::uuid)');

@@ -170,6 +170,29 @@ EXCEPTION
         END IF;
 END $$;
 
+-- Voiding the sale after the coat was returned would refund the coat twice.
+DO $$
+BEGIN
+    INSERT INTO journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id,
+        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor,
+        is_reversal, reverses_journal_id
+    ) VALUES (
+        '01900000-0000-7000-8000-0000000008cf',
+        '01900000-0000-7000-8000-000000000001',
+        'reversal:01900000-0000-7000-8000-0000000008c1', '2093-03-05', '2093-03-05 12:00:00+00',
+        '01900000-0000-7000-8000-0000000008a3',
+        'USD', 'sale', 'ticket:void', 'Void after a return', 5000, 5000,
+        true, '01900000-0000-7000-8000-0000000008c1'
+    );
+    RAISE EXCEPTION 'a void after a return was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a sale with a returned item cannot be voided%' THEN
+            RAISE;
+        END IF;
+END $$;
+
 DO $$
 BEGIN
     INSERT INTO journals (

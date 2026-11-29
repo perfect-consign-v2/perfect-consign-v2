@@ -62,8 +62,7 @@ final class AssetServer
      */
     private static function cacheControl(): string
     {
-        $env = getenv('APP_ENV');
-        if (is_string($env) && in_array(strtolower($env), ['local', 'development', 'dev'], true)) {
+        if (AppEnvironment::currentLocal()) {
             return 'no-store';
         }
 

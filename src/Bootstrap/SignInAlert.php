@@ -11,7 +11,10 @@ use PDO;
 /**
  * Files the emails sent when an account reaches the account-wide sign-in
  * limit, once per window: to the store owner (or the admin), and to the
- * platform admin. The worker sends them through the platform mailbox.
+ * platform admin. The worker sends them through the platform mailbox. An
+ * admin-door account is alerted only when a platform admin has that email:
+ * a typed address that is no admin gets no mail, so the door cannot be used
+ * to send mail to anyone.
  */
 final class SignInAlert
 {
@@ -29,6 +32,9 @@ final class SignInAlert
 
     public function send(SignInAccount $account): void
     {
+        if ($account->door === 'admin' && !$this->adminExists($account)) {
+            return;
+        }
         foreach ($this->owners($account) as $address) {
             $this->outbox->file('platform', MailOutbox::MAILBOX_PLATFORM, self::PURPOSE, $address, self::OWNER_SUBJECT, self::ownerBody($account));
         }
@@ -64,6 +70,17 @@ final class SignInAlert
         $statement->execute([$account->tenantId]);
 
         return array_values(array_filter($statement->fetchAll(PDO::FETCH_COLUMN), 'is_string'));
+    }
+
+    private function adminExists(SignInAccount $account): bool
+    {
+        if ($account->email === null || $account->email === '') {
+            return false;
+        }
+        $statement = $this->pdo->prepare('SELECT 1 FROM platform.admins WHERE lower(email) = ?');
+        $statement->execute([$account->email]);
+
+        return $statement->fetchColumn() !== false;
     }
 
     private function adminBody(SignInAccount $account): string

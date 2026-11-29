@@ -217,17 +217,20 @@ final class PosRegisterCoverageTest extends WebTestCase
             ...$this->zeroCounts(),
         ])->status);
         self::assertSame(404, $this->client->post('/' . self::SLUG . '/registers/' . $missing . '/drop', [
+            'form_token' => bin2hex(random_bytes(16)),
             'amount' => '1.00',
             'posting_date' => ProbeMall::POSTING_DATE,
         ])->status);
         $page = $this->client->get('/' . self::SLUG . '/registers');
         $registerId = $this->registerId($page->body);
         $future = $this->client->post('/' . self::SLUG . '/registers/' . $registerId . '/drop', [
+            'form_token' => bin2hex(random_bytes(16)),
             'amount' => '1.00',
             'posting_date' => '2099-01-01',
         ]);
         self::assertSees('A cash drop cannot be dated after today.', $future);
         $zeroDrop = $this->client->post('/' . self::SLUG . '/registers/' . $registerId . '/drop', [
+            'form_token' => bin2hex(random_bytes(16)),
             'amount' => '0.00',
             'posting_date' => ProbeMall::POSTING_DATE,
         ]);
@@ -280,6 +283,7 @@ final class PosRegisterCoverageTest extends WebTestCase
         $page = $this->client->get('/' . self::SLUG . '/registers');
         $registerId = $this->registerId($page->body);
         $earlyDrop = $this->client->post('/' . self::SLUG . '/registers/' . $registerId . '/drop', [
+            'form_token' => bin2hex(random_bytes(16)),
             'amount' => '1.00',
             'posting_date' => '2000-01-01',
         ]);
@@ -394,6 +398,7 @@ final class PosRegisterCoverageTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(3));
         $page = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

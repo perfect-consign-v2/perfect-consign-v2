@@ -11,6 +11,7 @@ use PerfectConsign\Feature\Backup\BackupFile;
 use PerfectConsign\Feature\Backup\BackupWorkspace;
 use PerfectConsign\Feature\Backup\CommandProcess;
 use PerfectConsign\Feature\Backup\DirectoryTree;
+use PerfectConsign\Feature\Backup\OwnerSecrets;
 use PerfectConsign\Feature\Backup\PlatformSnapshot;
 use PerfectConsign\Feature\Backup\PostgresTools;
 use PerfectConsign\Feature\Backup\TenantBackup;
@@ -39,7 +40,7 @@ final class TenantBackupPartsTest extends TestCase
         ProbeMall::ensure(dirname(__DIR__, 3));
 
         $this->expectException(BackupException::class);
-        $this->backup()->create($this->connectionValue(), 'Bad Slug');
+        $this->backup()->create($this->connectionValue(), 'Bad Slug', OwnerSecrets::Withheld);
     }
 
     public function testTheArchiveNotesAreWrittenWithoutADump(): void
@@ -74,7 +75,7 @@ final class TenantBackupPartsTest extends TestCase
 
         $tenant = (new PlatformSnapshot())->tenant($pdo, ProbeMall::SLUG);
         $owners = (new PlatformSnapshot())->owners($pdo, $tenant['id']);
-        $this->call($backup, 'writeNotes', $pdo, $directory, $id, new \DateTimeImmutable('2026-10-07 00:00:00+00'), $tenant, $owners, $hash);
+        $this->call($backup, 'writeNotes', $pdo, $directory, $id, new \DateTimeImmutable('2026-10-07 00:00:00+00'), $tenant, $owners, $hash, OwnerSecrets::Withheld);
         $file = $this->call($backup, 'package', $directory, ProbeMall::SLUG, new \DateTimeImmutable('2026-10-07 00:00:00+00'), $id);
         self::assertInstanceOf(BackupFile::class, $file);
         self::assertFileExists($file->path);
@@ -113,7 +114,7 @@ final class TenantBackupPartsTest extends TestCase
         ProbeMall::ensure(dirname(__DIR__, 3));
         $this->expectException(BackupException::class);
         $this->expectExceptionMessage('That mall has no backup.');
-        $this->backup()->create($this->connectionValue(), 'no-such-mall');
+        $this->backup()->create($this->connectionValue(), 'no-such-mall', OwnerSecrets::Kept);
     }
 
     public function testSnapshotGuardsRefuseABlankQuery(): void

@@ -135,14 +135,13 @@ final class PartyController
         $this->app->open($slug, true);
         $error = null;
         try {
-            $this->parties->saveVendor($id, $this->forms->postedDraft());
+            $this->parties->saveVendor($id, $this->forms->postedDraft(), $this->app->request()->field('payout_mode'));
         } catch (DatabaseRefusal $refusal) {
             $error = $this->app->catchRefusal($refusal);
         } catch (\InvalidArgumentException $errorValue) {
             $error = $errorValue->getMessage();
         }
         if ($error === null) {
-            $this->parties->setPayoutMode($id, $this->app->request()->field('payout_mode'));
             $this->app->redirect(
                 $this->paths->record($slug, $id),
                 $this->mall->getPartyLabel('Vendor saved.', 'Consignor saved.')

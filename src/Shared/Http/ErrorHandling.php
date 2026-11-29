@@ -14,11 +14,24 @@ final class ErrorHandling
 
     public static function exposeDetails(mixed $environment, mixed $debug): bool
     {
-        if ($environment === 'production' || $environment === 'prod') {
+        if (AppEnvironment::productionLike($environment)) {
             return false;
         }
 
-        return in_array($environment, ['local', 'development', 'dev'], true) || $debug === 'true';
+        return AppEnvironment::local($environment) || $debug === 'true';
+    }
+
+    /**
+     * Stack traces keep function names and lines but never argument values,
+     * so a password or token passed down a call chain cannot reach the log or
+     * the operator email, whatever php.ini says. #[\SensitiveParameter] marks
+     * those parameters too, for traces built while this is off (the CLI).
+     */
+    public static function keepArgumentsOutOfTraces(): void
+    {
+        if (ini_set('zend.exception_ignore_args', '1') === false) {
+            throw new \RuntimeException('zend.exception_ignore_args could not be set');
+        }
     }
 
     public static function applyDisplayErrors(bool $debug): void
@@ -39,11 +52,16 @@ final class ErrorHandling
             throw new ErrorException($message, 0, $severity, $file, $line);
         });
 
-        $shutdown = static function () use ($logger, $notices): void {
-            self::reportLastError(error_get_last(), $logger, $notices, 0);
-        };
-        self::$shutdown = $shutdown;
-        register_shutdown_function($shutdown);
+        register_shutdown_function(self::shutdown(...), $logger, $notices);
+    }
+
+    /**
+     * What register() runs when the process ends: a fatal error left behind is logged, the
+     * operator is told, and a half-rendered page is replaced by the error line.
+     */
+    public static function shutdown(LoggerInterface $logger, ?PlatformOperatorNotice $notices): void
+    {
+        self::reportLastError(error_get_last(), $logger, $notices, 0);
     }
 
     /**
@@ -80,6 +98,4 @@ final class ErrorHandling
         }
         echo 'The page could not be shown.';
     }
-
-    public static ?\Closure $shutdown = null;
 }

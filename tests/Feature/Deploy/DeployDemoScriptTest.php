@@ -206,7 +206,7 @@ final class DeployDemoScriptTest extends TestCase
         $script = file_get_contents($path);
         self::assertIsString($script);
         $resetAt = strpos($script, 'git reset --hard "$sha"');
-        $cleanAt = strpos($script, 'git clean -fd -- sql/');
+        $cleanAt = strpos($script, 'git clean -fd -- sql/', (int) $resetAt);
         $reexecAt = strpos($script, 'exec bash "${root}/bin/deploy-demo.sh"');
         self::assertNotFalse($resetAt);
         self::assertNotFalse($cleanAt);

@@ -29,7 +29,7 @@ final class SaleReversal
         string $date,
         string $journalId,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         $journal = $this->sale($journalId);
         if ($this->ledger->reversed($journalId) || self::flag($journal['is_reversal'] ?? null)) {
@@ -76,7 +76,7 @@ final class SaleReversal
         array $credit,
         ?string $check,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         $item = $this->item($saleId, $itemId);
         $openPayable = $this->clawback->openPayable($item['vendor_id']);
@@ -104,7 +104,7 @@ final class SaleReversal
         string $saleId,
         string $creditAccount,
         string $overrideUser,
-        string $overridePassword,
+        #[\SensitiveParameter] string $overridePassword,
     ): void {
         $rows = $this->statements->bound(
             "SELECT role.account_id

@@ -7,7 +7,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 use PerfectConsign\Shared\Mail\MailKeyFile;
 
 $path = $argv[1] ?? dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
-if (!is_string($path) || $path === '') {
+if ($path === '') {
     fwrite(STDERR, "the environment file is missing\n");
     exit(1);
 }

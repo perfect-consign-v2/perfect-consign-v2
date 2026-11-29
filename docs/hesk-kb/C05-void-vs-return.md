@@ -1,15 +1,15 @@
 ---
 title: Void vs return
 category: Sales and register
-hesk: published 2026-11-20
-as_of: 2026-11-06
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Void vs return
 
 ## As of
 
-2026-11-06 — when Require second signature is on, void and return-tender-change checks stay in the same transaction as the money journal; with the toggle off, a cashier or manager may void alone.
+2026-11-28 — a sale with a returned item cannot be voided, and its receipt does not offer Void. When Require second signature is on, void and return-tender-change checks stay in the same transaction as the money journal; with the toggle off, a cashier or manager may void alone.
 
 ## In one sentence
 
@@ -29,6 +29,7 @@ From a finished receipt: void the sale, or return one line.
 ## What is refused
 
 - A second void of the same sale.
+- Voiding a sale after any of its items was returned (the returned piece is already back on hand; return the rest one at a time).
 - Selling zero on hand.
 - Driving vendor payable below zero on return/void (shortfall must go to receivable).
 - With the toggle on: cashier/manager void or a tender-changed return without a covering second signature.

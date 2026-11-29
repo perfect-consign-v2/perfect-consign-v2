@@ -7,6 +7,8 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
+use PerfectConsign\Shared\Scalar\RowValue;
+
 $root = dirname(__DIR__);
 $mail = getenv('STALL_MAIL_FILE');
 if (!is_string($mail) || $mail === '') {
@@ -80,7 +82,7 @@ function attempts(PDO $pdo): array
         if (!is_array($row) || !is_string($row['id'] ?? null)) {
             continue;
         }
-        $attempts[$row['id']] = (int) $row['attempts'];
+        $attempts[$row['id']] = RowValue::integer($row['attempts'] ?? null);
     }
 
     return $attempts;
@@ -105,7 +107,7 @@ function unfinished(PDO $pdo, array $before): array
             continue;
         }
         $id = $row['id'];
-        $attempts = (int) ($row['attempts'] ?? 0);
+        $attempts = RowValue::integer($row['attempts'] ?? null);
         $previous = $before[$id] ?? 0;
         if (isset($before[$id]) && $attempts <= $previous) {
             continue;

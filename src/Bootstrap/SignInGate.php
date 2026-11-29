@@ -34,7 +34,7 @@ final class SignInGate
     /**
      * @param callable(): SignInCheck $check
      */
-    public function attempt(SignInAccount $account, string $password, callable $check): bool
+    public function attempt(SignInAccount $account, #[\SensitiveParameter] string $password, callable $check): bool
     {
         $own = !$this->pdo->inTransaction();
         if ($own) {
@@ -76,7 +76,7 @@ final class SignInGate
      *
      * @param callable(): ?string $hash
      */
-    public function attemptAdmin(string $email, string $password, callable $hash): bool
+    public function attemptAdmin(string $email, #[\SensitiveParameter] string $password, callable $hash): bool
     {
         return $this->attempt(
             SignInAccount::admin($email),
@@ -110,7 +110,7 @@ final class SignInGate
         $statement = $this->pdo->prepare(
             'SELECT platform.sign_in_reset(?::text, ?::text, ?::uuid, ?::text, ?::text, ?::text)'
         );
-        $statement->execute([...$account->parameters(), $this->request->address, $this->request->trace->userAgent]);
+        $statement->execute([...$account->parameters(), $this->request->limitAddress(), $this->request->trace->userAgent]);
     }
 
     /**
@@ -124,7 +124,7 @@ final class SignInGate
         );
         $statement->execute([
             ...$account->parameters(),
-            $this->request->address,
+            $this->request->limitAddress(),
             $this->request->trace->userAgent,
             $this->device->hash(),
         ]);
@@ -148,7 +148,7 @@ final class SignInGate
         );
         $statement->execute([
             ...$account->parameters(),
-            $this->request->address,
+            $this->request->limitAddress(),
             $this->request->trace->userAgent,
             $found === SignInCheck::Right ? $this->device->claim() : null,
             $trusted ? 'true' : 'false',

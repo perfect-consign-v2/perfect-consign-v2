@@ -143,7 +143,7 @@ final class MallApp
         return $tenant;
     }
 
-    public function signIn(string $slug, string $username, string $password): bool
+    public function signIn(string $slug, string $username, #[\SensitiveParameter] string $password): bool
     {
         return $this->door->signIn($slug, $username, $password);
     }

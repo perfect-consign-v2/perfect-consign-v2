@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Shared\Http\FormToken;
 use PerfectConsign\Shared\Http\View;
 
 /** @var string $slug */
@@ -40,6 +41,7 @@ $showForm = $showPay || $waive > 0;
 <?php if ($showForm): ?>
 <form id="rent-collect" method="post" action="/<?= View::text($slug) ?>/rent/payment">
     <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
+    <input type="hidden" name="form_token" value="<?= View::text(FormToken::kept(is_string($formToken ?? null) ? $formToken : '')) ?>">
     <input type="hidden" name="vendor_id" value="<?= View::text($figure['vendor_id']) ?>">
     <input type="hidden" name="booth_id" value="<?= View::text($figure['booth_id']) ?>">
     <?php if ($showPay): ?>

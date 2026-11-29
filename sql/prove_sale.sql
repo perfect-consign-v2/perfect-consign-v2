@@ -122,13 +122,21 @@ VALUES (
     0
 );
 
+-- A vendor draw pays for the buyer's own ticket: the ticket names the vendor
+-- as buyer and the sale posts under the ticket's key.
+INSERT INTO tickets (id, session_id, buyer_id)
+VALUES ('01900000-0000-7000-8000-0000000005c1', '01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000101');
+
+INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+VALUES ('01900000-0000-7000-8000-0000000005c1', 1, '01900000-0000-7000-8000-0000000005a6', 1000);
+
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,
     currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
 ) VALUES (
     '01900000-0000-7000-8000-00000000050c',
     '01900000-0000-7000-8000-000000000001',
-    'sale:draw',
+    'sale:01900000-0000-7000-8000-0000000005c1',
     '2096-03-01',
     '2096-03-01 12:30:00+00',
     '01900000-0000-7000-8000-000000000021',
@@ -187,6 +195,10 @@ VALUES (
 INSERT INTO register_session_posts (session_id, journal_id)
 VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-00000000050c');
 
+UPDATE tickets
+SET status = 'posted', posted_journal_id = '01900000-0000-7000-8000-00000000050c'
+WHERE id = '01900000-0000-7000-8000-0000000005c1';
+
 SET CONSTRAINTS ALL IMMEDIATE;
 SET CONSTRAINTS ALL DEFERRED;
 
@@ -236,13 +248,17 @@ BEGIN
         DATE '2096-03-01',
         0
     );
+    INSERT INTO tickets (id, session_id, buyer_id)
+    VALUES ('01900000-0000-7000-8000-0000000005c2', '01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000101');
+    INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+    VALUES ('01900000-0000-7000-8000-0000000005c2', 1, '01900000-0000-7000-8000-0000000005a5', 8501);
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
     ) VALUES (
         '01900000-0000-7000-8000-00000000050e',
         '01900000-0000-7000-8000-000000000001',
-        'sale:overdraw',
+        'sale:01900000-0000-7000-8000-0000000005c2',
         '2096-03-01',
         '2096-03-01 12:45:00+00',
         '01900000-0000-7000-8000-000000000021',

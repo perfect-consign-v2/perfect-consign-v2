@@ -47,7 +47,6 @@ final class VendorCheck
     public function __construct(
         private readonly Statements $statements,
         private readonly PayoutStore $payouts,
-        private readonly VendorAccount $account,
         private readonly \PerfectConsign\Feature\Mall\MallSettings $mall,
     ) {
     }
@@ -73,25 +72,28 @@ final class VendorCheck
     public function home(string $vendorId, string $today): array
     {
         $profile = $this->profile($vendorId);
+        // Payable and rent come from the payout quote the database owns (stall_payout_quote), the same
+        // figures the staff vendor page shows. The quote packs active vendors only. With no quote (an
+        // inactive vendor in an owner preview) the page shows the ledger payable and no rent, as the staff page does.
         $quoted = $this->payouts->quote($vendorId, $today);
-        $numbers = $this->account->numbers($vendorId);
+        $openRent = $quoted === null ? 0 : $quoted['rent'];
         $hold = $profile['mode'] === 'credit_only' || $profile['mode'] === 'hold';
         $stays = $this->stays($vendorId, $today);
         $page = [
             'name' => $profile['name'],
             'hold' => $hold,
             'open' => $quoted !== null,
-            'payable' => $numbers['payable'],
+            'payable' => $quoted === null ? $this->payouts->openPayout($vendorId)['payable'] : $quoted['payable'],
             'rent_label' => 'Rent you owe',
-            'rent' => $numbers['rent'],
+            'rent' => 0,
             'check' => 0,
-            'desk' => $numbers['rent'] > 0 ? $numbers['rent'] : 0,
+            'desk' => 0,
             'booth' => $stays['booth'],
             'others' => $stays['others'],
             'activity' => $this->activity($vendorId),
             'last' => $this->last($vendorId),
             'consignor' => (new VendorShare($this->statements))->consignor($vendorId),
-            'dealer' => (new VendorShare($this->statements))->dealer($vendorId),
+            'dealer' => (new VendorShare($this->statements))->dealer($vendorId, $openRent),
         ];
         if ($quoted === null) {
             return $page;

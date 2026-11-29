@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/provision-tenant.php';
 
-use PerfectApp\Logger\FileLogger;
 use PerfectConsign\Feature\Backup\BackupConnection;
 use PerfectConsign\Feature\Backup\BackupWorkspace;
 use PerfectConsign\Feature\Backup\CommandProcess;
 use PerfectConsign\Feature\Backup\DirectoryTree;
+use PerfectConsign\Feature\Backup\OwnerSecrets;
 use PerfectConsign\Feature\Backup\PlatformSnapshot;
 use PerfectConsign\Feature\Backup\PostgresTools;
 use PerfectConsign\Feature\Backup\SchemaDump;
 use PerfectConsign\Feature\Backup\TenantBackup;
+use PerfectConsign\Shared\Log\PrivateLog;
 
 final class BackupProof
 {
@@ -39,7 +40,7 @@ final class BackupProof
             $role = $this->provisioner->roleName(self::SLUG, $schema);
             $this->owner();
             $this->sale($schema);
-            $archive = $this->archives->create(BackupConnection::stallBackup(), self::SLUG);
+            $archive = $this->archives->create(BackupConnection::stallBackup(), self::SLUG, OwnerSecrets::Kept);
             $extracted = $archive->directory . DIRECTORY_SEPARATOR . 'out';
             if (!mkdir($extracted, 0700) && !is_dir($extracted)) {
                 throw new RuntimeException('could not read the backup');
@@ -339,9 +340,10 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         exit(1);
     }
 
-    $logDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-    if (!is_dir($logDirectory) && !mkdir($logDirectory, 0755, true) && !is_dir($logDirectory)) {
-        fwrite(STDERR, "The log directory could not be created.\n");
+    try {
+        $logger = PrivateLog::logger(dirname(__DIR__), 'app.log');
+    } catch (RuntimeException $error) {
+        fwrite(STDERR, $error->getMessage() . "\n");
         exit(1);
     }
     $pdo = new PDO(
@@ -350,7 +352,6 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         $password,
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
-    $logger = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'app.log');
     $tools = new PostgresTools(new CommandProcess($logger));
     $directory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql';
     try {

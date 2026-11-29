@@ -607,7 +607,7 @@ final class MissedReportLinesTest extends TestCase
             $logger = new NullLogger();
             $mail = new OutboundMail($logger);
             $notice = new PlatformOperatorNotice($logger);
-            $attention = new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notice), $notice), $notice);
+            $attention = new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notice, $logger), $notice), $notice);
             $attention->report();
             $open = $attention->givenUp();
             self::assertSame('2026-11-01', $open[0]['subject']);
@@ -628,7 +628,7 @@ final class MissedReportLinesTest extends TestCase
         (new ReflectionProperty(JobRunner::class, 'attention'))->setValue($runner, new JobAttention(
             $failing,
             new OutboundMail(new NullLogger()),
-            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger())), new PlatformOperatorNotice(new NullLogger())),
+            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger()), new NullLogger()), new PlatformOperatorNotice(new NullLogger())),
             new PlatformOperatorNotice(new NullLogger()),
         ));
         (new ReflectionProperty(JobRunner::class, 'logger'))->setValue($runner, $logged);

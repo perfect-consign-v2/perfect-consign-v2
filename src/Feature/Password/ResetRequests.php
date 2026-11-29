@@ -18,7 +18,7 @@ final class ResetRequests
 
     public function allow(TenantRecord $tenant, string $username): bool
     {
-        $address = $this->request->address;
+        $address = $this->request->limitAddress();
         $this->pdo->beginTransaction();
         try {
             $lock = $this->pdo->prepare(
@@ -77,7 +77,7 @@ final class ResetRequests
              WHERE client_address = ?
                AND requested_at > clock_timestamp() - interval '15 minutes'"
         );
-        $statement->execute([$this->request->address]);
+        $statement->execute([$this->request->limitAddress()]);
 
         return (int) $statement->fetchColumn();
     }

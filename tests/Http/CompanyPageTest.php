@@ -198,6 +198,7 @@ final class CompanyPageTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(4));
         $page = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

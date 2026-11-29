@@ -31,7 +31,7 @@ final class PayoutOnce
         string $tender,
         ?string $sessionId,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): void {
         try {
             $this->statements->transaction(function () use ($from, $to, $rent, $today, $tender, $sessionId, $overrideUser, $overridePassword): void {

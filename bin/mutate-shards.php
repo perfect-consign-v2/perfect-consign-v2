@@ -107,7 +107,7 @@ function clearShardDir(string $dir, string $root): bool
     $listed = listedWorktrees($root);
     if (isset($listed[strtolower(str_replace('\\', '/', $dir))])) {
         run(['git', 'worktree', 'remove', '--force', $dir], $root, processEnv());
-        if (!is_dir($dir)) {
+        if (gone($dir)) {
             return true;
         }
         run(['git', 'worktree', 'prune'], $root, processEnv());
@@ -117,6 +117,13 @@ function clearShardDir(string $dir, string $root): bool
     }
 
     return removeTree($dir);
+}
+
+function gone(string $dir): bool
+{
+    clearstatcache(true, $dir);
+
+    return !is_dir($dir);
 }
 
 /**
@@ -261,16 +268,7 @@ function finish(mixed $proc, array $pipes): int
  */
 function processEnv(): array
 {
-    $env = getenv();
-    if (!is_array($env)) {
-        return [];
-    }
-    $clean = [];
-    foreach ($env as $key => $value) {
-        if (is_string($key) && is_string($value)) {
-            $clean[$key] = $value;
-        }
-    }
+    $clean = getenv();
     unset(
         $clean['PC_MUTATE_LIST'],
         $clean['PC_MUTATE_FROM'],

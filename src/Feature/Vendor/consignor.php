@@ -32,6 +32,10 @@ $showInventory = ($showInventory ?? true) === true;
         <p>Starts <?= View::text(is_string($agreement['agreement_starts_on'] ?? null) ? $agreement['agreement_starts_on'] : '—') ?></p>
         <p>Ends <?= View::text(is_string($agreement['agreement_ends_on'] ?? null) ? $agreement['agreement_ends_on'] : '—') ?></p>
         <p>Open payable <?= View::text(View::money($page['payable'])) ?></p>
+        <?php if ($mode === 'credit_only'): ?>
+            <p>Payout Store credit only</p>
+            <p class="muted text-sm">The store set this. Ask the store to change it.</p>
+        <?php else: ?>
         <form method="post" action="/<?= View::text($slug) ?>/consignor/preference">
             <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
             <label for="payout_mode">Payout</label>
@@ -41,6 +45,7 @@ $showInventory = ($showInventory ?? true) === true;
             </select>
             <button class="btn" type="submit">Save preference</button>
         </form>
+        <?php endif; ?>
     </div>
 </section>
 <?php if ($showInventory): ?>

@@ -38,6 +38,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * }
      */
@@ -59,6 +60,7 @@ final class ItemForm
             'intake_on' => $this->date($intake) ?? $this->mall->today(),
             'expires_on' => '',
             'fill_expire' => '1',
+            'placement' => '',
             'tax_exempt' => '',
         ]);
     }
@@ -81,6 +83,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * }
      */
@@ -98,11 +101,10 @@ final class ItemForm
             'description' => RowValue::string($row['description'] ?? null),
             'price' => View::money(View::minor($row['price_minor'] ?? null)),
             'quantity' => (string) RowValue::integer($row['quantity'] ?? null),
-            'vendor_id' => RowValue::string($row['vendor_id'] ?? null),
-            'vendor_label' => $this->catalog->label(
-                RowValue::string($row['vendor_code'] ?? null),
-                RowValue::string($row['vendor_name'] ?? null),
-            ),
+            // A store piece names no vendor.
+            'vendor_id' => RowValue::optionalString($row['vendor_id'] ?? null) ?? '',
+            'vendor_label' => $this->catalog->storedVendorLabel($row['vendor_code'] ?? null, $row['vendor_name'] ?? null),
+            'placement' => RowValue::string($row['placement'] ?? null),
             'brand_id' => is_string($brandId) ? $brandId : '',
             'brand_label' => is_string($brandName) ? $brandName : '',
             'attributes' => $this->storedAttributes($row),
@@ -133,6 +135,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * } $draft
      * @return array{
@@ -151,6 +154,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * }
      */
@@ -195,6 +199,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     fill_expire: string,
+     *     placement: string,
      *     tax_exempt: string
      * } $item
      * @return array{
@@ -215,6 +220,7 @@ final class ItemForm
      *     intake_on: string,
      *     expires_on: string,
      *     expire_dirty: bool,
+     *     placement: string,
      *     tax_exempt: bool
      * }
      */
@@ -243,6 +249,7 @@ final class ItemForm
             'expires_on' => $item['expires_on'],
             'expire_dirty' => $item['expires_on'] !== $this->expectedExpire($item['intake_on']),
             'tax_exempt' => $item['tax_exempt'] === '1' || $item['tax_exempt'] === 'true',
+            'placement' => $item['placement'],
         ];
     }
 

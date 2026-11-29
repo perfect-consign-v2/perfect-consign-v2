@@ -39,8 +39,8 @@ final class AdminTenantCreateController
             $owner = $this->signups->create(
                 $storeName,
                 $email,
-                $request->field('password'),
-                $request->field('password_confirm'),
+                $request->raw('password'),
+                $request->raw('password_confirm'),
                 $admin,
             );
         } catch (RuntimeException $error) {

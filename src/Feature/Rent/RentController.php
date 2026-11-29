@@ -100,6 +100,7 @@ final class RentController
                 ],
                 $waived,
                 $this->app->request()->field('waive_note'),
+                $this->app->request()->field('form_token'),
             );
         } catch (DatabaseRefusal $refusal) {
             $this->showCollect($slug, $this->app->catchRefusal($refusal));
@@ -203,6 +204,7 @@ final class RentController
             'displayName' => $tenant->displayName,
             'slug' => $tenant->slug,
             'figure' => $figure,
+            'formToken' => $this->app->request()->field('form_token'),
             'lines' => $this->receipts->explain($figure['vendor_id'], $figure['owed'], $today),
             'tenderCash' => $returning ? $this->app->request()->field('tender_cash') : '',
             'tenderCard' => $returning ? $this->app->request()->field('tender_card') : '',

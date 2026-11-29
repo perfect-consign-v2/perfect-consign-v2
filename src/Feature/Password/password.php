@@ -39,7 +39,7 @@ use PerfectConsign\Shared\Http\View;
         <div class="card-head"><div class="h3">Sign-in email</div></div>
         <form class="card-body stack" method="post" action="/<?= View::text($slug) ?>/password/email">
             <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
-            <p class="muted">Used for email sign-in and password-reset links. Each email can belong to only one account. Saving a new email signs you out. Sign in again with that email.</p>
+            <p class="muted">Used for email sign-in and password-reset links. Each email can belong to only one account. A new email is sent a link to confirm it; your sign-in email stays the same until you open that link while signed in. Confirming signs you out everywhere.</p>
             <div class="field">
                 <label for="email">Email</label>
                 <input class="input" id="email" name="email" type="email" required maxlength="200" value="<?= View::text($email) ?>" autocomplete="email">
@@ -48,7 +48,7 @@ use PerfectConsign\Shared\Http\View;
                 <label for="email_current_password">Current password</label>
                 <?php View::requiredPasswordField(id: 'email_current_password', name: 'current_password', autocomplete: 'current-password'); ?>
             </div>
-            <p><button class="btn" type="submit">Save email</button></p>
+            <p><button class="btn" type="submit">Send confirmation link</button></p>
         </form>
     </div>
 </div>

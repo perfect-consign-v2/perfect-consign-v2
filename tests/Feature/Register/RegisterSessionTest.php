@@ -228,6 +228,28 @@ final class RegisterSessionTest extends TestCase
         }
     }
 
+    public function testTheSameDropFormSentTwiceMovesTheCashOnce(): void
+    {
+        $statements = $this->createStub(Statements::class);
+        $statements->method('bound')->willReturnCallback(static fn (string $sql, array $params): array => str_contains($sql, 'posting_key')
+            ? ($params === ['cash-drop:' . str_repeat('ab', 16)] ? [['?column?' => 1]] : [])
+            : [['id' => 'sess', 'opened_at' => '2026-10-10 12:00:00+00']]);
+        $posts = 0;
+        $ledger = $this->createStub(LedgerStore::class);
+        $ledger->method('newId')->willReturn('00000000-0000-7000-8000-0000000000k1');
+        $ledger->method('roleAccount')->willReturn('00000000-0000-7000-8000-0000000000ac');
+        $ledger->method('post')->willReturnCallback(static function () use (&$posts): string {
+            $posts++;
+
+            return 'journal';
+        });
+        $session = $this->session($statements, $ledger);
+        $session->drop('reg', 100, '2026-10-10', str_repeat('ab', 16));
+        self::assertSame(0, $posts);
+        $session->drop('reg', 100, '2026-10-10', str_repeat('cd', 16));
+        self::assertSame(1, $posts);
+    }
+
     private function session(Statements $statements, LedgerStore $ledger): RegisterSession
     {
         $mall = (new ReflectionClass(MallSettings::class))->newInstanceWithoutConstructor();

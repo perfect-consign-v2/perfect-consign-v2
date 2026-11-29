@@ -7,20 +7,15 @@ namespace PerfectConsign\Feature\Inventory;
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Shared\Http\UploadOrigin;
 
 final class TagImportController
 {
-    private bool $acceptLocalFile = false;
-
     public function __construct(
         private readonly MallApp $app,
         private readonly TagImport $import,
+        private readonly UploadOrigin $uploads,
     ) {
-    }
-
-    public function acceptLocalFile(bool $accept): void
-    {
-        $this->acceptLocalFile = $accept;
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/inventory/import', ['GET'])]
@@ -83,7 +78,7 @@ final class TagImportController
             return false;
         }
 
-        return $this->acceptLocalFile || is_uploaded_file($file['tmp_name']);
+        return $this->uploads->uploaded($file['tmp_name']);
     }
 
     private function csvFits(string $path): bool

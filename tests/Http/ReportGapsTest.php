@@ -57,6 +57,7 @@ final class ReportGapsTest extends WebTestCase
         $slug = ProbeMall::SLUG;
         $tag = bin2hex(random_bytes(3));
         $vendor = $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'r' . $tag,
             'first_name' => 'Rae',
             'last_name' => $tag,

@@ -12,13 +12,15 @@ use PerfectConsign\Shared\Http\View;
 /** @var string $brandsUrl */
 /** @var string $brandCreateUrl */
 /** @var bool $sold */
-/** @var array{id: string, code: string, barcode: string, description: string, price: string, quantity: string, vendor_id: string, vendor_label: string, brand_id: string, brand_label: string, attributes: array<string, array{id: string, label: string}>, store_take: string, default_take: string, overridden: bool, intake_on: string, expires_on: string, expire_dirty: bool, tax_exempt: bool} $item */
+/** @var array{id: string, code: string, barcode: string, description: string, price: string, quantity: string, vendor_id: string, vendor_label: string, brand_id: string, brand_label: string, attributes: array<string, array{id: string, label: string}>, store_take: string, default_take: string, overridden: bool, intake_on: string, expires_on: string, expire_dirty: bool, placement: string, tax_exempt: bool} $item */
 /** @var list<NameList> $attributeLists */
 /** @var string $labelStock */
 /** @var string $printId */
 /** @var list<array{key: string, label: string}> $stocks */
 
 $sold = ($sold ?? false) === true;
+$termsEditable = ($termsEditable ?? true) === true;
+$placement = $item['placement'];
 $showBrand = ($showBrand ?? true) === true;
 $sellerWord = ($consignmentOnly ?? false) === true ? 'consignor' : 'vendor';
 $sellerLabel = ($consignmentOnly ?? false) === true ? 'Consignor' : 'Vendor';
@@ -67,9 +69,9 @@ if ($printId !== '') {
         <section class="card item-card-identity" aria-labelledby="item-identity">
             <div class="card-head"><div class="h3" id="item-identity">Item</div></div>
             <div class="card-body stack">
-                <div class="field combo">
+                <div class="field combo" id="vendor_field"<?= $placement === 'store' ? ' hidden' : '' ?>>
                     <label for="vendor_label"><?= View::text($sellerLabel) ?></label>
-                    <input class="input" id="vendor_label" name="vendor_label" value="<?= View::text($item['vendor_label']) ?>" autocomplete="off" required<?= $sold ? ' readonly' : '' ?>>
+                    <input class="input" id="vendor_label" name="vendor_label" value="<?= View::text($item['vendor_label']) ?>" autocomplete="off"<?= $placement === 'store' ? '' : ' required' ?><?= $sold ? ' readonly' : '' ?>>
                     <input type="hidden" id="vendor_id" name="vendor_id" value="<?= View::text($item['vendor_id']) ?>">
                     <div class="suggest" id="vendor_suggest" hidden></div>
                     <p class="field-error" id="vendor_client_error" hidden>Choose a <?= View::text($sellerWord) ?> from the list.</p>
@@ -145,7 +147,8 @@ if ($printId !== '') {
         <section class="card item-card-take" aria-labelledby="item-take">
             <div class="card-head"><div class="h3" id="item-take">Take and tax</div></div>
             <div class="card-body stack">
-                <div class="field">
+                <?php if ($termsEditable): ?>
+                <div class="field" id="store_take_field"<?= $placement === 'store' ? ' hidden' : '' ?>>
                     <label for="store_take">Store take <span class="badge badge-warning" id="store_take_badge"<?= $item['overridden'] ? '' : ' hidden' ?>>Overridden</span></label>
                     <input class="input" id="store_take" name="store_take" inputmode="decimal" value="<?= View::text($item['store_take']) ?>">
                     <p class="muted text-sm">This <?= View::text($sellerWord) ?>'s split is <span id="store_take_default"><?= View::text($item['default_take']) ?></span>%. A different amount is marked overridden.</p>
@@ -155,6 +158,11 @@ if ($printId !== '') {
                     Tax exempt
                 </label>
                 <p class="muted text-sm">This piece is not taxed at the register, on the receipt, or on the sales-tax worksheet. A tax-exempt <?= View::text($sellerWord) ?> still zeros tax on every piece.</p>
+                <?php else: ?>
+                <p>Store take <?= View::text($placement === 'store' ? 'none' : $item['store_take'] . '%') ?><?= $item['overridden'] ? ' (overridden)' : '' ?></p>
+                <p><?= !empty($item['tax_exempt']) ? 'Tax exempt' : 'Taxed at the mall rate' ?></p>
+                <p class="muted text-sm">Only an owner changes the store take or the tax exempt mark.</p>
+                <?php endif; ?>
             </div>
         </section>
 
@@ -164,14 +172,14 @@ if ($printId !== '') {
                 <div class="field">
                     <label for="placement">Where it sits</label>
                     <select class="input" id="placement" name="placement">
-                        <?php if (!empty($boothRentals)): ?>
-                            <option value="booth"<?= ($item['placement'] ?? '') === 'booth' ? ' selected' : '' ?>>Booth</option>
+                        <?php if (!empty($boothRentals) || $placement === 'booth'): ?>
+                            <option value="booth"<?= $placement === 'booth' ? ' selected' : '' ?>>Booth</option>
                         <?php endif; ?>
-                        <?php if (!empty($consignmentEnabled)): ?>
-                            <option value="consigned"<?= ($item['placement'] ?? 'consigned') === 'consigned' ? ' selected' : '' ?>>Consigned</option>
+                        <?php if (!empty($consignmentEnabled) || $placement === 'consigned'): ?>
+                            <option value="consigned"<?= $placement === 'consigned' || $placement === '' ? ' selected' : '' ?>>Consigned</option>
                         <?php endif; ?>
-                        <?php if (!empty($storeStockEnabled)): ?>
-                            <option value="store"<?= ($item['placement'] ?? '') === 'store' ? ' selected' : '' ?>>Store</option>
+                        <?php if (!empty($storeStockEnabled) || $placement === 'store'): ?>
+                            <option value="store"<?= $placement === 'store' ? ' selected' : '' ?>>Store</option>
                         <?php endif; ?>
                     </select>
                 </div>

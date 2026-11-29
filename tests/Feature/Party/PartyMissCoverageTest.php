@@ -819,6 +819,7 @@ final class PartyMissCoverageTest extends TestCase
             new StaffStore($statements, new RecoveryAddress(), new PasswordChoice()),
             $page,
             new SellerPaths($door->mall),
+            QuietAudit::journal($statements, $door->actor),
         );
     }
 

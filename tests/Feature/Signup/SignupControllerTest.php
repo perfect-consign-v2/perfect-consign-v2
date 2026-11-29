@@ -259,7 +259,7 @@ final class SignupControllerTest extends TestCase
             $door,
         );
         $notices = new PlatformOperatorNotice($logger);
-        $mail = new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices), $notices), $logger);
+        $mail = new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
 
         return [
             new SignupController(

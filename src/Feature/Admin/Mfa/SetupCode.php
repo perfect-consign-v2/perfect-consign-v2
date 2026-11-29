@@ -38,7 +38,7 @@ final class SetupCode
         $this->draw = $draw;
     }
 
-    public function uri(string $email, string $secret): string
+    public function uri(string $email, #[\SensitiveParameter] string $secret): string
     {
         if (!$this->emailIsUsable($email) || !$this->secretIsUsable($secret)) {
             throw new InvalidArgumentException(self::INCOMPLETE);
@@ -73,7 +73,7 @@ final class SetupCode
         }
     }
 
-    public function accept(string $markup, string $secret): string
+    public function accept(string $markup, #[\SensitiveParameter] string $secret): string
     {
         return (new SetupCodeMarkup())->image($markup, $secret);
     }
@@ -131,7 +131,7 @@ final class SetupCode
         return strlen($email) <= 200 && preg_match('/\A[^@\s]+@[^@\s]+\.[^@\s]+\z/', $email) === 1;
     }
 
-    private function secretIsUsable(string $secret): bool
+    private function secretIsUsable(#[\SensitiveParameter] string $secret): bool
     {
         return preg_match('/\A[A-Z2-7]+\z/', $secret) === 1 && Base32::decode($secret) !== null;
     }

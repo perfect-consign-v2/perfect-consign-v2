@@ -197,9 +197,11 @@ class PartyStore
         return $row;
     }
 
-    public function saveVendor(string $id, VendorDraft $vendor): void
+    /** The vendor's facts and how they get paid save together, under one audit row. */
+    public function saveVendor(string $id, VendorDraft $vendor, string $mode): void
     {
-        $this->statements->transaction(function () use ($id, $vendor): void {
+        $chosen = PayoutMode::parse($mode);
+        $this->statements->transaction(function () use ($id, $vendor, $chosen): void {
             $current = $this->findVendor($id);
             if ($current === null) {
                 throw new \InvalidArgumentException('that vendor is not in this mall');
@@ -231,16 +233,16 @@ class PartyStore
             if ($count === 0) {
                 throw new \InvalidArgumentException('that vendor is not in this mall');
             }
+            $this->setPayoutMode($id, $chosen);
             $this->audit->record('vendor.edit', 'vendor', $id);
         });
     }
 
     public function setPayoutMode(string $id, string $mode): void
     {
-        $stored = in_array($mode, ['pay', 'credit_only', 'hold'], true) ? $mode : 'pay';
         $count = $this->statements->affected(
             'UPDATE vendors SET payout_mode = ? WHERE id = ?::uuid',
-            [$stored, $id]
+            [PayoutMode::parse($mode), $id]
         );
         if ($count === 0) {
             throw new \InvalidArgumentException('that vendor is not in this mall');
@@ -380,10 +382,11 @@ class PartyStore
 
     public function addPricedVendor(VendorDraft $vendor, string $mode): string
     {
+        $chosen = PayoutMode::parse($mode);
         $id = '';
-        $this->audit->within(function () use ($vendor, $mode, &$id): void {
+        $this->audit->within(function () use ($vendor, $chosen, &$id): void {
             $id = $this->addVendor($vendor);
-            $this->setPayoutMode($id, $mode);
+            $this->setPayoutMode($id, $chosen);
             $this->audit->record('vendor.create', 'vendor', $id);
         });
 

@@ -226,7 +226,7 @@ $$;
 
 CREATE FUNCTION public.ledger_reject_journal_context() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     book_currency char(3);
@@ -237,6 +237,15 @@ DECLARE
 BEGIN
     IF NEW.journal_no IS NOT NULL THEN
         RAISE EXCEPTION 'a journal number is assigned by the database'
+            USING ERRCODE = '23514';
+    END IF;
+    -- When a journal was written is the database's clock, never the caller's.
+    -- When it happened may be earlier (a sale keyed after the fact), but never
+    -- later than the end of its posting day or the present, whichever is later.
+    NEW.posted_at := clock_timestamp();
+    IF NEW.occurred_at IS NULL
+        OR NEW.occurred_at > greatest(clock_timestamp(), (NEW.posting_date + 2)::timestamp AT TIME ZONE 'UTC') THEN
+        RAISE EXCEPTION 'a journal cannot have happened after its posting day'
             USING ERRCODE = '23514';
     END IF;
 
@@ -290,7 +299,7 @@ $$;
 
 CREATE FUNCTION public.ledger_reject_line_account() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     account_postable boolean;
@@ -443,7 +452,7 @@ $$;
 
 CREATE FUNCTION public.staff_sign_in_directory() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     mall_id uuid;
@@ -1752,7 +1761,7 @@ $$;
 
 CREATE FUNCTION public.stall_assert_period_close() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     retained_id uuid;
@@ -2014,10 +2023,10 @@ $$;
 
 CREATE FUNCTION public.stall_assert_rent_charge() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
-    booth_ref text;
+    stay_ref text;
     rate_minor bigint;
     assign_start date;
     charge_start date;
@@ -2028,6 +2037,7 @@ DECLARE
     debit_ok integer;
     credit_ok integer;
     stay_id uuid;
+    stay_covers boolean;
 BEGIN
     IF NEW.source_type <> 'rent_charge' OR NEW.is_reversal THEN
         RETURN NULL;
@@ -2038,53 +2048,42 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT line.subledger_ref INTO booth_ref
+    -- Rent belongs to a stay. The charge debits one booth assignment and its
+    -- posting key names that stay and the period, so a tenant who leaves
+    -- mid-period and the tenant who moves in each carry their own charge.
+    SELECT line.subledger_ref INTO stay_ref
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id
     WHERE line.journal_id = NEW.id
       AND role.role = 'booth_rent_receivable'
       AND line.debit_minor > 0
-      AND line.subledger_type = 'booth';
+      AND line.subledger_type = 'stay';
 
     charge_start := public.stall_rent_period_start(NEW.posting_date);
-    IF booth_ref IS NULL
-       OR NEW.posting_key <> 'rent-charge:' || booth_ref || ':' || public.stall_rent_charge_suffix(charge_start) THEN
-        RAISE EXCEPTION 'a rent charge posting key is one booth and one month'
+    IF stay_ref IS NULL
+       OR NEW.posting_key <> 'rent-charge:' || stay_ref || ':' || public.stall_rent_charge_suffix(charge_start) THEN
+        RAISE EXCEPTION 'a rent charge posting key is one stay and one month'
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT assignment.id, assignment.starts_on
-    INTO stay_id, assign_start
+    SELECT assignment.id, assignment.starts_on, assignment.assignment_range @> NEW.posting_date
+    INTO stay_id, assign_start, stay_covers
     FROM public.booth_assignments AS assignment
-    WHERE assignment.booth_id = booth_ref::uuid
-      AND assignment.assignment_range @> NEW.posting_date
-    ORDER BY assignment.starts_on DESC
-    LIMIT 1
+    WHERE assignment.id = stay_ref::uuid
     FOR UPDATE OF assignment;
 
-    IF stay_id IS NOT NULL THEN
-        SELECT rate.amount_minor
-        INTO rate_minor
-        FROM public.assignment_rent_rates AS rate
-        WHERE rate.assignment_id = stay_id
-          AND rate.starts_on <= GREATEST(charge_start, assign_start)
-        ORDER BY rate.starts_on DESC
-        LIMIT 1;
-    END IF;
-
-    IF assign_start IS NULL THEN
-        IF EXISTS (
-            SELECT 1
-            FROM public.booth_assignments AS assignment
-            WHERE assignment.booth_id = booth_ref::uuid
-              AND assignment.assignment_range @> NEW.posting_date
-        ) THEN
-            RAISE EXCEPTION 'a rent charge requires the booth rate from the assignment'
-                USING ERRCODE = '23514';
-        END IF;
+    IF stay_id IS NULL OR NOT stay_covers THEN
         RAISE EXCEPTION 'a rent charge requires an assignment that covers the charge date'
             USING ERRCODE = '23514';
     END IF;
+
+    SELECT rate.amount_minor
+    INTO rate_minor
+    FROM public.assignment_rent_rates AS rate
+    WHERE rate.assignment_id = stay_id
+      AND rate.starts_on <= GREATEST(charge_start, assign_start)
+    ORDER BY rate.starts_on DESC
+    LIMIT 1;
 
     IF rate_minor IS NULL THEN
         RAISE EXCEPTION 'a rent charge requires the booth rate from the assignment'
@@ -2108,7 +2107,8 @@ BEGIN
     WHERE line.journal_id = NEW.id
       AND role.role = 'booth_rent_receivable'
       AND line.debit_minor = rate_minor
-      AND line.subledger_ref = booth_ref;
+      AND line.subledger_type = 'stay'
+      AND line.subledger_ref = stay_ref;
 
     SELECT count(*) INTO credit_ok
     FROM public.journal_lines AS line
@@ -2119,7 +2119,7 @@ BEGIN
       AND line.subledger_type IS NULL;
 
     IF line_count <> 2 OR debit_ok <> 1 OR credit_ok <> 1 THEN
-        RAISE EXCEPTION 'a rent charge debits that booth receivable and credits rent revenue for the stored rate'
+        RAISE EXCEPTION 'a rent charge debits that stay receivable and credits rent revenue for the stored rate'
             USING ERRCODE = '23514';
     END IF;
 
@@ -2158,7 +2158,7 @@ BEGIN
       AND role.role = 'booth_rent_receivable'
       AND line.credit_minor > 0
       AND line.debit_minor = 0
-      AND line.subledger_type = 'booth'
+      AND line.subledger_type = 'stay'
       AND line.subledger_ref IS NOT NULL;
 
     SELECT count(*) INTO other
@@ -2180,7 +2180,7 @@ BEGIN
             AND role.role = 'booth_rent_receivable'
             AND line.credit_minor > 0
             AND line.debit_minor = 0
-            AND line.subledger_type = 'booth'
+            AND line.subledger_type = 'stay'
             AND line.subledger_ref IS NOT NULL
       );
 
@@ -2203,7 +2203,23 @@ BEGIN
         OR credit <> NEW.credit_total_minor
         OR other <> 0
     THEN
-        RAISE EXCEPTION 'a rent receipt debits a tender and credits that booth receivable'
+        RAISE EXCEPTION 'a rent receipt debits a tender and credits that stay receivable'
+            USING ERRCODE = '23514';
+    END IF;
+
+    -- A rent receipt names the paying vendor. It credits only that vendor's
+    -- own stays, so rent paid after a move-out lands on the stay it was owed
+    -- on and never on the booth's next tenant.
+    IF EXISTS (
+        SELECT 1
+        FROM public.journal_lines AS line
+        JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        LEFT JOIN public.booth_assignments AS stay ON stay.id::text = line.subledger_ref
+        WHERE line.journal_id = NEW.id
+          AND role.role = 'booth_rent_receivable'
+          AND stay.vendor_id::text IS DISTINCT FROM NEW.source_reference
+    ) THEN
+        RAISE EXCEPTION 'a rent receipt credits only the paying vendor''s stays'
             USING ERRCODE = '23514';
     END IF;
 
@@ -2214,6 +2230,59 @@ BEGIN
 
     IF checks_debit = 0 AND check_rows <> 0 THEN
         RAISE EXCEPTION 'a cash or card rent receipt has no check number'
+            USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+-- A late fee debits one stay's rent receivable and credits late fee income.
+-- Its posting key and source name that stay, so the fee stays with the vendor
+-- who held the booth for the unpaid period, whenever it is posted.
+CREATE FUNCTION public.stall_assert_late_fee() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    stay_ref text;
+    fee bigint;
+    line_count integer;
+    prefix text;
+BEGIN
+    IF NEW.source_type <> 'late_fee' OR NEW.is_reversal THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT line.subledger_ref, line.debit_minor INTO stay_ref, fee
+    FROM public.journal_lines AS line
+    JOIN public.chart_roles AS role ON role.account_id = line.account_id
+    WHERE line.journal_id = NEW.id
+      AND role.role = 'booth_rent_receivable'
+      AND line.subledger_type = 'stay'
+      AND line.debit_minor > 0
+      AND line.credit_minor = 0;
+
+    SELECT count(*) INTO line_count
+    FROM public.journal_lines
+    WHERE journal_id = NEW.id;
+
+    prefix := 'late-fee:' || COALESCE(stay_ref, '') || ':';
+    IF stay_ref IS NULL
+       OR line_count <> 2
+       OR left(NEW.posting_key, length(prefix)) <> prefix
+       OR NEW.source_reference <> substr(NEW.posting_key, length('late-fee:') + 1)
+       OR NOT EXISTS (
+           SELECT 1
+           FROM public.journal_lines AS line
+           JOIN public.chart_roles AS role ON role.account_id = line.account_id
+           WHERE line.journal_id = NEW.id
+             AND role.role = 'late_fee_income'
+             AND line.credit_minor = fee
+             AND line.debit_minor = 0
+             AND line.subledger_type IS NULL
+       ) THEN
+        RAISE EXCEPTION 'a late fee debits one stay''s rent and credits late fee income'
             USING ERRCODE = '23514';
     END IF;
 
@@ -2246,6 +2315,26 @@ BEGIN
 
     RETURN NULL;
 END;
+$$;
+
+-- The ticket a sale journal was posted from: the ticket that carries its
+-- posting key, or for a snapped line, the ticket the snap was taken from. A
+-- sale line's discount and tax waiver come from that ticket only, never from
+-- some other open ticket that happens to hold the same item.
+CREATE FUNCTION public.stall_sale_ticket(p_journal uuid) RETURNS uuid
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT COALESCE(
+        (SELECT ticket.id
+         FROM public.journals AS journal
+         JOIN public.tickets AS ticket ON ticket.posting_key = journal.posting_key
+         WHERE journal.id = p_journal),
+        (SELECT snap.ticket_id
+         FROM public.journals AS journal
+         JOIN public.register_snaps AS snap ON snap.posting_key = journal.posting_key
+         WHERE journal.id = p_journal)
+    );
 $$;
 
 CREATE FUNCTION public.stall_assert_sale_shape() RETURNS trigger
@@ -2374,14 +2463,16 @@ BEGIN
         waiver := false;
         SELECT public.stall_line_discount(ticket.id, NEW.item_id, ticket.discount_kind, ticket.discount_value)
                    + line.line_discount_minor
-                   + line.offer_discount_minor,
-               line.store_discount_minor,
+                   + line.offer_discount_minor
+                   + line.mall_sale_minor,
+               line.store_discount_minor + line.mall_sale_store_minor,
                line.offer_id,
                ticket.tax_waiver_reason IS NOT NULL
         INTO expected_discount, expected_store, picked_offer, waiver
         FROM public.tickets AS ticket
         JOIN public.ticket_lines AS line ON line.ticket_id = ticket.id
         WHERE line.item_id = NEW.item_id
+          AND ticket.id = public.stall_sale_ticket(NEW.journal_id)
           AND ticket.status = 'open';
         IF NOT FOUND THEN
             expected_discount := 0;
@@ -2681,6 +2772,25 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
+    -- Paying from a vendor's sales draws on the buyer's own payable. The
+    -- buyer is the vendor named on the ticket, never one picked at the till.
+    IF EXISTS (
+        SELECT 1
+        FROM public.journal_lines AS draw
+        JOIN public.chart_roles AS draw_role ON draw_role.account_id = draw.account_id
+        WHERE draw.journal_id = NEW.id
+          AND draw_role.role = 'vendor_payable'
+          AND draw.debit_minor > 0
+          AND draw.subledger_ref IS DISTINCT FROM (
+              SELECT ticket.buyer_id::text
+              FROM public.tickets AS ticket
+              WHERE ticket.posting_key = NEW.posting_key
+          )
+    ) THEN
+        RAISE EXCEPTION 'a vendor draw is the buyer''s own sales'
+            USING ERRCODE = '23514';
+    END IF;
+
     IF EXISTS (
         SELECT 1
         FROM public.journal_lines AS draw
@@ -2786,25 +2896,20 @@ BEGIN
       AND line.subledger_type = 'vendor'
       AND line.subledger_ref = NEW.source_reference;
 
+    -- Open rent is the vendor's own stays, whatever day each line was posted.
     SELECT COALESCE(sum(open_minor), 0) INTO open_rent
     FROM (
         SELECT sum(line.debit_minor - line.credit_minor) AS open_minor
         FROM public.journal_lines AS line
-        JOIN public.journals AS posted ON posted.id = line.journal_id
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        JOIN public.booth_assignments AS stay ON stay.id::text = line.subledger_ref
         WHERE line.journal_id <> NEW.id
           AND role.role = 'booth_rent_receivable'
-          AND line.subledger_type = 'booth'
-          AND EXISTS (
-              SELECT 1
-              FROM public.booth_assignments AS assignment
-              WHERE assignment.vendor_id = NEW.source_reference::uuid
-                AND assignment.booth_id = line.subledger_ref::uuid
-                AND assignment.assignment_range @> posted.posting_date
-          )
+          AND line.subledger_type = 'stay'
+          AND stay.vendor_id::text = NEW.source_reference
         GROUP BY line.subledger_ref
         HAVING sum(line.debit_minor - line.credit_minor) > 0
-    ) AS booths;
+    ) AS stays;
 
     applied := LEAST(open_payable, open_rent);
     IF applied <= 0 THEN
@@ -2821,6 +2926,21 @@ BEGIN
       AND line.credit_minor = 0
       AND line.subledger_ref = NEW.source_reference;
 
+    IF EXISTS (
+        SELECT 1
+        FROM public.journal_lines AS line
+        JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        LEFT JOIN public.booth_assignments AS stay
+          ON line.subledger_type = 'stay'
+         AND stay.id::text = line.subledger_ref
+        WHERE line.journal_id = NEW.id
+          AND role.role = 'booth_rent_receivable'
+          AND stay.vendor_id::text IS DISTINCT FROM NEW.source_reference
+    ) THEN
+        RAISE EXCEPTION 'a settlement credits only that vendor''s stays'
+            USING ERRCODE = '23514';
+    END IF;
+
     SELECT count(*) INTO rent_gap
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id
@@ -2832,18 +2952,11 @@ BEGIN
           OR line.credit_minor > COALESCE((
               SELECT sum(earlier.debit_minor - earlier.credit_minor)
               FROM public.journal_lines AS earlier
-              JOIN public.journals AS posted ON posted.id = earlier.journal_id
               JOIN public.chart_roles AS earlier_role ON earlier_role.account_id = earlier.account_id
               WHERE earlier.journal_id <> NEW.id
                 AND earlier_role.role = 'booth_rent_receivable'
+                AND earlier.subledger_type = 'stay'
                 AND earlier.subledger_ref = line.subledger_ref
-                AND EXISTS (
-                    SELECT 1
-                    FROM public.booth_assignments AS assignment
-                    WHERE assignment.vendor_id = NEW.source_reference::uuid
-                      AND assignment.booth_id = earlier.subledger_ref::uuid
-                      AND assignment.assignment_range @> posted.posting_date
-                )
           ), 0)
       );
     IF rent_gap = 0 AND (
@@ -3055,7 +3168,7 @@ BEGIN
         FROM public.journal_lines AS line
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
         WHERE role.role = 'booth_rent_receivable'
-          AND line.subledger_type = 'booth'
+          AND line.subledger_type = 'stay'
           AND line.subledger_ref IN (
               SELECT touched.subledger_ref
               FROM public.journal_lines AS touched
@@ -3318,6 +3431,25 @@ BEGIN
 END;
 $$;
 
+-- A snap waits only while its ticket is open. Once the ticket is paid at the
+-- till, parked or laid away, its waiting snaps are gone, so a
+-- held offline copy can never post the same goods a second time and the
+-- register's unsynced total counts only sales the till could not send.
+CREATE FUNCTION public.stall_retire_ticket_snaps() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.status = 'open' THEN
+        RETURN NULL;
+    END IF;
+    DELETE FROM public.register_snaps AS snap
+    WHERE snap.ticket_id = OLD.id
+      AND snap.status = 'waiting';
+    RETURN NULL;
+END;
+$$;
+
 CREATE FUNCTION public.stall_assert_ticket_line() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -3333,6 +3465,9 @@ DECLARE
     vendor_off bigint;
     store_off bigint;
     net bigint;
+    event_bps integer;
+    event_absorbed text;
+    event_off bigint;
 BEGIN
     IF TG_OP = 'DELETE' THEN
         line_item := OLD.item_id;
@@ -3385,6 +3520,17 @@ BEGIN
     NEW.offer_discount_minor := COALESCE(vendor_off, 0);
     NEW.store_discount_minor := COALESCE(store_off, 0);
     net := NEW.price_minor * NEW.quantity - NEW.offer_discount_minor - NEW.store_discount_minor;
+
+    -- A mall-wide sale running on the store's today takes its percent off the
+    -- whole line. The vendor gives it up, or the mall does when it absorbs it.
+    SELECT event.percent_bps, event.absorbed_by
+    INTO event_bps, event_absorbed
+    FROM public.mall_sales AS event
+    CROSS JOIN public.mall AS mall_clock
+    WHERE (clock_timestamp() AT TIME ZONE mall_clock.time_zone)::date BETWEEN event.starts_on AND event.ends_on;
+    event_off := CASE WHEN event_bps IS NULL THEN 0 ELSE public.stall_half_up(NEW.price_minor * NEW.quantity, event_bps) END;
+    NEW.mall_sale_minor := CASE WHEN event_absorbed = 'mall' THEN 0 ELSE event_off END;
+    NEW.mall_sale_store_minor := CASE WHEN event_absorbed = 'mall' THEN event_off ELSE 0 END;
 
     IF NEW.line_discount_kind IS NULL THEN
         NEW.line_discount_minor := 0;
@@ -3478,7 +3624,7 @@ $$;
 
 CREATE FUNCTION public.stall_close_quiet_period(closed_period uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     period_book uuid;
@@ -3658,7 +3804,7 @@ $$;
 
 CREATE FUNCTION public.stall_confirm_markdown(proposal uuid, actor text, override_floor boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     piece uuid;
@@ -3833,6 +3979,7 @@ BEGIN
                     CASE
                         WHEN line.subledger_type = 'vendor' THEN vendor.name
                         WHEN line.subledger_type = 'booth' THEN booth.name
+                        WHEN line.subledger_type = 'stay' THEN stay_booth.name
                         ELSE ''
                     END
                 )
@@ -3876,6 +4023,11 @@ BEGIN
     LEFT JOIN public.booths AS booth
         ON line.subledger_type = 'booth'
        AND booth.id = line.subledger_ref::uuid
+    LEFT JOIN public.booth_assignments AS stay
+        ON line.subledger_type = 'stay'
+       AND stay.id = line.subledger_ref::uuid
+    LEFT JOIN public.booths AS stay_booth
+        ON stay_booth.id = stay.booth_id
     WHERE line.posting_date >= from_date
       AND line.posting_date <= to_date
     ORDER BY line.posting_date, line.journal_no, line.line_no;
@@ -4285,7 +4437,7 @@ $$;
 
 CREATE FUNCTION public.stall_override_attempts(who text) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
 BEGIN
     IF who IS NULL OR who !~ '^[a-z][a-z0-9-]{0,62}$' THEN
@@ -4302,7 +4454,7 @@ $_$;
 
 CREATE FUNCTION public.stall_override_clear(who text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
 BEGIN
     IF who IS NULL OR who !~ '^[a-z][a-z0-9-]{0,62}$' THEN
@@ -4314,7 +4466,7 @@ $_$;
 
 CREATE FUNCTION public.stall_override_record(who text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
 BEGIN
     IF who IS NULL OR who !~ '^[a-z][a-z0-9-]{0,62}$' THEN
@@ -4333,7 +4485,9 @@ CREATE FUNCTION public.stall_pack_checksum(run uuid) RETURNS text
     SELECT md5(
         COALESCE((
             SELECT string_agg(
-                vendor_id::text || ':' || brought_forward_minor::text || ':' || discount_minor::text || ':' ||
+                vendor_id::text || ':' || mode || ':' || sales_minor::text || ':' || commission_minor::text || ':' ||
+                tax_minor::text || ':' || settled_minor::text || ':' || check_minor::text || ':' || owes_minor::text || ':' ||
+                brought_forward_minor::text || ':' || discount_minor::text || ':' ||
                 return_minor::text || ':' || void_minor::text || ':' || draw_minor::text || ':' ||
                 check_paid_minor::text || ':' || settlement_applied_minor::text || ':' ||
                 rent_brought_forward_minor::text || ':' || rent_charged_minor::text || ':' ||
@@ -4363,7 +4517,9 @@ CREATE FUNCTION public.stall_pack_checksum_frozen(run uuid) RETURNS text
     SELECT md5(
         COALESCE((
             SELECT string_agg(
-                vendor_id::text || ':' || brought_forward_minor::text || ':' || discount_minor::text || ':' ||
+                vendor_id::text || ':' || mode || ':' || sales_minor::text || ':' || commission_minor::text || ':' ||
+                tax_minor::text || ':' || settled_minor::text || ':' || check_minor::text || ':' || owes_minor::text || ':' ||
+                brought_forward_minor::text || ':' || discount_minor::text || ':' ||
                 return_minor::text || ':' || void_minor::text || ':' || draw_minor::text || ':' ||
                 check_paid_minor::text || ':' || settlement_applied_minor::text || ':' ||
                 rent_brought_forward_minor::text || ':' || rent_charged_minor::text || ':' ||
@@ -4715,6 +4871,7 @@ CREATE VIEW public.payout_missing_rent AS
  SELECT run.id AS run_id,
     vendor.id AS vendor_id,
     assignment.booth_id,
+    assignment.id AS stay_id,
     (series.period_start)::date AS month_start,
     GREATEST((series.period_start)::date, assignment.starts_on) AS posting_date,
         CASE
@@ -4729,7 +4886,7 @@ CREATE VIEW public.payout_missing_rent AS
   WHERE (( SELECT mall.booth_rentals_enabled
            FROM public.mall) AND (NOT (EXISTS ( SELECT 1
            FROM public.journals journal
-          WHERE ((journal.source_type = 'rent_charge'::text) AND (journal.posting_key = ((('rent-charge:'::text || (assignment.booth_id)::text) || ':'::text) || public.stall_rent_charge_suffix((series.period_start)::date))) AND (NOT (EXISTS ( SELECT 1
+          WHERE ((journal.source_type = 'rent_charge'::text) AND (journal.posting_key = ((('rent-charge:'::text || (assignment.id)::text) || ':'::text) || public.stall_rent_charge_suffix((series.period_start)::date))) AND (NOT (EXISTS ( SELECT 1
                    FROM public.journals reversal
                   WHERE (reversal.reverses_journal_id = journal.id)))))))));
 
@@ -4839,15 +4996,14 @@ CREATE VIEW public.payout_pack AS
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_start(journal.posting_date) = params.rent_month))), (0)::numeric) AS month_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'rent_payment'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS paid_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'settlement'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS settlement_minor
-           FROM (((params
-             JOIN public.journal_lines line ON ((line.subledger_type = 'booth'::text)))
+           FROM ((((params
+             JOIN public.booth_assignments stay ON ((stay.vendor_id = params.vendor_id)))
+             JOIN public.journal_lines line ON (((line.subledger_type = 'stay'::text) AND (line.subledger_ref = (stay.id)::text))))
              JOIN public.journals journal ON ((journal.id = line.journal_id)))
              JOIN public.chart_roles role ON (((role.account_id = line.account_id) AND (role.role = 'booth_rent_receivable'::text))))
-          WHERE ((EXISTS ( SELECT 1
-                   FROM public.booth_assignments assignment
-                  WHERE ((assignment.vendor_id = params.vendor_id) AND (assignment.booth_id = (line.subledger_ref)::uuid) AND (assignment.assignment_range @> journal.posting_date)))) AND (NOT (EXISTS ( SELECT 1
+          WHERE (NOT (EXISTS ( SELECT 1
                    FROM own
-                  WHERE ((own.run_id = params.run_id) AND (own.journal_id = journal.id))))))
+                  WHERE ((own.run_id = params.run_id) AND (own.journal_id = journal.id)))))
           GROUP BY params.run_id, params.vendor_id
         ), missing_month AS (
          SELECT payout_missing_rent.run_id,
@@ -4871,14 +5027,13 @@ CREATE VIEW public.payout_pack AS
             COALESCE(sum((line.debit_minor - line.credit_minor)), (0)::numeric) AS total_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE (journal.posting_date < params.sales_from)), (0)::numeric) AS before_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_start(journal.posting_date) = params.rent_month))), (0)::numeric) AS month_minor
-           FROM ((((params
+           FROM (((((params
              JOIN public.payout_run_journals link ON (((link.run_id = params.run_id) AND (link.role = 'rent_charge'::text))))
              JOIN public.journals journal ON ((journal.id = link.journal_id)))
-             JOIN public.journal_lines line ON (((line.journal_id = journal.id) AND (line.subledger_type = 'booth'::text))))
+             JOIN public.journal_lines line ON (((line.journal_id = journal.id) AND (line.subledger_type = 'stay'::text))))
+             JOIN public.booth_assignments stay ON (((stay.id)::text = line.subledger_ref)))
              JOIN public.chart_roles role ON (((role.account_id = line.account_id) AND (role.role = 'booth_rent_receivable'::text))))
-          WHERE (EXISTS ( SELECT 1
-                   FROM public.booth_assignments assignment
-                  WHERE ((assignment.vendor_id = params.vendor_id) AND (assignment.booth_id = (line.subledger_ref)::uuid) AND (assignment.assignment_range @> journal.posting_date))))
+          WHERE (stay.vendor_id = params.vendor_id)
           GROUP BY params.run_id, params.vendor_id
         ), figures AS (
          SELECT params.run_id,
@@ -5051,7 +5206,7 @@ $$;
 
 CREATE FUNCTION public.stall_propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     filed integer := 0;
@@ -5207,7 +5362,7 @@ $$;
 
 CREATE FUNCTION public.stall_refuse_booth_deposit_overdraw() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     held bigint;
@@ -5402,12 +5557,10 @@ BEGIN
     IF EXISTS (
         SELECT 1
         FROM public.journal_lines AS line
-        JOIN public.journals AS posted ON posted.id = line.journal_id
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
-        JOIN public.booth_assignments AS assignment ON assignment.id = OLD.assignment_id
         WHERE role.role = 'booth_rent_receivable'
-          AND line.subledger_ref = assignment.booth_id::text
-          AND assignment.assignment_range @> posted.posting_date
+          AND line.subledger_type = 'stay'
+          AND line.subledger_ref = OLD.assignment_id::text
     ) THEN
         RAISE EXCEPTION 'an assignment rent cannot change after rent is posted'
             USING ERRCODE = '23514';
@@ -5429,11 +5582,10 @@ BEGIN
         IF EXISTS (
             SELECT 1
             FROM public.journal_lines AS line
-            JOIN public.journals AS posted ON posted.id = line.journal_id
             JOIN public.chart_roles AS role ON role.account_id = line.account_id
             WHERE role.role = 'booth_rent_receivable'
-              AND line.subledger_ref = OLD.booth_id::text
-              AND OLD.assignment_range @> posted.posting_date
+              AND line.subledger_type = 'stay'
+              AND line.subledger_ref = OLD.id::text
         ) THEN
             RAISE EXCEPTION 'an assignment delete cannot uncover rent already posted'
                 USING ERRCODE = '23514';
@@ -5454,8 +5606,9 @@ BEGIN
         JOIN public.journals AS posted ON posted.id = line.journal_id
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
         WHERE role.role = 'booth_rent_receivable'
-          AND line.subledger_ref = OLD.booth_id::text
-          AND OLD.assignment_range @> posted.posting_date
+          AND line.subledger_type = 'stay'
+          AND line.subledger_ref = OLD.id::text
+          AND posted.source_type = 'rent_charge'
           AND NOT daterange(NEW.starts_on, COALESCE(NEW.ends_on, 'infinity'::date), '[]') @> posted.posting_date
     ) THEN
         RAISE EXCEPTION 'an assignment end cannot uncover rent already posted'
@@ -5714,40 +5867,20 @@ BEGIN
         RETURN NEW;
     END IF;
 
+    -- A rent receipt names the paying vendor, and journals_rent_payment holds
+    -- every stay it credits to that vendor.
     IF EXISTS (
         SELECT 1
         FROM public.register_checks AS existing
         JOIN public.journals AS journal ON journal.id = existing.journal_id
-        JOIN public.journal_lines AS line
-          ON line.journal_id = journal.id
-         AND line.subledger_type = 'booth'
-        JOIN public.chart_roles AS role
-          ON role.account_id = line.account_id
-         AND role.role = 'booth_rent_receivable'
-        JOIN public.booth_assignments AS assignment
-          ON assignment.booth_id = line.subledger_ref::uuid
-         AND assignment.assignment_range @> journal.posting_date
+        JOIN public.journals AS receipt ON receipt.id = NEW.journal_id
         WHERE existing.check_number = NEW.check_number
           AND existing.journal_id <> NEW.journal_id
           AND journal.source_type = 'rent_payment'
+          AND journal.source_reference = receipt.source_reference
           AND NOT EXISTS (
               SELECT 1 FROM public.journals AS reversal
               WHERE reversal.reverses_journal_id = journal.id
-          )
-          AND assignment.vendor_id = (
-              SELECT covering.vendor_id
-              FROM public.journals AS receipt
-              JOIN public.journal_lines AS credit
-                ON credit.journal_id = receipt.id
-               AND credit.subledger_type = 'booth'
-              JOIN public.chart_roles AS credit_role
-                ON credit_role.account_id = credit.account_id
-               AND credit_role.role = 'booth_rent_receivable'
-              JOIN public.booth_assignments AS covering
-                ON covering.booth_id = credit.subledger_ref::uuid
-               AND covering.assignment_range @> receipt.posting_date
-              WHERE receipt.id = NEW.journal_id
-              LIMIT 1
           )
     ) THEN
         RAISE EXCEPTION 'a received check number is unique for that vendor'
@@ -5759,7 +5892,7 @@ $$;
 
 CREATE FUNCTION public.stall_reject_duplicate_opening() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     live_opening integer;
@@ -5809,7 +5942,7 @@ $$;
 
 CREATE FUNCTION public.stall_reject_earlier_open_period(book uuid, period_start date) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     PERFORM 1
@@ -5862,17 +5995,11 @@ BEGIN
     IF EXISTS (
         SELECT 1
         FROM public.journal_lines AS line
-        JOIN public.journals AS posted ON posted.id = line.journal_id
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        JOIN public.booth_assignments AS stay ON stay.id::text = line.subledger_ref
         WHERE role.role = 'booth_rent_receivable'
-          AND line.subledger_type = 'booth'
-          AND EXISTS (
-              SELECT 1
-              FROM public.booth_assignments AS assignment
-              WHERE assignment.vendor_id = OLD.id
-                AND assignment.booth_id = line.subledger_ref::uuid
-                AND assignment.assignment_range @> posted.posting_date
-          )
+          AND line.subledger_type = 'stay'
+          AND stay.vendor_id = OLD.id
         GROUP BY line.subledger_ref
         HAVING sum(line.debit_minor - line.credit_minor) > 0
     ) THEN
@@ -5898,7 +6025,7 @@ $$;
 
 CREATE FUNCTION public.stall_reject_live_posting_key() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF NEW.posting_key = 'opening' THEN
@@ -5983,7 +6110,7 @@ $$;
 
 CREATE FUNCTION public.stall_reject_period_before_closed() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     PERFORM 1
@@ -6012,16 +6139,32 @@ CREATE FUNCTION public.stall_reject_posted_run_line() RETURNS trigger
 DECLARE
     run_status text;
 BEGIN
-    SELECT status INTO run_status FROM public.payout_runs
-    WHERE id = COALESCE(NEW.run_id, OLD.run_id);
     IF TG_OP = 'DELETE' THEN
-        IF run_status <> 'draft' THEN
+        SELECT status INTO run_status FROM public.payout_runs WHERE id = OLD.run_id;
+    ELSE
+        SELECT status INTO run_status FROM public.payout_runs WHERE id = NEW.run_id;
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        IF run_status IS DISTINCT FROM 'draft' THEN
             RAISE EXCEPTION 'a settled payout run report cannot change'
                 USING ERRCODE = '23514';
         END IF;
         RETURN OLD;
     END IF;
-    IF run_status = 'draft' OR run_status IS NULL THEN
+    -- A run's report is written while the run is a draft. Once it is settled
+    -- no line can be added, moved to another run, or have its money changed.
+    IF TG_OP = 'INSERT' THEN
+        IF run_status IS DISTINCT FROM 'draft' THEN
+            RAISE EXCEPTION 'a settled payout run report cannot change'
+                USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.run_id IS DISTINCT FROM OLD.run_id THEN
+        RAISE EXCEPTION 'a payout run line stays on its run'
+            USING ERRCODE = '23514';
+    END IF;
+    IF run_status = 'draft' THEN
         RETURN NEW;
     END IF;
     IF (NEW.sales_minor, NEW.discount_minor, NEW.commission_minor, NEW.tax_minor,
@@ -6183,7 +6326,7 @@ BEGIN
         FROM public.journal_lines AS line
         JOIN public.chart_roles AS role ON role.account_id = line.account_id
         WHERE role.role = 'booth_rent_receivable'
-          AND line.subledger_type = 'booth'
+          AND line.subledger_type = 'stay'
         GROUP BY line.subledger_ref
         HAVING sum(line.debit_minor - line.credit_minor) > 0
     ) THEN
@@ -6446,7 +6589,7 @@ $$;
 
 CREATE FUNCTION public.stall_reject_unknown_subledger() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF NEW.subledger_type = 'vendor' THEN
@@ -6458,13 +6601,22 @@ BEGIN
             RAISE EXCEPTION 'vendor payable subledger ref must be a vendor id'
                 USING ERRCODE = '23514';
         END IF;
+    ELSIF NEW.subledger_type = 'stay' THEN
+        PERFORM 1
+        FROM public.booth_assignments
+        WHERE id = NEW.subledger_ref::uuid
+        FOR KEY SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a stay subledger ref must be a booth assignment id'
+                USING ERRCODE = '23514';
+        END IF;
     ELSIF NEW.subledger_type = 'booth' THEN
         PERFORM 1
         FROM public.booths
         WHERE id = NEW.subledger_ref::uuid
         FOR UPDATE;
         IF NOT FOUND THEN
-            RAISE EXCEPTION 'booth rent subledger ref must be a booth id'
+            RAISE EXCEPTION 'a booth subledger ref must be a booth id'
                 USING ERRCODE = '23514';
         END IF;
     ELSIF NEW.subledger_type IN ('gift_certificate', 'gift_card', 'store_credit') THEN
@@ -6477,6 +6629,18 @@ BEGIN
             RAISE EXCEPTION 'stored value subledger ref must be that kind of number'
                 USING ERRCODE = '23514';
         END IF;
+    END IF;
+
+    -- Booth rent belongs to a stay. A booth rent receivable line names one
+    -- booth assignment, and no other account carries a stay.
+    IF COALESCE(NEW.subledger_type = 'stay', false) IS DISTINCT FROM EXISTS (
+        SELECT 1
+        FROM public.chart_roles AS role
+        WHERE role.account_id = NEW.account_id
+          AND role.role = 'booth_rent_receivable'
+    ) THEN
+        RAISE EXCEPTION 'booth rent receivable lines name a stay, and only they do'
+            USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
@@ -6567,17 +6731,17 @@ CREATE FUNCTION public.stall_report_rent() RETURNS TABLE(booth text, vendor text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT booth.code, COALESCE(vendor.name, ''),
+    SELECT booth.code, vendor.name,
            COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    JOIN public.booths AS booth ON booth.id = line.subledger_ref::uuid
-    LEFT JOIN public.booth_assignments AS assignment
-      ON assignment.booth_id = booth.id AND assignment.ends_on IS NULL
-    LEFT JOIN public.vendors AS vendor ON vendor.id = assignment.vendor_id
-    GROUP BY booth.code, vendor.name
+    JOIN public.booth_assignments AS stay ON stay.id::text = line.subledger_ref
+    JOIN public.booths AS booth ON booth.id = stay.booth_id
+    JOIN public.vendors AS vendor ON vendor.id = stay.vendor_id
+    WHERE line.subledger_type = 'stay'
+    GROUP BY stay.id, booth.code, vendor.name
     HAVING COALESCE(sum(line.debit_minor - line.credit_minor), 0) <> 0
-    ORDER BY booth.code;
+    ORDER BY booth.code, vendor.name;
 $$;
 
 CREATE FUNCTION public.stall_report_sales(starts_on date, ends_on date, grouped text) RETURNS TABLE(label text, sales_minor bigint, tax_minor bigint, sale_count bigint)
@@ -6786,30 +6950,33 @@ BEGIN
     END IF;
 
     IF NEW.source_type = 'sale' THEN
+        -- A void mirrors the whole sale journal. A returned item was already
+        -- refunded by its return, so voiding the sale after a return would
+        -- refund that item twice. Undo the return first, or return the rest.
+        IF EXISTS (
+            SELECT 1
+            FROM public.item_returns AS returned
+            JOIN public.journals AS return_journal ON return_journal.id = returned.journal_id
+            WHERE returned.sale_journal_id = NEW.reverses_journal_id
+              AND return_journal.is_reversal = false
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.journals AS reversal
+                  WHERE reversal.reverses_journal_id = return_journal.id
+                    AND reversal.is_reversal = true
+              )
+        ) THEN
+            RAISE EXCEPTION 'a sale with a returned item cannot be voided'
+                USING ERRCODE = '23514';
+        END IF;
         FOR item, units IN
-            SELECT sale.item_id,
-                   sale.quantity - COALESCE((
-                       SELECT sum(returned.quantity)::integer
-                       FROM public.item_returns AS returned
-                       JOIN public.journals AS return_journal ON return_journal.id = returned.journal_id
-                       WHERE returned.sale_journal_id = NEW.reverses_journal_id
-                         AND returned.item_id = sale.item_id
-                         AND return_journal.is_reversal = false
-                         AND NOT EXISTS (
-                             SELECT 1
-                             FROM public.journals AS reversal
-                             WHERE reversal.reverses_journal_id = return_journal.id
-                               AND reversal.is_reversal = true
-                         )
-                   ), 0)
+            SELECT sale.item_id, sale.quantity
             FROM public.sale_lines AS sale
             WHERE sale.journal_id = NEW.reverses_journal_id
         LOOP
-            IF units > 0 THEN
-                UPDATE public.items
-                SET quantity = quantity + units
-                WHERE id = item;
-            END IF;
+            UPDATE public.items
+            SET quantity = quantity + units
+            WHERE id = item;
         END LOOP;
     ELSIF NEW.source_type = 'item_return' THEN
         UPDATE public.items AS item
@@ -6902,7 +7069,9 @@ BEGIN
 
     SET CONSTRAINTS ALL DEFERRED;
 
-    FOREACH role_name IN ARRAY ARRAY['disbursement', 'settlement', 'rent_charge']
+    -- A clawback the run applied against the vendor's sales is undone with
+    -- the run, so the vendor owes the store again exactly what they owed.
+    FOREACH role_name IN ARRAY ARRAY['disbursement', 'clawback_apply', 'settlement', 'rent_charge']
     LOOP
         FOR item IN
             SELECT linked.journal_id
@@ -7202,7 +7371,7 @@ $$;
 
 CREATE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     snap public.register_snaps%ROWTYPE;
@@ -7370,7 +7539,7 @@ $$;
 
 CREATE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     vendor uuid;
@@ -7398,10 +7567,11 @@ $$;
 
 CREATE FUNCTION public.stall_vendor_prefer(mode text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     vendor uuid;
+    current_mode text;
 BEGIN
     IF mode IS NULL OR mode NOT IN ('pay', 'hold') THEN
         RAISE EXCEPTION 'a payout preference is check or hold'
@@ -7414,6 +7584,19 @@ BEGIN
     END;
     IF vendor IS NULL THEN
         RAISE EXCEPTION 'a vendor setting is required'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT payout_mode INTO current_mode
+    FROM public.vendors
+    WHERE id = vendor
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a vendor setting is required'
+            USING ERRCODE = '23514';
+    END IF;
+    -- Store credit only is the store's term. The consignor cannot change it to a check or a hold.
+    IF current_mode = 'credit_only' THEN
+        RAISE EXCEPTION 'store credit only is set by the store'
             USING ERRCODE = '23514';
     END IF;
     UPDATE public.vendors
@@ -8032,7 +8215,7 @@ CREATE VIEW public.vendor_statement AS
    FROM (((public.journal_lines line
      JOIN public.journals journal ON (((journal.id = line.journal_id) AND (journal.book_id = line.book_id))))
      JOIN public.chart_roles role ON ((role.account_id = line.account_id)))
-     LEFT JOIN public.booth_assignments assignment ON (((role.role = 'booth_rent_receivable'::text) AND (assignment.booth_id = (line.subledger_ref)::uuid) AND (assignment.assignment_range @> journal.posting_date))))
+     LEFT JOIN public.booth_assignments assignment ON (((role.role = 'booth_rent_receivable'::text) AND (line.subledger_type = 'stay'::text) AND ((assignment.id)::text = line.subledger_ref))))
   WHERE (role.role = ANY (ARRAY['vendor_payable'::text, 'booth_rent_receivable'::text]));
 
 CREATE VIEW public.stall_vendor_payable WITH (security_barrier='true') AS
@@ -8086,6 +8269,9 @@ CREATE TABLE public.ticket_lines (
     offer_id uuid,
     offer_discount_minor bigint DEFAULT 0 NOT NULL,
     store_discount_minor bigint DEFAULT 0 NOT NULL,
+    mall_sale_minor bigint DEFAULT 0 NOT NULL,
+    mall_sale_store_minor bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT ticket_lines_mall_sale_chk CHECK (((mall_sale_minor >= 0) AND (mall_sale_store_minor >= 0) AND ((mall_sale_minor = 0) OR (mall_sale_store_minor = 0)))),
     CONSTRAINT ticket_lines_line_discount_chk CHECK (((line_discount_minor >= 0) AND (((line_discount_kind IS NULL) AND (line_discount_value IS NULL) AND (line_discount_reason IS NULL) AND (line_discount_minor = 0)) OR ((line_discount_kind = 'percent'::text) AND (line_discount_value > 0) AND (line_discount_value <= 10000) AND (line_discount_reason = ANY (ARRAY['manager approval'::text, 'damaged'::text, 'loyalty'::text, 'promotion'::text, 'other'::text])) AND (line_discount_minor > 0)) OR ((line_discount_kind = 'amount'::text) AND (line_discount_value > 0) AND (line_discount_reason = ANY (ARRAY['manager approval'::text, 'damaged'::text, 'loyalty'::text, 'promotion'::text, 'other'::text])) AND (line_discount_minor = line_discount_value))))),
     CONSTRAINT ticket_lines_no_chk CHECK ((line_no > 0)),
     CONSTRAINT ticket_lines_offer_chk CHECK (((offer_discount_minor >= 0) AND (store_discount_minor >= 0) AND (((offer_id IS NULL) AND (offer_discount_minor = 0) AND (store_discount_minor = 0)) OR ((offer_id IS NOT NULL) AND (((offer_discount_minor > 0) AND (store_discount_minor = 0)) OR ((store_discount_minor > 0) AND (offer_discount_minor = 0))))))),
@@ -8194,7 +8380,7 @@ INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balan
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000012', '01900000-0000-7000-8000-000000000001', '4000', 'Commission revenue', 'revenue', 'credit', true, false, NULL, '2026-10-21 00:42:50.443696+00');
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000013', '01900000-0000-7000-8000-000000000001', '2100', 'Sales tax payable', 'liability', 'credit', true, false, NULL, '2026-10-21 00:42:50.443701+00');
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000014', '01900000-0000-7000-8000-000000000001', '2000', 'Vendor payable', 'liability', 'credit', true, true, 'vendor', '2026-10-21 00:42:50.443707+00');
-INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000015', '01900000-0000-7000-8000-000000000001', '1200', 'Booth rent receivable', 'asset', 'debit', true, true, 'booth', '2026-10-21 00:42:50.443713+00');
+INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000015', '01900000-0000-7000-8000-000000000001', '1200', 'Booth rent receivable', 'asset', 'debit', true, true, 'stay', '2026-10-21 00:42:50.443713+00');
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000016', '01900000-0000-7000-8000-000000000001', '1020', 'Card', 'asset', 'debit', true, false, NULL, '2026-10-21 00:42:50.521647+00');
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000017', '01900000-0000-7000-8000-000000000001', '4100', 'Rent revenue', 'revenue', 'credit', true, false, NULL, '2026-10-21 00:42:50.538444+00');
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000018', '01900000-0000-7000-8000-000000000001', '6000', 'Operating expense', 'expense', 'debit', true, false, NULL, '2026-10-21 00:42:50.610894+00');
@@ -9049,6 +9235,8 @@ CREATE CONSTRAINT TRIGGER journals_rent_charge AFTER INSERT ON public.journals D
 
 CREATE CONSTRAINT TRIGGER journals_rent_payment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_rent_payment();
 
+CREATE CONSTRAINT TRIGGER journals_late_fee AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_late_fee();
+
 CREATE TRIGGER journals_restore_on_hand AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_restore_on_hand();
 
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_restore_on_hand;
@@ -9155,7 +9343,7 @@ CREATE TRIGGER payout_run_journals_no_truncate BEFORE TRUNCATE ON public.payout_
 
 ALTER TABLE public.payout_run_journals ENABLE ALWAYS TRIGGER payout_run_journals_no_truncate;
 
-CREATE TRIGGER payout_run_lines_frozen BEFORE DELETE OR UPDATE ON public.payout_run_lines FOR EACH ROW EXECUTE FUNCTION public.stall_reject_posted_run_line();
+CREATE TRIGGER payout_run_lines_frozen BEFORE INSERT OR DELETE OR UPDATE ON public.payout_run_lines FOR EACH ROW EXECUTE FUNCTION public.stall_reject_posted_run_line();
 
 ALTER TABLE public.payout_run_lines ENABLE ALWAYS TRIGGER payout_run_lines_frozen;
 
@@ -9294,6 +9482,8 @@ ALTER TABLE public.stored_values ENABLE ALWAYS TRIGGER stored_values_no_delete;
 CREATE TRIGGER stored_values_no_truncate BEFORE TRUNCATE ON public.stored_values FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 
 ALTER TABLE public.stored_values ENABLE ALWAYS TRIGGER stored_values_no_truncate;
+
+CREATE TRIGGER tickets_retire_snaps AFTER UPDATE OF status ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.stall_retire_ticket_snaps();
 
 CREATE TRIGGER ticket_lines_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.stall_assert_ticket_line();
 
@@ -10102,7 +10292,7 @@ CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
     p_ticket_id uuid
 ) RETURNS SETOF text
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     business date;
@@ -10256,7 +10446,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     snap public.register_snaps%ROWTYPE;
@@ -10518,7 +10708,7 @@ CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
     p_ticket_id uuid
 ) RETURNS SETOF text
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     business date;
@@ -10707,7 +10897,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     snap public.register_snaps%ROWTYPE;
@@ -10955,7 +11145,7 @@ ALTER TABLE vendor_entry_requests
 
 CREATE OR REPLACE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     vendor uuid;
@@ -11006,7 +11196,7 @@ DROP FUNCTION IF EXISTS public.stall_override_record(text);
 
 CREATE FUNCTION public.stall_override_attempts(who text, addr text DEFAULT ''::text) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
 BEGIN
     IF who IS NULL OR who !~ '^[a-z][a-z0-9-]{0,62}$' THEN
@@ -11024,7 +11214,7 @@ $_$;
 
 CREATE FUNCTION public.stall_override_record(who text, addr text DEFAULT ''::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
 BEGIN
     IF who IS NULL OR who !~ '^[a-z][a-z0-9-]{0,62}$' THEN
@@ -11460,7 +11650,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     -- Same open address waits on the other session, then one of them is refused.
-    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext(lower(wait_email)));
+    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext('public' || ':' || lower(wait_email)));
     IF EXISTS (
         SELECT 1
         FROM public.wait_list AS other
@@ -11599,15 +11789,14 @@ WITH params AS (
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_start(journal.posting_date) = params.rent_month))), (0)::numeric) AS month_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'rent_payment'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS paid_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'settlement'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS settlement_minor
-           FROM (((params
-             JOIN public.journal_lines line ON ((line.subledger_type = 'booth'::text)))
+           FROM ((((params
+             JOIN public.booth_assignments stay ON ((stay.vendor_id = params.vendor_id)))
+             JOIN public.journal_lines line ON (((line.subledger_type = 'stay'::text) AND (line.subledger_ref = (stay.id)::text))))
              JOIN public.journals journal ON ((journal.id = line.journal_id)))
              JOIN public.chart_roles role ON (((role.account_id = line.account_id) AND (role.role = 'booth_rent_receivable'::text))))
-          WHERE ((EXISTS ( SELECT 1
-                   FROM public.booth_assignments assignment
-                  WHERE ((assignment.vendor_id = params.vendor_id) AND (assignment.booth_id = (line.subledger_ref)::uuid) AND (assignment.assignment_range @> journal.posting_date)))) AND (NOT (EXISTS ( SELECT 1
+          WHERE (NOT (EXISTS ( SELECT 1
                    FROM own
-                  WHERE ((own.run_id = params.run_id) AND (own.journal_id = journal.id))))))
+                  WHERE ((own.run_id = params.run_id) AND (own.journal_id = journal.id)))))
           GROUP BY params.run_id, params.vendor_id
         ), missing_month AS (
          SELECT payout_missing_rent.run_id,
@@ -11631,14 +11820,13 @@ WITH params AS (
             COALESCE(sum((line.debit_minor - line.credit_minor)), (0)::numeric) AS total_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE (journal.posting_date < params.sales_from)), (0)::numeric) AS before_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_start(journal.posting_date) = params.rent_month))), (0)::numeric) AS month_minor
-           FROM ((((params
+           FROM (((((params
              JOIN public.payout_run_journals link ON (((link.run_id = params.run_id) AND (link.role = 'rent_charge'::text))))
              JOIN public.journals journal ON ((journal.id = link.journal_id)))
-             JOIN public.journal_lines line ON (((line.journal_id = journal.id) AND (line.subledger_type = 'booth'::text))))
+             JOIN public.journal_lines line ON (((line.journal_id = journal.id) AND (line.subledger_type = 'stay'::text))))
+             JOIN public.booth_assignments stay ON (((stay.id)::text = line.subledger_ref)))
              JOIN public.chart_roles role ON (((role.account_id = line.account_id) AND (role.role = 'booth_rent_receivable'::text))))
-          WHERE (EXISTS ( SELECT 1
-                   FROM public.booth_assignments assignment
-                  WHERE ((assignment.vendor_id = params.vendor_id) AND (assignment.booth_id = (line.subledger_ref)::uuid) AND (assignment.assignment_range @> journal.posting_date))))
+          WHERE (stay.vendor_id = params.vendor_id)
           GROUP BY params.run_id, params.vendor_id
         ), figures AS (
          SELECT params.run_id,
@@ -11811,7 +11999,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.stall_propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     filed integer := 0;
@@ -12529,15 +12717,31 @@ DROP TRIGGER IF EXISTS booths_refuse_duplicate_code ON public.booths;
 CREATE TRIGGER booths_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.booths
     FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_booth_code();
 
+-- A staff sign-in name is unique in the store across staff and owners
+-- (platform.owners_refuse_staff_username is the owner side, under the same
+-- advisory lock). It reads platform.owners, so it runs as the schema owner.
 CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_staff_username() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
+DECLARE
+    mall_id uuid;
 BEGIN
+    SELECT tenants.id INTO mall_id
+    FROM platform.tenants AS tenants
+    WHERE tenants.schema_name = TG_TABLE_SCHEMA;
+    IF mall_id IS NULL THEN
+        RAISE EXCEPTION 'the tenant for this schema is missing';
+    END IF;
+    PERFORM pg_advisory_xact_lock(87261, hashtext(mall_id::text || ':' || lower(NEW.username)));
     IF EXISTS (
         SELECT 1 FROM public.staff AS other
         WHERE lower(other.username) = lower(NEW.username)
           AND other.id IS DISTINCT FROM NEW.id
+    ) OR EXISTS (
+        SELECT 1 FROM platform.owners AS owners
+        WHERE owners.tenant_id = mall_id
+          AND lower(owners.username) = lower(NEW.username)
     ) THEN
         RAISE EXCEPTION 'That sign-in name is already used.'
             USING ERRCODE = '23505';
@@ -12549,6 +12753,31 @@ $$;
 DROP TRIGGER IF EXISTS staff_refuse_duplicate_username ON public.staff;
 CREATE TRIGGER staff_refuse_duplicate_username BEFORE INSERT OR UPDATE OF username ON public.staff
     FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_staff_username();
+
+-- A changed staff password or sign-in email ends that member's open reset
+-- links (platform.expire_password_resets).
+CREATE FUNCTION public.staff_expire_password_resets() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    mall_id uuid;
+BEGIN
+    SELECT tenants.id INTO mall_id
+    FROM platform.tenants AS tenants
+    WHERE tenants.schema_name = TG_TABLE_SCHEMA;
+    IF mall_id IS NULL THEN
+        RAISE EXCEPTION 'the tenant for this schema is missing';
+    END IF;
+    PERFORM platform.expire_password_resets(mall_id, 'staff', NEW.id);
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER staff_expire_password_resets AFTER UPDATE OF password_hash, email ON public.staff
+    FOR EACH ROW
+    WHEN (OLD.password_hash IS DISTINCT FROM NEW.password_hash OR OLD.email IS DISTINCT FROM NEW.email)
+    EXECUTE FUNCTION public.staff_expire_password_resets();
 
 CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_assignment_rent_rate() RETURNS trigger
     LANGUAGE plpgsql
@@ -12816,7 +13045,7 @@ BEGIN
         RAISE EXCEPTION 'Enter an email for the wait list.'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext(lower(wait_email)));
+    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext('public' || ':' || lower(wait_email)));
     IF EXISTS (
         SELECT 1
         FROM public.wait_list AS other
@@ -13167,7 +13396,7 @@ BEGIN
         RAISE EXCEPTION 'Enter an email for the wait list.'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext(lower(wait_email)));
+    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext('public' || ':' || lower(wait_email)));
     IF EXISTS (
         SELECT 1
         FROM public.wait_list AS other
@@ -13337,6 +13566,7 @@ BEGIN
     FROM public.tickets AS ticket
     JOIN public.ticket_lines AS line ON line.ticket_id = ticket.id
     WHERE line.item_id = NEW.item_id
+      AND ticket.id = public.stall_sale_ticket(NEW.journal_id)
       AND ticket.status = 'open';
     IF NOT FOUND THEN
         waiver := false;
@@ -13361,7 +13591,7 @@ CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
     p_ticket_id uuid
 ) RETURNS SETOF text
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     business date;
@@ -13444,8 +13674,8 @@ BEGIN
                     AND snap.tax_waiver_reason IS NOT DISTINCT FROM waiver
                     AND snap.discount_minor = public.stall_line_discount(
                             p_ticket_id, tl.item_id, ticket_kind, ticket_value
-                        ) + tl.line_discount_minor + tl.offer_discount_minor
-                    AND snap.store_discount_minor = tl.store_discount_minor
+                        ) + tl.line_discount_minor + tl.offer_discount_minor + tl.mall_sale_minor
+                    AND snap.store_discount_minor = tl.store_discount_minor + tl.mall_sale_store_minor
                     AND snap.tax_minor = CASE
                         WHEN waiver IS NOT NULL OR public.stall_item_tax_exempt(item.id) THEN 0
                         ELSE public.stall_tax_minor(
@@ -13453,8 +13683,8 @@ BEGIN
                                 - (
                                     public.stall_line_discount(
                                         p_ticket_id, tl.item_id, ticket_kind, ticket_value
-                                    ) + tl.line_discount_minor + tl.offer_discount_minor
-                                    + tl.store_discount_minor
+                                    ) + tl.line_discount_minor + tl.offer_discount_minor + tl.mall_sale_minor
+                                    + tl.store_discount_minor + tl.mall_sale_store_minor
                                 ),
                             mall_tax
                         )
@@ -13484,6 +13714,8 @@ BEGIN
                tl.line_discount_minor,
                tl.offer_discount_minor,
                tl.store_discount_minor,
+               tl.mall_sale_minor,
+               tl.mall_sale_store_minor,
                public.stall_item_tax_exempt(item.id) AS tax_exempt
         FROM public.ticket_lines AS tl
         JOIN public.items AS item ON item.id = tl.item_id
@@ -13494,8 +13726,8 @@ BEGIN
         vendor_exempt := ticket_line.tax_exempt;
         line_discount := public.stall_line_discount(
             p_ticket_id, ticket_line.item_id, ticket_kind, ticket_value
-        ) + ticket_line.line_discount_minor + ticket_line.offer_discount_minor;
-        line_store := ticket_line.store_discount_minor;
+        ) + ticket_line.line_discount_minor + ticket_line.offer_discount_minor + ticket_line.mall_sale_minor;
+        line_store := ticket_line.store_discount_minor + ticket_line.mall_sale_store_minor;
         IF line_discount + line_store > ticket_line.price_minor * ticket_line.quantity THEN
             RAISE EXCEPTION 'a sale discount does not match the ticket'
                 USING ERRCODE = '23514';
@@ -13550,7 +13782,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     snap public.register_snaps%ROWTYPE;
@@ -13573,6 +13805,10 @@ DECLARE
     mall_tax integer;
     net bigint;
     line_no integer := 1;
+    round_id uuid;
+    round_step integer;
+    round_delta bigint;
+    ticket_state text;
 BEGIN
     SELECT * INTO snap
     FROM public.register_snaps AS row
@@ -13600,6 +13836,47 @@ BEGIN
         RETURN NULL;
     END IF;
 
+    -- A snap stands in for an all-cash sale the till could not send. The
+    -- ticket must still be open with that line on it, and must hold no other
+    -- tender or deposit: a ticket paid another way, or paid at the till after
+    -- all, is never posted again as cash.
+    IF snap.ticket_id IS NULL THEN
+        UPDATE public.register_snaps
+        SET status = 'refused', refusal = 'a snap needs its ticket'
+        WHERE id = snap.id;
+        RETURN NULL;
+    END IF;
+    SELECT ticket.status INTO ticket_state
+    FROM public.tickets AS ticket
+    WHERE ticket.id = snap.ticket_id
+    FOR UPDATE;
+    IF ticket_state IS DISTINCT FROM 'open'
+        OR NOT EXISTS (
+            SELECT 1 FROM public.ticket_lines AS tl
+            WHERE tl.ticket_id = snap.ticket_id
+              AND tl.item_id = snap.item_id
+              AND (snap.line_no IS NULL OR tl.line_no = snap.line_no)
+        ) THEN
+        UPDATE public.register_snaps
+        SET status = 'refused', refusal = 'the ticket was paid or changed at the till'
+        WHERE id = snap.id;
+        RETURN NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.ticket_tenders AS held WHERE held.ticket_id = snap.ticket_id)
+        OR EXISTS (
+            SELECT 1
+            FROM public.journal_lines AS deposit
+            JOIN public.chart_roles AS deposit_role ON deposit_role.account_id = deposit.account_id
+            WHERE deposit_role.role = 'layaway_deposit'
+              AND deposit.subledger_type = 'ticket'
+              AND deposit.subledger_ref = snap.ticket_id::text
+        ) THEN
+        UPDATE public.register_snaps
+        SET status = 'refused', refusal = 'a ticket with another tender is paid at the till'
+        WHERE id = snap.id;
+        RETURN NULL;
+    END IF;
+
     IF EXISTS (
         SELECT 1 FROM public.journals AS journal WHERE journal.posting_key = snap.posting_key
     ) THEN
@@ -13618,6 +13895,7 @@ BEGIN
     SELECT role.account_id INTO payable_id FROM public.chart_roles AS role WHERE role.role = 'vendor_payable';
     SELECT role.account_id INTO tax_id FROM public.chart_roles AS role WHERE role.role = 'sales_tax_payable';
     SELECT role.account_id INTO promo_id FROM public.chart_roles AS role WHERE role.role = 'promotion_expense';
+    SELECT role.account_id INTO round_id FROM public.chart_roles AS role WHERE role.role = 'cash_rounding';
     SELECT id INTO book FROM public.ledger_books WHERE is_default;
     SELECT open_period.id INTO period
     FROM public.accounting_periods AS open_period
@@ -13661,7 +13939,7 @@ BEGIN
         snap.price_minor * snap.quantity - snap.discount_minor,
         commission_bps
     );
-    SELECT mall.tax_bps INTO mall_tax FROM public.mall AS mall;
+    SELECT mall.tax_bps, mall.cash_round_minor INTO mall_tax, round_step FROM public.mall AS mall;
     IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
         tax_expected := 0;
     ELSE
@@ -13684,6 +13962,11 @@ BEGIN
     WHERE id = snap.id;
 
     payable := snap.price_minor * snap.quantity - snap.discount_minor - commission_minor;
+    -- The cash taken rounds to the store's cash step, as it does at the till.
+    round_delta := CASE
+        WHEN round_step IS NULL OR round_step < 2 THEN 0
+        ELSE public.stall_cash_round_delta(net + snap.tax_minor, round_step)
+    END;
     posted_id := uuidv7();
 
     BEGIN
@@ -13693,12 +13976,17 @@ BEGIN
         ) VALUES (
             posted_id, book, snap.posting_key, snap.business_date, clock_timestamp(), period,
             'USD', 'sale', snap.posting_key, 'Snapped sale',
-            net + snap.tax_minor + snap.store_discount_minor,
-            net + snap.tax_minor + snap.store_discount_minor
+            net + snap.tax_minor + snap.store_discount_minor + greatest(round_delta, 0),
+            net + snap.tax_minor + snap.store_discount_minor + greatest(round_delta, 0)
         );
         INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-        VALUES (posted_id, book, line_no, cash_id, net + snap.tax_minor, 0);
+        VALUES (posted_id, book, line_no, cash_id, net + snap.tax_minor + round_delta, 0);
         line_no := line_no + 1;
+        IF round_delta <> 0 THEN
+            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+            VALUES (posted_id, book, line_no, round_id, greatest(-round_delta, 0), greatest(round_delta, 0));
+            line_no := line_no + 1;
+        END IF;
         IF snap.store_discount_minor > 0 THEN
             INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
             VALUES (posted_id, book, line_no, promo_id, snap.store_discount_minor, 0);
@@ -14191,7 +14479,7 @@ ALTER TABLE public.audit_events
 CREATE FUNCTION public.stall_require_audit_subject() RETURNS trigger
     LANGUAGE plpgsql
     SECURITY DEFINER
-    SET search_path TO pg_catalog
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     mall_id uuid;
@@ -14312,7 +14600,7 @@ CREATE FUNCTION public.stall_confirm_markdown(
 ) RETURNS void
     LANGUAGE plpgsql
     SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
+    SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
 DECLARE
     piece uuid;
@@ -14483,6 +14771,13 @@ BEGIN
         RAISE EXCEPTION 'only an expired consigned piece can leave the floor'
             USING ERRCODE = '23514';
     END IF;
+
+    -- A return or a donation is dated the mall's today. The caller does not choose the day.
+    IF NEW.posted_on IS NOT NULL AND NEW.posted_on IS DISTINCT FROM today THEN
+        RAISE EXCEPTION 'a disposition is dated the mall''s today'
+            USING ERRCODE = '23514';
+    END IF;
+    NEW.posted_on := today;
 
     NEW.code := piece_code;
     NEW.description := piece_description;
@@ -14680,19 +14975,19 @@ RETURNS TABLE(booth text, vendor text, open_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
+    -- One row per stay: the booth and the vendor who owes it.
     SELECT booth.code,
-           COALESCE(vendor.name, ''),
+           vendor.name,
            COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    JOIN public.booths AS booth ON booth.id::text = line.subledger_ref
-    LEFT JOIN public.booth_assignments AS assignment
-      ON assignment.booth_id = booth.id AND assignment.ends_on IS NULL
-    LEFT JOIN public.vendors AS vendor ON vendor.id = assignment.vendor_id
-    WHERE line.subledger_type = 'booth'
-    GROUP BY booth.code, vendor.name
+    JOIN public.booth_assignments AS stay ON stay.id::text = line.subledger_ref
+    JOIN public.booths AS booth ON booth.id = stay.booth_id
+    JOIN public.vendors AS vendor ON vendor.id = stay.vendor_id
+    WHERE line.subledger_type = 'stay'
+    GROUP BY stay.id, booth.code, vendor.name
     HAVING COALESCE(sum(line.debit_minor - line.credit_minor), 0) <> 0
-    ORDER BY booth.code;
+    ORDER BY booth.code, vendor.name;
 $$;
 
 CREATE FUNCTION public.stall_refuse_rent_roll() RETURNS void
@@ -14707,10 +15002,10 @@ BEGIN
     SELECT count(*) INTO stray
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    WHERE line.subledger_type IS DISTINCT FROM 'booth'
+    WHERE line.subledger_type IS DISTINCT FROM 'stay'
        OR line.subledger_ref IS NULL
        OR NOT EXISTS (
-           SELECT 1 FROM public.booths AS booth WHERE booth.id::text = line.subledger_ref
+           SELECT 1 FROM public.booth_assignments AS stay WHERE stay.id::text = line.subledger_ref
        );
     IF stray > 0 THEN
         RAISE EXCEPTION 'The rent roll does not match the books.'

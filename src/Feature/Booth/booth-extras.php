@@ -14,7 +14,7 @@ use PerfectConsign\Shared\Http\View;
 <?php endif; ?>
 <form method="post" action="/<?= View::text($slug) ?>/booth-extras">
     <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
-    <p>Electric or advertising. This charges the booth and credits booth extras.</p>
+    <p>Electric or advertising. This charges the vendor who holds the booth on that day and credits booth extras.</p>
     <label for="booth_id">Booth id</label>
     <input id="booth_id" name="booth_id" required>
     <label for="source_reference">Reference</label>

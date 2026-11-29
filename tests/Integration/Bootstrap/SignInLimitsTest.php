@@ -77,6 +77,20 @@ final class SignInLimitsTest extends TestCase
         self::assertSame(['locked_pair' => 1, 'unknown_email' => 6], $this->outcomes('email:' . $email));
     }
 
+    public function testEveryAddressInOneIpv6Slash64IsOneAddressForThePairLimit(): void
+    {
+        $prefix = '2001:db8:' . dechex(random_int(1, 0xffff)) . ':' . dechex(random_int(1, 0xffff));
+        $email = $this->unknown('v6');
+        for ($n = 1; $n <= 5; $n++) {
+            self::assertFalse($this->emailSignIn($prefix . ':' . dechex($n) . '::' . dechex(random_int(1, 0xffff)))->attempt($email, 'wrong-password'));
+        }
+        $this->locked(fn () => $this->emailSignIn($prefix . ':ffff:ffff:ffff:ffff')->attempt($email, 'wrong-password'));
+        $stored = $this->pdo->prepare('SELECT DISTINCT client_address FROM platform.sign_in_attempts WHERE account_key = ?');
+        $stored->execute(['email:' . $email]);
+        self::assertSame([$prefix . '::/64'], $stored->fetchAll(PDO::FETCH_COLUMN));
+        self::assertFalse($this->emailSignIn('2001:db8:ffff:fffe::1')->attempt($email, 'wrong-password'));
+    }
+
     public function testTwentyFailuresAcrossAddressesLockAnUnknownEmailQuietly(): void
     {
         $email = $this->unknown('spread');
@@ -164,6 +178,18 @@ final class SignInLimitsTest extends TestCase
         self::assertFalse($this->adminSignIn($this->net . '5')->attempt($known, 'wrong-password')->accepted());
         self::assertSame(1, $this->refusals($known));
         self::assertSame(['wrong_password' => 1], $this->outcomes('admin:' . $known));
+    }
+
+    public function testTheAdminDoorNeverMailsAnAddressThatIsNoAdmin(): void
+    {
+        $victim = 'limits-victim-' . bin2hex(random_bytes(4)) . '@example.test';
+        $key = 'admin:' . $victim;
+        $this->seed($key, 20, fn (int $n): string => $this->net . (string) $n);
+        $gate = SignInTestKit::gate($this->pdo, $this->request($this->net . '210'));
+        $this->locked(fn () => $gate->attempt(SignInAccount::admin($victim), 'x', static fn (): SignInCheck => SignInCheck::Wrong));
+        $mailed = $this->pdo->prepare("SELECT count(*) FROM platform.mail_outbox WHERE purpose = 'sign-in-alert' AND address = ?");
+        $mailed->execute([$victim]);
+        self::assertSame(0, (int) $mailed->fetchColumn());
     }
 
     public function testTwentyParallelWrongPasswordsCountExactlyThePairLimit(): void

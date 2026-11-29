@@ -8,7 +8,7 @@ use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Shared\Database\Statements;
 
 /** Where a vendor may place a piece, and whether a booth stay is open today. */
-final class VendorPlacement
+final class VendorItemPlacement
 {
     public function __construct(
         private readonly Statements $statements,

@@ -106,7 +106,7 @@ final class StoreSignupFlowTest extends TestCase
 
         $row = $this->row(
             'SELECT s.status, s.slug, s.password_hash IS NULL AS gone, o.email_verified_at IS NOT NULL AS confirmed,
-                    n.nspowner::regrole::text AS builder
+                    n.nspowner::regrole::text = \'tenant_owner_\' || substr(t.schema_name, 8) AS sealed
              FROM platform.store_signups s
              JOIN platform.owners o ON o.tenant_id = s.tenant_id
              JOIN platform.tenants t ON t.id = s.tenant_id
@@ -114,7 +114,7 @@ final class StoreSignupFlowTest extends TestCase
              WHERE s.email = ?',
             [$email]
         );
-        self::assertSame(['ready', 'flow-' . $this->run, true, true, 'stall_provisioner'], array_values($row));
+        self::assertSame(['ready', 'flow-' . $this->run, true, true, true], array_values($row));
         self::assertSame(1, $this->rowsIn(
             "SELECT count(*) FROM platform.mail_outbox WHERE purpose = 'store-ready' AND address = '" . $email . "'"
         ));
@@ -258,7 +258,7 @@ final class StoreSignupFlowTest extends TestCase
         (new \PerfectConsign\Schema\TenantProvisioner($this->pdo, dirname(__DIR__, 3) . '/sql'))->provision($reference, 'Reference');
         $grants = function (string $slug): array {
             $statement = $this->pdo->prepare(
-                "SELECT replace(replace(acl::text, t.schema_name, 'S'), 'poster_' || substr(t.schema_name, 8), 'P')
+                "SELECT replace(replace(replace(acl::text, 'tenant_owner_' || substr(t.schema_name, 8), 'OWNER'), t.schema_name, 'S'), 'poster_' || substr(t.schema_name, 8), 'P')
                  FROM platform.tenants t
                  CROSS JOIN LATERAL (
                      SELECT c.relname || ':' || coalesce(c.relacl::text, '') AS acl
@@ -306,7 +306,7 @@ final class StoreSignupFlowTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $notices = new PlatformOperatorNotice($logger);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices), $notices), $logger);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
     }
 
     private function audit(): \PerfectConsign\Feature\Admin\AdminAudit

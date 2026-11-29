@@ -489,6 +489,7 @@ final class OwnerJourneyTest extends WebTestCase
         $code = 'v' . bin2hex(random_bytes(4));
         $name = 'Ada ' . $code;
         $created = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -523,6 +524,7 @@ final class OwnerJourneyTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(4));
         $refused = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -531,6 +533,7 @@ final class OwnerJourneyTest extends WebTestCase
         self::assertSame(200, $refused->status);
         self::assertSees('Tax exempt number is required when tax exempt is enabled', $refused);
         $created = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -564,6 +567,7 @@ final class OwnerJourneyTest extends WebTestCase
         self::assertSees('value="30"', $saved);
         $code = 'v' . bin2hex(random_bytes(4));
         $created = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -573,6 +577,7 @@ final class OwnerJourneyTest extends WebTestCase
         self::assertSees('Overridden', $created);
         $same = 'v' . bin2hex(random_bytes(4));
         $matched = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $same,
             'first_name' => 'Ada',
             'last_name' => $same,
@@ -662,6 +667,7 @@ final class OwnerJourneyTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(4));
         $page = $this->client->post('/' . ProbeMall::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

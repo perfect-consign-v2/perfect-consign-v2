@@ -8,6 +8,7 @@ use PerfectConsign\Feature\Company\CompanyStore;
 use PerfectConsign\Feature\Mall\MallDay;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Payout\PayoutStore;
+use PerfectConsign\Feature\Pos\SaleCheckout;
 use PerfectConsign\Feature\Pos\TenderSplit;
 use PerfectConsign\Feature\Register\RegisterStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -23,7 +24,7 @@ final class TenderSplitTest extends TestCase
     public function testASaleNeedsATender(): void
     {
         try {
-            $this->split()->read(new Request('POST', '/pos/pay', [], []));
+            $this->split()->read(new Request('POST', '/pos/pay', [], []), '');
             self::fail('a sale without a tender was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a sale debits each tender once', $error->getMessage());
@@ -36,7 +37,7 @@ final class TenderSplitTest extends TestCase
             $this->split()->read(new Request('POST', '/pos/pay', [], [
                 'tender_checks' => '1.00',
                 'check_number' => str_repeat('9', 41),
-            ]));
+            ]), '');
             self::fail('a long check number was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a check sale needs a check number', $error->getMessage());
@@ -55,13 +56,12 @@ final class TenderSplitTest extends TestCase
         }
     }
 
-    public function testAVendorDrawNeedsAVendor(): void
+    public function testAVendorDrawNeedsTheTicketBuyer(): void
     {
         try {
             $this->split()->read(new Request('POST', '/pos/pay', [], [
                 'tender_vendor_draw' => '1.00',
-                'vendor_id' => 'vendor',
-            ]));
+            ]), 'vendor');
             self::fail('a vendor draw without a vendor was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('Choose a vendor.', $error->getMessage());
@@ -75,7 +75,7 @@ final class TenderSplitTest extends TestCase
             'tender_card' => '0.00',
             'tender_checks' => '1.00',
             'check_number' => str_repeat('4', 40),
-        ]));
+        ]), '');
 
         self::assertSame(0, $paid['cash']);
         self::assertSame(100, $paid['sum']);
@@ -88,7 +88,7 @@ final class TenderSplitTest extends TestCase
             $this->split()->read(new Request('POST', '/pos/pay', [], [
                 'tender_checks' => '1.00',
                 'check_number' => '',
-            ]));
+            ]), '');
             self::fail('a blank check number was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a check sale needs a check number', $error->getMessage());
@@ -105,8 +105,7 @@ final class TenderSplitTest extends TestCase
         (new ReflectionProperty(PayoutStore::class, 'pdo'))->setValue($payouts, $pdo);
         $paid = $this->split($payouts)->read(new Request('POST', '/pos/pay', [], [
             'tender_vendor_draw' => '1.00',
-            'vendor_id' => '00000000-0000-7000-8000-000000000001',
-        ]));
+        ]), '00000000-0000-7000-8000-000000000001');
 
         self::assertSame(100, $paid['sum']);
         self::assertSame(0, $paid['cash']);
@@ -125,12 +124,36 @@ final class TenderSplitTest extends TestCase
         try {
             $split->read(new Request('POST', '/pos/pay', [], [
                 'tender_vendor_draw' => '1.00',
-                'vendor_id' => $vendor,
-            ]));
+            ]), $vendor);
             self::fail('a vendor draw over the payable was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a vendor draw is limited to the open payable', $error->getMessage());
         }
+    }
+
+    public function testCheckoutDrawsOnTheTicketBuyerWhateverThePostNames(): void
+    {
+        $payouts = (new ReflectionClass(PayoutStore::class))->newInstanceWithoutConstructor();
+        $pdo = $this->createStub(\PDO::class);
+        $statement = $this->createStub(\PDOStatement::class);
+        $statement->method('fetchColumn')->willReturn(500);
+        $pdo->method('prepare')->willReturn($statement);
+        (new ReflectionProperty(PayoutStore::class, 'pdo'))->setValue($payouts, $pdo);
+        $checkout = (new ReflectionClass(SaleCheckout::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(SaleCheckout::class, 'tenders'))->setValue($checkout, $this->split($payouts));
+        $buyer = '00000000-0000-7000-8000-0000000000b1';
+        $request = new Request('POST', '/pos/pay', [], [
+            'tender_vendor_draw' => '1.00',
+            'vendor_id' => '00000000-0000-7000-8000-0000000000f0',
+        ]);
+        $cart = ['ticket_id' => '00000000-0000-7000-8000-0000000000c1', 'due' => 100, 'buyer_id' => $buyer];
+        $entered = (fn (): array => $this->entered($request, true, $cart, 0))->call($checkout);
+
+        self::assertSame(100, $entered['sum']);
+        $lines = $entered['lines'];
+        self::assertIsArray($lines);
+        self::assertIsArray($lines[0]);
+        self::assertSame($buyer, $lines[0]['subledger_ref']);
     }
 
     private function split(?PayoutStore $payouts = null): TenderSplit

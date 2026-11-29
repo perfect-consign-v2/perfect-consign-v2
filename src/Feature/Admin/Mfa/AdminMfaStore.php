@@ -76,7 +76,7 @@ final class AdminMfaStore
         return ['secret' => $secret, 'step' => $step];
     }
 
-    public function acceptedStep(string $adminId, string $code, int $now): ?int
+    public function acceptedStep(string $adminId, #[\SensitiveParameter] string $code, int $now): ?int
     {
         $stored = $this->secret($adminId);
         if ($stored === null) {

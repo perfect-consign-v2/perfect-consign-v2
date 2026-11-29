@@ -25,7 +25,7 @@ final class OwnerGate
      * Signs in a store owner or staff member. $emailTried is the email typed at
      * the root sign-in, for the attempt log.
      */
-    public function signIn(string $slug, string $username, string $password, ?string $emailTried = null): bool
+    public function signIn(string $slug, string $username, #[\SensitiveParameter] string $password, ?string $emailTried = null): bool
     {
         $tenant = $this->tenants->find($slug);
         if ($tenant === null) {

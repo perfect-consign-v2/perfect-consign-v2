@@ -9,19 +9,7 @@ use PerfectConsign\Shared\Scalar\RowValue;
 
 final class JobQueue
 {
-    public const OPEN_JOB = <<<'SQL'
-        job.finished_at IS NULL
-          AND job.locked_at IS NULL
-          AND NOT (
-              job.kind = 'outbound-mail'
-              AND EXISTS (
-                  SELECT 1
-                  FROM platform.mail_outbox AS mail
-                  WHERE mail.id::text = job.payload ->> 'mail'
-                    AND mail.sent_at IS NOT NULL
-              )
-          )
-        SQL;
+    public const OPEN_JOB = 'platform.job_open(job)';
 
     public const CLAIM = <<<'SQL'
         UPDATE platform.jobs AS job
@@ -31,12 +19,30 @@ final class JobQueue
             FROM platform.jobs AS waiting
             WHERE waiting.finished_at IS NULL
               AND waiting.run_at <= clock_timestamp()
+              AND waiting.attempts < 5
               AND (waiting.locked_at IS NULL OR waiting.locked_at < clock_timestamp() - interval '15 minutes')
             ORDER BY waiting.run_at
             FOR UPDATE SKIP LOCKED
             LIMIT 1
         )
         RETURNING job.id, job.tenant, job.kind, job.payload::text AS payload, job.attempts
+        SQL;
+
+    /**
+     * A worker that stopped during the fifth attempt leaves the job locked with no outcome. Once
+     * that lease has run out the job is given up the same way finish() gives up a fifth failure
+     * (finished, with an error, attempts at five), so platform.job_attention lists it as given up
+     * and the operator is told. A job is never claimed a sixth time.
+     */
+    public const GIVE_UP_LOST = <<<'SQL'
+        UPDATE platform.jobs
+        SET finished_at = clock_timestamp(),
+            locked_by = NULL,
+            locked_at = NULL,
+            error = 'the worker stopped during the last attempt'
+        WHERE finished_at IS NULL
+          AND attempts >= 5
+          AND locked_at < clock_timestamp() - interval '15 minutes'
         SQL;
 
     public function enqueue(PDO $pdo, string $tenant, string $kind, string $date): void
@@ -69,6 +75,7 @@ final class JobQueue
     {
         $pdo->beginTransaction();
         try {
+            $pdo->prepare(self::GIVE_UP_LOST)->execute();
             $statement = $pdo->prepare(self::CLAIM);
             $statement->execute([$worker]);
             $row = $statement->fetch(PDO::FETCH_ASSOC);
@@ -99,17 +106,23 @@ final class JobQueue
         ];
     }
 
-    public function finish(PDO $pdo, string $id, string $error): void
+    /**
+     * Records the outcome of one claim. The update is fenced on the claimant and on the attempt it
+     * claimed, so a worker whose lease ran out and whose job was claimed again cannot finish or
+     * reschedule the job under the newer claim. Returns false when the claim was no longer this
+     * worker's and nothing was recorded.
+     */
+    public function finish(PDO $pdo, string $id, string $worker, int $attempt, string $error): bool
     {
         if ($error === '') {
             $statement = $pdo->prepare(
                 'UPDATE platform.jobs
                  SET finished_at = clock_timestamp(), locked_by = NULL, locked_at = NULL, error = NULL
-                 WHERE id = ?::uuid'
+                 WHERE id = ?::uuid AND locked_by = ? AND attempts = ? AND finished_at IS NULL'
             );
-            $statement->execute([$id]);
+            $statement->execute([$id, $worker, $attempt]);
 
-            return;
+            return $statement->rowCount() === 1;
         }
         $statement = $pdo->prepare(
             "UPDATE platform.jobs
@@ -121,28 +134,19 @@ final class JobQueue
                      WHEN attempts >= 5 THEN run_at
                      ELSE clock_timestamp() + (attempts * interval '1 minute')
                  END
-             WHERE id = ?::uuid"
+             WHERE id = ?::uuid AND locked_by = ? AND attempts = ? AND finished_at IS NULL"
         );
-        $statement->execute([$error, $id]);
+        $statement->execute([$error, $id, $worker, $attempt]);
+
+        return $statement->rowCount() === 1;
     }
 
     public function overdue(PDO $pdo, ?string $tenant = null): int
     {
-        $sql = 'SELECT count(*) FROM platform.jobs AS job
-             WHERE ' . self::OPEN_JOB . "
-               AND job.run_at < clock_timestamp() - interval '15 minutes'";
-        if ($tenant === null) {
-            $query = $pdo->query($sql);
-            if ($query === false) {
-                throw new \RuntimeException('job overdue count failed');
-            }
-
-            return (int) $query->fetchColumn();
-        }
-        if (preg_match('/^[a-z][a-z0-9-]{0,62}$/', $tenant) !== 1) {
+        if ($tenant !== null && preg_match('/^[a-z][a-z0-9-]{0,62}$/', $tenant) !== 1) {
             throw new \InvalidArgumentException('the mall is not a mall');
         }
-        $statement = $pdo->prepare($sql . ' AND job.tenant = ?');
+        $statement = $pdo->prepare('SELECT platform.overdue_jobs(?::text)');
         if ($statement === false) {
             throw new \RuntimeException('job overdue count failed');
         }

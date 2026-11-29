@@ -252,7 +252,7 @@ final class JobDispatchTest extends TestCase
             new JobAttention(
                 $pdo,
                 $mail,
-                new PlatformMailbox($mail, new GmailSender($notices), $notices),
+                new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices),
                 $notices,
             ),
         );
@@ -265,7 +265,7 @@ final class JobDispatchTest extends TestCase
         $bounce = new MailBounce($this->createStub(Statements::class));
 
         $notices = new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($logger);
-        $gmail = new \PerfectConsign\Shared\Mail\GmailSender($notices);
+        $gmail = new \PerfectConsign\Shared\Mail\GmailSender($notices, $logger);
         $mailbox = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($this->createStub(Statements::class), $mail);
 
         return new JobDispatch(

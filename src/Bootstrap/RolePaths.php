@@ -6,9 +6,44 @@ namespace PerfectConsign\Bootstrap;
 
 final class RolePaths
 {
+    private const string UUID = '[0-9a-fA-F-]{36}';
+
     public static function inventoryBuy(string $rest): bool
     {
         return preg_match('#^/inventory/[0-9a-fA-F-]{36}/buy$#', $rest) === 1;
+    }
+
+    /**
+     * Floor writes a manager may post (verb floor.edit). Every other floor POST is terms.edit.
+     */
+    public static function floorWrite(string $rest): bool
+    {
+        if (in_array($rest, ['/inventory', '/inventory/labels', '/inventory/import', '/customers', '/wait-list', '/letters'], true)) {
+            return true;
+        }
+
+        return preg_match(
+            '#^/(?:inventory/' . self::UUID . '(?:/(?:delete|dispose|photo))?'
+            . '|customers/' . self::UUID
+            . '|wait-list/' . self::UUID . '(?:/delete)?'
+            . '|(?:vendors|consignors)/' . self::UUID . '/customer-role)$#',
+            $rest,
+        ) === 1;
+    }
+
+    /**
+     * Pages whose only job is a terms.edit write: the seller and booth forms and the staff deal forms.
+     */
+    public static function termsForm(string $rest): bool
+    {
+        if (in_array($rest, ['/vendors/new', '/consignors/new', '/booths/new', '/offers/new'], true)) {
+            return true;
+        }
+
+        return preg_match(
+            '#^/(?:(?:vendors|consignors|booths)/' . self::UUID . '/edit|offers/' . self::UUID . ')$#',
+            $rest,
+        ) === 1;
     }
 
     public static function underFloor(string $rest): bool

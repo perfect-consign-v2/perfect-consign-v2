@@ -348,7 +348,7 @@ final class AdminSurfaceCoverageTest extends TestCase
                 $tokens,
                 new PlatformMailbox(
                     new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger)),
+                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,
@@ -445,7 +445,7 @@ final class AdminSurfaceCoverageTest extends TestCase
         $logger = new NullLogger();
         $notices = new PlatformOperatorNotice($logger);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices), $notices), $logger);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
     }
 
     private static function refusedBy(string $sentence): \PDOException
@@ -514,7 +514,7 @@ final class AdminSurfaceCoverageTest extends TestCase
         return new AdminWorkerController(
             $this->app($request, $this->adminPdo()),
             new WorkerRuns($pdo),
-            new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notices), $notices), $notices),
+            new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices), $notices),
         );
     }
 
@@ -645,6 +645,9 @@ final class AdminSurfaceCoverageTest extends TestCase
     private function changePdo(mixed $version): PDO
     {
         return $this->scripted(function (string $sql) use ($version): PDOStatement {
+            if (str_contains($sql, 'sign_in_begin')) {
+                return $this->statement(false, ['verdict' => 'open', 'trusted' => 'f', 'alerted' => 'f']);
+            }
             if (str_contains($sql, 'FROM platform.admins')) {
                 return $this->statement(false, [
                     'id' => self::ADMIN_ID,

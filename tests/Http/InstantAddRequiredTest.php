@@ -108,6 +108,7 @@ final class InstantAddRequiredTest extends WebTestCase
         $slug = ProbeMall::SLUG;
         $code = 'v' . bin2hex(random_bytes(3));
         $created = $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Req',
             'last_name' => $code,

@@ -1,13 +1,15 @@
 ---
 title: Store activity names the signed-in account
 category: Platform notes
-hesk: published 2026-11-27
-as_of: 2026-11-27
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Store activity names the signed-in account
 
 ## As of
+
+2026-11-28 — An owner setting a vendor's portal sign-in writes one row (Set a vendor's portal sign-in). A vendor edit's row also covers its payout mode.
 
 2026-11-27 — `/{slug}/activity` shows 50 rows at a time, with a person, an action, and Older and Newer. An index in `sql/001_tenant.sql` serves that list. Operator audit stays a separate page and no longer has a store load action.
 
@@ -33,6 +35,7 @@ Someone changes the store while signed in: a sale is paid, voided, or returned, 
 - Older rows with no account show as not recorded. There is no backfill and no system user.
 - Nightly jobs (late fees, markdown proposals, mail) are not people. Their money stays on the journal.
 - Operator audit (`STALL_ADMIN_PATH` audit page) is operator actions: enter-as, wipe, signup, and the rest of `platform.admin_audit`. Its heading is Operator audit.
+- Setting a vendor's portal sign-in writes one `vendor.sign_in` row for that vendor. A vendor edit, including its payout mode, is one `vendor.edit` row.
 - Demo seeds act as the owner row that seed just created.
 
 ## What is refused

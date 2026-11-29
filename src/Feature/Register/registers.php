@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PerfectConsign\Feature\Register\DenominationCount;
+use PerfectConsign\Shared\Http\FormToken;
 use PerfectConsign\Shared\Http\View;
 
 /** @var string $templateDirectory */
@@ -247,6 +248,7 @@ $renameAction = $modal === 'register-rename' && $registerId !== ''
                 </div>
                 <div class="card-body stack">
                     <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
+                    <input type="hidden" name="form_token" value="<?= View::text(FormToken::fresh()) ?>">
                     <label for="drop-amount-<?= View::text($id) ?>">Amount</label>
                     <input class="input" id="drop-amount-<?= View::text($id) ?>" name="amount" inputmode="decimal" required>
                     <label for="drop-date-<?= View::text($id) ?>">Posting date</label>

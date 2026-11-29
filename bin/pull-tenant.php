@@ -12,19 +12,23 @@ require_once __DIR__ . '/provision-tenant.php';
 
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-use PerfectApp\Logger\FileLogger;
 use PerfectConsign\Feature\Backup\BackupConnection;
 use PerfectConsign\Feature\Backup\BackupException;
+use PerfectConsign\Feature\Backup\BackupManifest;
 use PerfectConsign\Feature\Backup\CommandProcess;
 use PerfectConsign\Feature\Backup\BackupWorkspace;
 use PerfectConsign\Feature\Backup\DirectoryTree;
+use PerfectConsign\Feature\Backup\OwnerRestore;
+use PerfectConsign\Feature\Backup\OwnerRows;
+use PerfectConsign\Feature\Backup\OwnerSecrets;
 use PerfectConsign\Feature\Backup\PlatformSnapshot;
 use PerfectConsign\Feature\Backup\PostgresTools;
 use PerfectConsign\Feature\Backup\SchemaDump;
 use PerfectConsign\Feature\Backup\TenantBackup;
+use PerfectConsign\Shared\Log\PrivateLog;
 
 $slug = $argv[1] ?? '';
-if (!is_string($slug) || preg_match('/^[a-z][a-z0-9-]{0,62}$/', $slug) !== 1) {
+if (preg_match('/^[a-z][a-z0-9-]{0,62}$/', $slug) !== 1) {
     fwrite(STDERR, "usage: php bin/pull-tenant.php <slug>\n");
     exit(1);
 }
@@ -40,17 +44,17 @@ try {
     exit(1);
 }
 
-$logDirectory = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log';
-if (!is_dir($logDirectory) && !mkdir($logDirectory, 0755, true) && !is_dir($logDirectory)) {
-    fwrite(STDERR, "The log directory could not be created.\n");
+try {
+    $logger = PrivateLog::logger(dirname(__DIR__), 'app.log');
+} catch (RuntimeException $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
     exit(1);
 }
-$logger = new FileLogger($logDirectory . DIRECTORY_SEPARATOR . 'app.log');
 $tools = new PostgresTools(new CommandProcess($logger));
 $archives = new TenantBackup($logger, $tools, new BackupWorkspace($logger, new DirectoryTree()), new PlatformSnapshot());
 $archive = null;
 try {
-    $archive = $archives->create($source, $slug);
+    $archive = $archives->create($source, $slug, OwnerSecrets::Kept);
     $extracted = $archive->directory . DIRECTORY_SEPARATOR . 'out';
     if (!mkdir($extracted, 0700) && !is_dir($extracted)) {
         throw new BackupException('The backup could not be read.');
@@ -59,7 +63,8 @@ try {
     if ($zip->open($archive->path) !== true || !$zip->extractTo($extracted) || !$zip->close()) {
         throw new BackupException('The backup could not be read.');
     }
-    $manifest = manifestFields($extracted . DIRECTORY_SEPARATOR . 'manifest.txt');
+    $manifest = BackupManifest::read($extracted . DIRECTORY_SEPARATOR . 'manifest.txt');
+    $owners = OwnerRows::fromManifest($manifest);
     if (($manifest['slug'] ?? '') !== $slug) {
         throw new BackupException('the backup is for a different mall');
     }
@@ -88,18 +93,7 @@ try {
         }
         $pdo->exec('DROP SCHEMA IF EXISTS ' . $localSchema . ' CASCADE');
         $tools->psql($destination, $rewritten);
-        $pdo->prepare('DELETE FROM platform.owners WHERE tenant_id = ?::uuid')->execute([$local['id']]);
-        if (isset($manifest['owner_id'], $manifest['owner_username'], $manifest['owner_password_hash'])) {
-            $insertOwner = $pdo->prepare(
-                'INSERT INTO platform.owners (id, tenant_id, username, password_hash) VALUES (?::uuid, ?::uuid, ?, ?)'
-            );
-            $insertOwner->execute([
-                $manifest['owner_id'],
-                $local['id'],
-                $manifest['owner_username'],
-                $manifest['owner_password_hash'],
-            ]);
-        }
+        OwnerRestore::replace($pdo, $local['id'], $owners);
         $schema = $localSchema;
     } else {
         $conflict = $pdo->prepare('SELECT slug FROM platform.tenants WHERE schema_name = ?');
@@ -108,7 +102,19 @@ try {
             throw new BackupException('that schema already belongs to another local mall');
         }
         $tools->psql($destination, $schemaFile);
-        $tools->psql($destination, $extracted . DIRECTORY_SEPARATOR . 'platform.sql');
+        $platformSql = file_get_contents($extracted . DIRECTORY_SEPARATOR . 'platform.sql');
+        if ($platformSql === false) {
+            throw new BackupException('The backup could not be read.');
+        }
+        // The mall row and every owner row land together or not at all.
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec($platformSql);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            $pdo->rollBack();
+            throw $error;
+        }
     }
     $provisioner = new TenantProvisioner($pdo, dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql');
     $role = $provisioner->roleName($slug, $schema);
@@ -138,24 +144,3 @@ try {
 }
 
 fwrite(STDOUT, $slug . "\n");
-
-/**
- * @return array<string, string>
- */
-function manifestFields(string $path): array
-{
-    $text = file_get_contents($path);
-    if ($text === false) {
-        throw new BackupException('The backup could not be read.');
-    }
-    $fields = [];
-    foreach (preg_split('/\r?\n/', $text) ?: [] as $line) {
-        if ($line === '' || !str_contains($line, '=')) {
-            continue;
-        }
-        [$key, $value] = explode('=', $line, 2);
-        $fields[$key] = $value;
-    }
-
-    return $fields;
-}

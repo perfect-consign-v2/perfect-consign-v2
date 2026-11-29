@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Inventory;
 
-interface PhotoFacts
-{
-    public function uploaded(string $path): bool;
+use PerfectConsign\Shared\Http\UploadOrigin;
 
+interface PhotoFacts extends UploadOrigin
+{
     public function ini(string $key): string;
 }

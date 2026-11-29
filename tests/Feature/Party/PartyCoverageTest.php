@@ -110,7 +110,7 @@ final class PartyCoverageTest extends TestCase
         });
         $statements->method('affected')->willReturnCallback(
             static function (string $sql, array $params) use (&$vendorUpdate): int {
-                if (str_contains($sql, 'UPDATE vendors')) {
+                if (str_contains($sql, 'UPDATE vendors') && !str_contains($sql, 'payout_mode')) {
                     $vendorUpdate = $params;
                 }
 
@@ -127,7 +127,7 @@ final class PartyCoverageTest extends TestCase
         $store->saveVendor($vendorId, new VendorDraft($this->fields([
             'expiry_action' => 'donate',
             'email' => '',
-        ]), null));
+        ]), null), 'hold');
         self::assertIsArray($vendorUpdate);
         self::assertContains('donate', $vendorUpdate);
         self::assertSame('', $vendorUpdate[count($vendorUpdate) - 3]);
@@ -159,7 +159,7 @@ final class PartyCoverageTest extends TestCase
             self::assertSame('the party was not saved', $error->getMessage());
         }
         try {
-            $store->saveVendor('00000000-0000-7000-8000-000000000001', $vendor);
+            $store->saveVendor('00000000-0000-7000-8000-000000000001', $vendor, 'pay');
             self::fail('a missing vendor was saved');
         } catch (InvalidArgumentException $error) {
             self::assertSame('that vendor is not in this mall', $error->getMessage());

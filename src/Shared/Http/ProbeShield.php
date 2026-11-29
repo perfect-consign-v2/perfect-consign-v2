@@ -11,13 +11,19 @@ use Psr\Log\LoggerInterface;
  * How many probe hits start a ban, and for how long, are rules in
  * platform.probe_rules. Only requests shaped like a probe, and paths no
  * route knows, count. A missing record or a page someone's role cannot open
- * never counts. Someone signed in is never counted and never refused.
+ * never counts. Someone signed in is never counted and never refused. A
+ * banned address still reaches the sign-in door (SignInDoor) unless it also
+ * sends a scanner user-agent, so one shared address cannot lock out a store.
+ * Counting a hit or storing a ban is bookkeeping: when the store refuses it,
+ * the failure goes to the app log ($errors) and the request carries on, so a
+ * probe can never turn its own 404 into a server error.
  */
 final class ProbeShield
 {
     public function __construct(
         private readonly ProbeBanStore $bans,
         private readonly LoggerInterface $logger,
+        private readonly LoggerInterface $errors,
     ) {
     }
 
@@ -28,7 +34,7 @@ final class ProbeShield
             return $probe;
         }
         if ($request->address !== '' && $this->bans->banned($request->address)) {
-            return true;
+            return !SignInDoor::matches($request) || ScannerAgent::matches($request->trace->userAgent);
         }
         if (ScannerAgent::matches($request->trace->userAgent)) {
             $this->ban($request);
@@ -55,7 +61,14 @@ final class ProbeShield
         if ($request->address === '') {
             return;
         }
-        if ($this->bans->hit($request->address, $request->trace->userAgent, $request->path)) {
+        try {
+            $banned = $this->bans->hit($request->address, $request->trace->userAgent, $request->path);
+        } catch (\PDOException | \RuntimeException $error) {
+            $this->storeFailed('the probe hit was not stored', $request, $error);
+
+            return;
+        }
+        if ($banned) {
             $this->logger->info('probe banned', MissLog::context($request, 'streak'));
         }
     }
@@ -65,8 +78,24 @@ final class ProbeShield
         if ($request->address === '') {
             return;
         }
-        if ($this->bans->insertBan($request->address, 'scanner', $request->trace->userAgent, $request->path)) {
+        try {
+            $banned = $this->bans->insertBan($request->address, 'scanner', $request->trace->userAgent, $request->path);
+        } catch (\PDOException | \RuntimeException $error) {
+            $this->storeFailed('the probe ban was not stored', $request, $error);
+
+            return;
+        }
+        if ($banned) {
             $this->logger->info('probe banned', MissLog::context($request, 'scanner'));
         }
+    }
+
+    private function storeFailed(string $message, Request $request, \Throwable $error): void
+    {
+        $this->errors->error($message, [
+            'address' => $request->address,
+            'path' => $request->path,
+            'error' => $error->getMessage(),
+        ]);
     }
 }

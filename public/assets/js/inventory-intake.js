@@ -15,6 +15,9 @@
     const storeDefault = document.getElementById('store_take_default');
     const intake = document.getElementById('intake_on');
     const expires = document.getElementById('expires_on');
+    const placement = document.getElementById('placement');
+    const vendorField = document.getElementById('vendor_field');
+    const storeTakeField = document.getElementById('store_take_field');
     const vendorsUrl = form.getAttribute('data-vendors') || '';
     const floorDays = parseInt(form.getAttribute('data-floor-days') || '', 10);
     let takeDirty = form.getAttribute('data-take-dirty') === '1';
@@ -176,9 +179,35 @@
         paintExpire();
     }
 
+    // A store piece names no vendor and has no store take.
+    function storePiece() {
+        return placement !== null && placement.value === 'store';
+    }
+
+    function paintPlacement() {
+        const store = storePiece();
+        if (vendorField) {
+            vendorField.hidden = store;
+        }
+        if (vendorLabel) {
+            vendorLabel.required = !store;
+        }
+        if (storeTakeField) {
+            storeTakeField.hidden = store;
+        }
+        if (store && vendorError) {
+            vendorError.hidden = true;
+        }
+    }
+
+    if (placement) {
+        placement.addEventListener('change', paintPlacement);
+        paintPlacement();
+    }
+
     if (vendorId && vendorLabel) {
         form.addEventListener('submit', function (event) {
-            if (vendorId.value !== '') {
+            if (vendorId.value !== '' || storePiece()) {
                 return;
             }
             event.preventDefault();

@@ -10,6 +10,9 @@ use RuntimeException;
 /**
  * Probe bans follow platform.probe_rules. platform.probe_hit counts a hit and
  * starts a ban at the limit. platform.probe_ban starts a ban now. Every ban ends.
+ * Every address is stored and looked up by ClientAddress::limitKey(), so an
+ * IPv6 client is banned by its /64 and lifting either the full address or the
+ * listed /64 lifts that one ban.
  */
 final class ProbeBanStore
 {
@@ -24,7 +27,7 @@ final class ProbeBanStore
              WHERE client_address = ?
                AND banned_until > clock_timestamp()'
         );
-        $statement->execute([$address]);
+        $statement->execute([ClientAddress::limitKey($address)]);
 
         return $statement->fetchColumn() !== false;
     }
@@ -36,7 +39,7 @@ final class ProbeBanStore
     {
         return $this->started(
             'SELECT platform.probe_ban(?::text, ?::text, ?::text, ?::text)::text',
-            [$address, $reason, $agent, $path],
+            [ClientAddress::limitKey($address), $reason, $agent, $path],
             'the probe ban was not stored',
         );
     }
@@ -48,7 +51,7 @@ final class ProbeBanStore
     {
         return $this->started(
             'SELECT platform.probe_hit(?::text, ?::text, ?::text)::text',
-            [$address, $agent, $path],
+            [ClientAddress::limitKey($address), $agent, $path],
             'the probe hit was not stored',
         );
     }
@@ -85,6 +88,7 @@ final class ProbeBanStore
 
     public function lift(string $address): bool
     {
+        $address = ClientAddress::limitKey($address);
         $statement = $this->pdo->prepare(
             'DELETE FROM platform.probe_bans WHERE client_address = ?'
         );

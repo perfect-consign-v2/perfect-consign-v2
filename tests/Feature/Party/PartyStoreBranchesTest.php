@@ -154,7 +154,13 @@ final class PartyStoreBranchesTest extends TestCase
         self::assertFalse($usedTransaction);
         $store->addBooth('A2', 'South', null, null, 'South hall', 2500);
         self::assertTrue($usedTransaction);
-        $store->setPayoutMode(self::VENDOR, 'nope');
+        try {
+            $store->setPayoutMode(self::VENDOR, 'nope');
+            self::fail('an unknown payout mode was saved');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('Choose how they get paid.', $error->getMessage());
+        }
+        $store->setPayoutMode(self::VENDOR, 'pay');
         self::assertSame(['pay', self::VENDOR], $payout);
         $store->setPayoutMode(self::VENDOR, 'hold');
         self::assertSame(['hold', self::VENDOR], $payout);
@@ -283,7 +289,7 @@ final class PartyStoreBranchesTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('that vendor is not in this mall');
-        $store->saveVendor(self::VENDOR, new VendorDraft($this->fields(), null));
+        $store->saveVendor(self::VENDOR, new VendorDraft($this->fields(), null), 'pay');
     }
 
     /**

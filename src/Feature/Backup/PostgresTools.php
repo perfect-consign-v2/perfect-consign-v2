@@ -6,6 +6,36 @@ namespace PerfectConsign\Feature\Backup;
 
 final class PostgresTools
 {
+    /** Names compared upper-cased, because Windows keeps them as Path, SystemRoot, and so on. */
+    private const CHILD_VARIABLES = [
+        'PATH',
+        'LANG',
+        'LANGUAGE',
+        'TZ',
+        'HOME',
+        'PGSSLMODE',
+        'PGSSLROOTCERT',
+        'PGSSLCERT',
+        'PGSSLKEY',
+        'PGSSLCRL',
+        'DOCKER_HOST',
+        'DOCKER_CONTEXT',
+        'DOCKER_CONFIG',
+        'DOCKER_CERT_PATH',
+        'DOCKER_TLS_VERIFY',
+        'SYSTEMROOT',
+        'WINDIR',
+        'SYSTEMDRIVE',
+        'TEMP',
+        'TMP',
+        'TMPDIR',
+        'USERPROFILE',
+        'APPDATA',
+        'LOCALAPPDATA',
+        'PROGRAMDATA',
+        'PATHEXT',
+    ];
+
     private bool $refuseTemp = false;
 
     private bool $refuseChmod = false;
@@ -132,17 +162,35 @@ final class PostgresTools
     }
 
     /**
+     * The child gets only what pg_dump, psql, or the docker client needs: where programs live,
+     * the locale and time zone, a home for the docker client config, the Postgres TLS settings,
+     * the docker daemon settings, and what Windows needs to start a process and open a socket.
+     * The site's database, mail, and admin secrets stay in this process. PGPASSWORD is this
+     * connection's password and nothing else.
+     *
+     * @param array<string, string> $parent
+     * @return array<string, string>
+     */
+    public static function childEnvironment(array $parent, string $password): array
+    {
+        $env = [];
+        foreach ($parent as $name => $value) {
+            $upper = strtoupper($name);
+            if (in_array($upper, self::CHILD_VARIABLES, true) || str_starts_with($upper, 'LC_')) {
+                $env[$name] = $value;
+            }
+        }
+        $env['PGPASSWORD'] = $password;
+
+        return $env;
+    }
+
+    /**
      * @return array<string, string>
      */
     private function environment(BackupConnection $connection): array
     {
-        $env = getenv();
-        if (!is_array($env)) {
-            $env = [];
-        }
-        $env['PGPASSWORD'] = $connection->password;
-
-        return $env;
+        return self::childEnvironment(getenv(), $connection->password);
     }
 
     private function psqlBinary(string $pgDump): string

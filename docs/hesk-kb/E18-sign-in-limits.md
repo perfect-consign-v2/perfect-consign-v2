@@ -1,8 +1,8 @@
 ---
 title: Too many sign-in attempts
 category: Platform notes
-hesk: published 2026-11-26
-as_of: 2026-11-25
+hesk: published 2026-11-29
+as_of: 2026-11-28
 ---
 
 # Too many sign-in attempts
@@ -21,11 +21,13 @@ After too many wrong passwords, sign-in says "Too many sign-in attempts. Try aga
 - Forty wrong passwords from one address across any accounts stop that address.
 - Twenty wrong passwords for one account from any addresses stop new browsers for that account.
 - A good sign-in or a password reset starts the count again.
+- An IPv6 address counts as its whole /64 (one home or phone line), so Admin → Sign-ins shows it as `2001:db8:1:2::/64`.
+- Typing the current password to change a password or sign-in email counts the same as a sign-in try.
 
 ## What the screens do
 
 - A refused try shows the same sentence whether the email exists or not, and the password is not checked.
-- The owner and the platform admin get one email the first time an account reaches twenty in a window.
+- The owner and the platform admin get one email the first time an account reaches twenty in a window. At the admin door that email goes out only when the address typed belongs to a platform admin.
 - The Password page lists the browsers that person signed in from, marks This browser, and has Remove.
 - Admin → Sign-ins lists the newest 200 tries, filtered by email, address, and what happened. Click an address to see only it.
 

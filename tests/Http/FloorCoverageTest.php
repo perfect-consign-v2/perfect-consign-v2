@@ -122,6 +122,7 @@ final class FloorCoverageTest extends WebTestCase
         $this->client->post('/' . self::SLUG . '/pos/discard', []);
         $code = 'v' . bin2hex(random_bytes(3));
         $created = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -197,6 +198,7 @@ final class FloorCoverageTest extends WebTestCase
         self::assertSees('Register opened.', $opened);
         $today = $this->match($opened->body, '/name="posting_date"[^>]*max="(\d{4}-\d{2}-\d{2})"/');
         $dropped = $this->client->post('/' . self::SLUG . '/registers/' . $registerId . '/drop', [
+            'form_token' => bin2hex(random_bytes(16)),
             'amount' => '5.00',
             'posting_date' => $today,
         ]);
@@ -433,6 +435,7 @@ final class FloorCoverageTest extends WebTestCase
         } while ($guard < 20);
         $code = 'v' . bin2hex(random_bytes(3));
         $created = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
@@ -495,6 +498,7 @@ final class FloorCoverageTest extends WebTestCase
         $this->client->post('/' . self::SLUG . '/pos/new', []);
         $overItem = $this->item($vendor, '15.00');
         $this->client->post('/' . self::SLUG . '/pos/scan', ['scan' => $overItem['code']]);
+        $this->client->post('/' . self::SLUG . '/pos/buyer', ['vendor_id' => $vendor]);
         $over = $this->client->post('/' . self::SLUG . '/pos/tender', [
             'tender_role' => 'vendor_draw',
             'tender_amount' => '12.00',
@@ -573,6 +577,7 @@ final class FloorCoverageTest extends WebTestCase
         $this->client->post('/' . self::SLUG . '/pos/new', []);
         $drawItem = $this->item($vendor, '4.00');
         $this->client->post('/' . self::SLUG . '/pos/scan', ['scan' => $drawItem['code']]);
+        $this->client->post('/' . self::SLUG . '/pos/buyer', ['vendor_id' => $vendor]);
         $drawn = $this->client->post('/' . self::SLUG . '/pos/tender', [
             'tender_role' => 'vendor_draw',
             'tender_amount' => '4.00',
@@ -584,6 +589,7 @@ final class FloorCoverageTest extends WebTestCase
         $this->client->post('/' . self::SLUG . '/pos/new', []);
         $buyerCode = 'b' . $code;
         $buyer = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $buyerCode,
             'first_name' => 'Bea',
             'last_name' => $buyerCode,
@@ -692,6 +698,7 @@ final class FloorCoverageTest extends WebTestCase
     {
         $code = 'v' . bin2hex(random_bytes(3));
         $page = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,

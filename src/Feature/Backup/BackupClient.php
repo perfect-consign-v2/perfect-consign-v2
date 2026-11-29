@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Backup;
 
+/**
+ * The owner download. It withholds every owner's password hash (OwnerSecrets::Withheld).
+ */
 final class BackupClient
 {
     /** @var null|\Closure(BackupConnection, string): BackupFile */
@@ -37,7 +40,7 @@ final class BackupClient
             return ($this->create)($connection, $slug);
         }
 
-        return $this->archives->create($connection, $slug);
+        return $this->archives->create($connection, $slug, OwnerSecrets::Withheld);
     }
 
     public function send(BackupFile $file): bool

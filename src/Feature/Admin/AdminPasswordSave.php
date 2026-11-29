@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Admin;
 
 use PerfectConsign\Bootstrap\SignInGate;
+use PerfectConsign\Bootstrap\SignInLocked;
 use PDO;
 
 /**
@@ -20,9 +21,29 @@ final class AdminPasswordSave
     }
 
     /**
+     * The current password a signed-in admin re-enters, checked through the
+     * sign-in gate as an admin sign-in: a wrong one counts against the same
+     * pair, address, and account limits, and a locked account is refused.
+     */
+    public function confirmCurrent(
+        string $email,
+        #[\SensitiveParameter] string $current,
+        #[\SensitiveParameter] string $hash,
+    ): void {
+        try {
+            $right = $this->gate->attemptAdmin($email, $current, static fn (): string => $hash);
+        } catch (SignInLocked $locked) {
+            throw new \InvalidArgumentException(SignInGate::LOCKED, 0, $locked);
+        }
+        if (!$right) {
+            throw new \InvalidArgumentException('That password is wrong.');
+        }
+    }
+
+    /**
      * @return string the new credentials version
      */
-    public function save(string $adminId, string $email, string $hash): string
+    public function save(string $adminId, string $email, #[\SensitiveParameter] string $hash): string
     {
         $update = $this->pdo->prepare(
             'UPDATE platform.admins

@@ -33,7 +33,7 @@ final class LetterMailboxTest extends TestCase
             $mailbox = new LetterMailbox(
                 new ReceiptMailSettings($statements),
                 $mail,
-                new GmailSender(new PlatformOperatorNotice($this->silentLog())),
+                new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
             );
             self::assertTrue($mailbox->ready());
         } finally {
@@ -69,7 +69,7 @@ final class LetterMailboxTest extends TestCase
             $mailbox = new LetterMailbox(
                 new ReceiptMailSettings($statements),
                 $mail,
-                new GmailSender(new PlatformOperatorNotice($this->silentLog())),
+                new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
             );
             self::assertFalse($mailbox->ready());
         } finally {
@@ -99,7 +99,7 @@ final class LetterMailboxTest extends TestCase
         $mailbox = new LetterMailbox(
             new ReceiptMailSettings($statements),
             $mail,
-            new GmailSender(new PlatformOperatorNotice($this->silentLog())),
+            new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
         );
         self::assertFalse($mailbox->ready());
     }

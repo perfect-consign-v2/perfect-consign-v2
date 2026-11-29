@@ -31,7 +31,7 @@ final class VendorLetterJobTest extends TestCase
             new LoginRefusalMailbox(
                 new ReceiptMailSettings($this->createStub(Statements::class)),
                 new OutboundMail($this->createStub(LoggerInterface::class)),
-                new GmailSender(new PlatformOperatorNotice($this->createStub(LoggerInterface::class))),
+                new GmailSender(new PlatformOperatorNotice($this->createStub(LoggerInterface::class)), $this->createStub(LoggerInterface::class)),
             ),
             new MailBounce($statements),
             $this->createStub(LoggerInterface::class),

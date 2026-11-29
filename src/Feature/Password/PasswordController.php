@@ -19,6 +19,7 @@ final class PasswordController
         private readonly Actor $actor,
         private readonly JournalAudit $audit,
         private readonly SignInDevices $devices,
+        private readonly EmailChangeRequest $emailChanges,
     ) {
     }
 
@@ -57,16 +58,23 @@ final class PasswordController
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
         $request = $this->app->request();
-        $email = $request->field('email');
         try {
-            $this->saveEmail($tenant, $request->raw('current_password'), $email);
+            $email = $this->emailChanges->ask($tenant, [
+                'kind' => $this->kind(),
+                'id' => $this->account(),
+                'username' => $this->actor->username(),
+                'email' => $this->accounts->shown($tenant, $this->actor->role(), $this->account()),
+            ], $request->raw('current_password'), $request->field('email'), $request->origin);
+            $this->audit->record('email.change_request', 'account', $this->account());
         } catch (\InvalidArgumentException $error) {
             $this->render($tenant, $error->getMessage());
 
             return;
         }
-        $this->app->signOut();
-        $this->app->redirect($this->signInPath($email), 'Sign-in email saved. Sign in with your new email.');
+        $this->app->redirect(
+            '/' . $tenant->slug . '/password',
+            'Check ' . $email . ' for a link to confirm it. Your sign-in email stays the same until then.',
+        );
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/password/devices/remove', ['POST'])]
@@ -87,14 +95,29 @@ final class PasswordController
         );
     }
 
-    private function changed(TenantRecord $tenant, string $current, string $next, string $confirm): void
-    {
+    /**
+     * The current password goes through the sign-in gate first, in its own
+     * transaction, so a wrong one stays counted; then the change and its
+     * audit row commit together.
+     */
+    private function changed(
+        TenantRecord $tenant,
+        #[\SensitiveParameter] string $current,
+        #[\SensitiveParameter] string $next,
+        #[\SensitiveParameter] string $confirm,
+    ): void {
         $account = $this->actor->account();
-        $this->audit->within(function () use ($tenant, $account, $current, $next, $confirm): void {
-            if ($this->actor->role() === 'owner') {
-                $this->passwords->changeOwner($tenant, $account, $current, $next, $confirm);
+        $owner = $this->actor->role() === 'owner';
+        if ($owner) {
+            $this->passwords->confirmOwner($tenant, $account, $this->actor->username(), $current);
+        } else {
+            $this->passwords->confirmStaff($tenant, $account, $this->actor->username(), $current);
+        }
+        $this->audit->within(function () use ($tenant, $account, $owner, $next, $confirm): void {
+            if ($owner) {
+                $this->passwords->changeOwner($tenant, $account, $next, $confirm);
             } else {
-                $this->passwords->changeStaff($tenant, $account, $current, $next, $confirm);
+                $this->passwords->changeStaff($tenant, $account, $next, $confirm);
             }
             $this->audit->record('password.change', 'account', $this->actor->account());
         });
@@ -110,15 +133,9 @@ final class PasswordController
         return '/?email=' . rawurlencode($email);
     }
 
-    private function saveEmail(TenantRecord $tenant, string $current, string $email): void
+    private function kind(): string
     {
-        $account = $this->account();
-        if ($this->actor->role() === 'owner') {
-            $this->passwords->emailOwner($tenant, $account, $current, $email);
-
-            return;
-        }
-        $this->passwords->emailStaff($tenant, $account, $current, $email);
+        return $this->actor->role() === 'owner' ? 'owner' : 'staff';
     }
 
     private function account(): string

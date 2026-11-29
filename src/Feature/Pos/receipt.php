@@ -29,12 +29,14 @@ use PerfectConsign\Shared\Scalar\RowValue;
 $lines = $receipt['lines'];
 $tenders = $receipt['tenders'];
 $voided = $receipt['voided'] === true;
+$returned = false;
 $items = 0;
 $tax = 0;
 foreach ($lines as $line) {
     $quantity = RowValue::integer($line['quantity']);
     $items += RowValue::integer($line['price']) * ($quantity > 0 ? $quantity : 1);
     $tax += RowValue::integer($line['tax']);
+    $returned = $returned || $line['returned'] === true;
 }
 $discount = RowValue::integer($receipt['discount']);
 $round = RowValue::integer($receipt['round']);
@@ -142,7 +144,9 @@ $roundText = $round > 0 ? '+' . View::money($round) : View::money($round);
                     </form>
                 <?php endforeach; ?>
                 <div class="row wrap gap-2">
-                    <button class="btn" type="button" data-open-modal="void-ticket">Void ticket</button>
+                    <?php if (!$returned): ?>
+                        <button class="btn" type="button" data-open-modal="void-ticket">Void ticket</button>
+                    <?php endif; ?>
                     <a class="btn" href="/<?= View::text($slug) ?>/journals/<?= View::text($receipt['journal_id']) ?>">Posted entry</a>
                 </div>
             </div>

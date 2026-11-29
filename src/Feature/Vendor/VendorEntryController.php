@@ -8,6 +8,7 @@ use PerfectApp\Routing\Route;
 use PerfectApp\Session\Session;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 
 final class VendorEntryController
@@ -43,7 +44,7 @@ final class VendorEntryController
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/consignor/enter/([0-9a-f]{64})', ['GET'])]
-    public function confirm(string $slug, string $token): void
+    public function confirm(string $slug, #[\SensitiveParameter] string $token): void
     {
         $tenant = $this->requirePortal($slug);
         $this->app->show('Feature/Vendor/confirm', [
@@ -55,7 +56,7 @@ final class VendorEntryController
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/consignor/enter/([0-9a-f]{64})', ['POST'])]
-    public function redeem(string $slug, string $token): void
+    public function redeem(string $slug, #[\SensitiveParameter] string $token): void
     {
         $tenant = $this->requirePortal($slug);
         $this->app->checkCsrf();
@@ -97,7 +98,13 @@ final class VendorEntryController
     {
         $tenant = $this->requirePortal($slug);
         $this->app->checkCsrf();
-        $this->portal->prefer($tenant, $this->vendor($slug), $this->app->request()->field('payout_mode'));
+        try {
+            $this->portal->prefer($tenant, $this->vendor($slug), $this->app->request()->field('payout_mode'));
+        } catch (DatabaseRefusal $refusal) {
+            $this->app->redirect('/' . $slug . '/consignor', null, $this->app->catchRefusal($refusal));
+        } catch (\InvalidArgumentException $error) {
+            $this->app->redirect('/' . $slug . '/consignor', null, $error->getMessage());
+        }
         $this->app->redirect('/' . $slug . '/consignor', 'Payout preference saved.');
     }
 

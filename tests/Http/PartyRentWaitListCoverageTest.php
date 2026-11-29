@@ -120,6 +120,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         $this->client->get('/' . self::SLUG . '/booths/' . $boothId . '/edit');
 
         $dates = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -128,6 +129,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         ]);
         self::assertSees('an agreement end cannot be before its start', $dates);
         $badDay = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -135,6 +137,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         ]);
         self::assertSees('an agreement date is YYYY-MM-DD', $badDay);
         $leap = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -142,6 +145,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         ]);
         self::assertSees('an agreement date is YYYY-MM-DD', $leap);
         $phone = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -149,6 +153,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         ]);
         self::assertSees('that phone is too long', $phone);
         $email = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -156,12 +161,14 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         ]);
         self::assertSees('that email is not an email address', $email);
         $nameless = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => '',
             'last_name' => $tag,
         ]);
         self::assertSees('a first name is required', $nameless);
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => 'Dee',
             'last_name' => $tag,
@@ -172,6 +179,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         $edit = $this->client->get('/' . self::SLUG . '/vendors/' . $vendorId . '/edit');
         self::assertSees('Overridden', $edit);
         $badSave = $this->client->post('/' . self::SLUG . '/vendors/' . $vendorId, [
+            'payout_mode' => 'pay',
             'code' => 'd' . $tag,
             'first_name' => '',
             'last_name' => $tag,
@@ -336,6 +344,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         $tag = bin2hex(random_bytes(3));
         $this->saveMoney(false);
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'h' . $tag,
             'first_name' => 'Hal',
             'last_name' => $tag,
@@ -417,6 +426,7 @@ final class PartyRentWaitListCoverageTest extends WebTestCase
         $this->activateRegister();
         $this->saveMoney(false);
         $vendor = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'r' . $tag,
             'first_name' => 'Ray',
             'last_name' => $tag,

@@ -10,12 +10,8 @@ use PerfectConsign\Shared\Http\View;
 /** @var array{seed: string, bits: int} $proof */
 /** @var string $storeName */
 /** @var string $email */
-/** @var string $password */
-/** @var string $passwordConfirm */
 $storeName = is_string($storeName ?? null) ? $storeName : '';
 $email = is_string($email ?? null) ? $email : '';
-$password = is_string($password ?? null) ? $password : '';
-$passwordConfirm = is_string($passwordConfirm ?? null) ? $passwordConfirm : '';
 ?>
 <div class="login-wrap">
     <div class="panel">
@@ -57,11 +53,11 @@ $passwordConfirm = is_string($passwordConfirm ?? null) ? $passwordConfirm : '';
                         </div>
                         <div class="field">
                             <label for="password">Password</label>
-                            <?php View::requiredPasswordField(id: 'password', name: 'password', minlength: 8, autocomplete: 'new-password', value: $password); ?>
+                            <?php View::requiredPasswordField(id: 'password', name: 'password', minlength: 8, autocomplete: 'new-password'); ?>
                         </div>
                         <div class="field">
                             <label for="password_confirm">Confirm password</label>
-                            <?php View::requiredPasswordField(id: 'password_confirm', name: 'password_confirm', minlength: 8, autocomplete: 'new-password', value: $passwordConfirm); ?>
+                            <?php View::requiredPasswordField(id: 'password_confirm', name: 'password_confirm', minlength: 8, autocomplete: 'new-password'); ?>
                         </div>
                         <p class="muted text-sm" data-proof-status aria-live="polite">Your browser is checking that you are a person. This takes a moment.</p>
                     </div>

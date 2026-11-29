@@ -6,16 +6,37 @@ namespace PerfectConsign\Shared\Http;
 
 final class EnvFile
 {
+    /** Loads every key: the command-line tools, which run as the operator. */
     public static function apply(string $path): void
     {
+        self::put(self::parse(self::read($path)));
+    }
+
+    /** Loads only the keys the web process may hold (EnvScope). */
+    public static function applyWeb(string $path): void
+    {
+        self::put(EnvScope::web(self::parse(self::read($path))));
+    }
+
+    private static function read(string $path): string
+    {
         if (!is_file($path)) {
-            return;
+            return '';
         }
         $contents = file_get_contents($path);
         if ($contents === false) {
             throw new \RuntimeException('the env file could not be read: ' . $path);
         }
-        foreach (self::parse($contents) as $key => $value) {
+
+        return $contents;
+    }
+
+    /**
+     * @param array<string, string> $vars
+     */
+    private static function put(array $vars): void
+    {
+        foreach ($vars as $key => $value) {
             if (getenv($key) !== false) {
                 continue;
             }
@@ -67,8 +88,13 @@ final class EnvFile
         return [$key, self::value(substr($trimmed, $separator + 1))];
     }
 
+    /**
+     * The value after `=`. Blanks between `=` and the value are not part of
+     * it, so `KEY = "secret"` is the quoted value `secret`, not `"secret"`.
+     */
     private static function value(string $raw): string
     {
+        $raw = ltrim($raw, " 	");
         if ($raw === '') {
             return '';
         }

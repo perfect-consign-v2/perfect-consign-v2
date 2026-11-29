@@ -39,6 +39,7 @@ final class ExpireDeskTest extends WebTestCase
         $tag = bin2hex(random_bytes(3));
         $vendorCode = 'v' . $tag;
         $created = $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $vendorCode,
             'first_name' => 'Expire',
             'last_name' => $tag,
@@ -78,6 +79,8 @@ final class ExpireDeskTest extends WebTestCase
         self::assertSees('Return me ' . $tag, $desk);
         self::assertSees('Donate me ' . $tag, $desk);
         self::assertSees('Buy me ' . $tag, $desk);
+        // The database dates a disposition on the mall's today; the desk sends no date.
+        self::assertStringNotContainsString('name="posted_on"', $desk->body);
 
         $returnId = HtmlPage::taggedId($desk->body, 'tr', 'item', 'Return me ' . $tag);
         $donateId = HtmlPage::taggedId($desk->body, 'tr', 'item', 'Donate me ' . $tag);
@@ -85,7 +88,6 @@ final class ExpireDeskTest extends WebTestCase
 
         $returned = $this->client->post('/' . $slug . '/inventory/' . $returnId . '/dispose', [
             'kind' => 'return',
-            'posted_on' => '2026-10-01',
             'form_token' => bin2hex(random_bytes(16)),
             'amount' => '12.00',
         ]);
@@ -93,7 +95,6 @@ final class ExpireDeskTest extends WebTestCase
 
         $donated = $this->client->post('/' . $slug . '/inventory/' . $donateId . '/dispose', [
             'kind' => 'donate',
-            'posted_on' => '2026-10-01',
             'form_token' => bin2hex(random_bytes(16)),
             'amount' => '12.00',
         ]);
@@ -101,7 +102,6 @@ final class ExpireDeskTest extends WebTestCase
 
         $bought = $this->client->post('/' . $slug . '/inventory/' . $buyId . '/buy', [
             'kind' => 'buy',
-            'posted_on' => '2026-10-01',
             'form_token' => bin2hex(random_bytes(16)),
             'amount' => '5.00',
         ]);

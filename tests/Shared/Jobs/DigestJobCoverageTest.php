@@ -32,13 +32,9 @@ final class DigestJobCoverageTest extends TestCase
         ]);
         $pdo->pushPrepare('SELECT 1 AS sent', [['sent' => '1']]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('vendor_payable', [['total' => '0']]);
-        $pdo->pushPrepare('booth_rent_receivable', [['total' => '-5']]);
-        $pdo->pushPrepare('vendor_receivable', [['total' => '0']]);
+        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, -5)]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('vendor_payable', [['total' => '2500']]);
-        $pdo->pushPrepare('booth_rent_receivable', [['total' => '10']]);
-        $pdo->pushPrepare('vendor_receivable', [['total' => '0']]);
+        $pdo->pushPrepare('stall_payout_quote', [$this->quote(2500, 10)]);
         try {
             $this->job($pdo)->digest('mall', '2026-11-08');
             $body = file_get_contents($file);
@@ -62,13 +58,9 @@ final class DigestJobCoverageTest extends TestCase
             ['id' => 'v-due', 'email' => 'due@example.test', 'name' => 'Due'],
         ]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('vendor_payable', [['total' => '0']]);
-        $pdo->pushPrepare('booth_rent_receivable', [['total' => '0']]);
-        $pdo->pushPrepare('vendor_receivable', [['total' => '0']]);
+        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, 0)]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('vendor_payable', [['total' => '0']]);
-        $pdo->pushPrepare('booth_rent_receivable', [['total' => '1500']]);
-        $pdo->pushPrepare('vendor_receivable', [['total' => '0']]);
+        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, 1500)]);
         try {
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('a letter is still waiting to be sent');
@@ -121,8 +113,26 @@ final class DigestJobCoverageTest extends TestCase
         $pdo = new ScriptPdo();
         $pdo->onQuery('vendor_weekly_mail_enabled', [['vendor_weekly_mail_enabled' => true]]);
         $pdo->onQuery('FROM vendors', $vendors);
+        $pdo->onQuery('rent_cycle_day', [['rent_cycle_day' => 1]]);
 
         return $pdo;
+    }
+
+    /**
+     * One stall_payout_quote row: the database owns the letter's payable and rent.
+     *
+     * @return array<string, int|bool>
+     */
+    private function quote(int $payable, int $rent): array
+    {
+        return [
+            'payable' => $payable,
+            'rent' => $rent,
+            'check_amount' => 0,
+            'owe_amount' => 0,
+            'settled_minor' => 0,
+            'rent_from_sales' => false,
+        ];
     }
 
     private function job(ScriptPdo $pdo): DigestJob

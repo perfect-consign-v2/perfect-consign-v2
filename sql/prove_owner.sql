@@ -44,6 +44,53 @@ BEGIN
             NULL;
     END;
 
+    BEGIN
+        INSERT INTO staff (username, display_name, password_hash, role)
+        VALUES ('owner', 'Shadow', repeat('h', 20), 'cashier');
+        RAISE EXCEPTION 'a staff sign-in name equal to an owner name was accepted';
+    EXCEPTION
+        WHEN unique_violation THEN
+            NULL;
+    END;
+
+    INSERT INTO staff (username, display_name, password_hash, role)
+    VALUES ('proof-clerk', 'Clerk', repeat('h', 20), 'cashier');
+    BEGIN
+        INSERT INTO platform.owners (id, tenant_id, username, password_hash)
+        VALUES ('01900000-0000-7000-8000-00000000c007', mall_id, 'proof-clerk', 'hash');
+        RAISE EXCEPTION 'an owner sign-in name equal to a staff name was accepted';
+    EXCEPTION
+        WHEN unique_violation THEN
+            NULL;
+    END;
+    BEGIN
+        UPDATE platform.owners SET username = 'proof-clerk' WHERE id = other_id;
+        RAISE EXCEPTION 'an owner was renamed onto a staff name';
+    EXCEPTION
+        WHEN unique_violation THEN
+            NULL;
+    END;
+    DELETE FROM staff WHERE username = 'proof-clerk';
+
+    INSERT INTO platform.password_resets (tenant_id, account_kind, account_id, token_hash, expires_at)
+    VALUES (mall_id, 'owner', first_id, repeat('a', 64), clock_timestamp() + interval '30 minutes');
+    UPDATE platform.owners SET email = 'proof-owner@example.test' WHERE id = first_id;
+    IF EXISTS (
+        SELECT 1 FROM platform.password_resets
+        WHERE account_id = first_id AND token_hash = repeat('a', 64) AND used_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'a reset link survived a sign-in email change';
+    END IF;
+    INSERT INTO platform.password_resets (tenant_id, account_kind, account_id, token_hash, expires_at)
+    VALUES (mall_id, 'owner', first_id, repeat('b', 64), clock_timestamp() + interval '30 minutes');
+    UPDATE platform.owners SET password_hash = 'hash-2' WHERE id = first_id;
+    IF EXISTS (
+        SELECT 1 FROM platform.password_resets
+        WHERE account_id = first_id AND token_hash = repeat('b', 64) AND used_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'a reset link survived a password change';
+    END IF;
+
     SET LOCAL ROLE stall_app;
     IF (SELECT count(*) FROM platform.owners WHERE tenant_id = mall_id) <> 2 THEN
         RAISE EXCEPTION 'stall_app could not read the owners';

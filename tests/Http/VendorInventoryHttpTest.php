@@ -649,6 +649,7 @@ final class VendorInventoryHttpTest extends WebTestCase
             'code' => $code,
             'first_name' => $first,
             'last_name' => $code,
+            'payout_mode' => 'pay',
             'store_take' => $take,
         ];
         if ($email !== '') {

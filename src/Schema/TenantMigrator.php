@@ -24,7 +24,7 @@ final class TenantMigrator
             $schema = $this->tenantSchema($slug);
             $this->searchPath($schema);
             if (!$this->record->ready($schema)) {
-                $found = $this->pdo->query('SELECT to_regclass(' . $this->pdo->quote($schema . '.journals') . ')');
+                $found = $this->pdo->query('SELECT pg_catalog.to_regclass(' . $this->pdo->quote($schema . '.journals') . ')');
                 $journals = $found === false ? false : $found->fetchColumn();
                 if (is_string($journals) && $journals !== '') {
                     throw new RuntimeException('tenant ' . $slug . ' was built by an older schema; create a new database');
@@ -90,6 +90,7 @@ final class TenantMigrator
             $this->pdo->exec($this->catalog->rewrite($this->catalog->read($file), $schema, $role));
             $this->record->stamp($schema, [$file]);
             $this->grantRead($schema, $role);
+            $this->pdo->prepare('SELECT platform.seal_tenant(?)')->execute([$schema]);
         }, $file);
     }
 

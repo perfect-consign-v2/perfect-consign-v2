@@ -8,6 +8,9 @@ on:
     - cron: '0 7 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   surface:
     runs-on: ubuntu-latest
@@ -22,8 +25,8 @@ jobs:
       STALL_BACKUP_PASSWORD: ci-backup-password
       STALL_WORKER_PASSWORD: ci-worker-password
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
           extensions: pdo_pgsql, zip, curl, sockets
@@ -42,7 +45,7 @@ jobs:
         run: php bin/enable-stall-app.php
       - name: Install Chrome
         id: setup-chrome
-        uses: browser-actions/setup-chrome@v1
+        uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1.7.3
       - name: Safe form surface crawl
         run: composer test:surface-mutate
       - name: Browser JS surface clicks

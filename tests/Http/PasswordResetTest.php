@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Http;
 
+use PerfectConsign\Feature\Password\EmailChanges;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Tests\Support\ProbeMall;
+use PerfectConsign\Tests\Support\FormClient;
 use PerfectConsign\Tests\Support\WebTestCase;
 
 final class PasswordResetTest extends WebTestCase
@@ -17,7 +19,7 @@ final class PasswordResetTest extends WebTestCase
     // request( redeem( deliver( letter( replace( identity( clear( username( send( file( smtp(
     // settings( text( raw( port( unsafe( command( expect( read( write( payload( show( change(
     // saveEmail( account( render( form( submit( replaceCashier( credentialsMatch( mailFile( environment( clearMailbox( mailbox(
-    // signInPath( signOut(
+    // signInPath( signOut( ask( pending( confirm( refuseTaken( ready( kind( store( write(
     public function testAWrongCurrentPasswordIsRefused(): void
     {
         $client = self::client();
@@ -83,12 +85,12 @@ final class PasswordResetTest extends WebTestCase
         $cashier = self::client();
         $cashier->signIn($slug, $username, 'cashier-next');
         $cashier->get('/' . $slug . '/password');
-        $staffEmail = $cashier->post('/' . $slug . '/password/email', [
-            'current_password' => 'cashier-next',
-            'email' => $username . '-new@example.com',
+        $taken = $owner->post('/' . $slug . '/password/email', [
+            'current_password' => ProbeMall::PASSWORD,
+            'email' => $email,
         ]);
-        self::assertSees('Sign-in email saved. Sign in with your new email.', $staffEmail);
-        self::assertSees('Sign in', $staffEmail);
+        self::assertSees('That email is already used on another sign-in.', $taken);
+        $this->moveEmail($cashier, $slug, 'cashier-next', $email, $username . '-new@example.com');
         $cashier->signInByEmail($username . '-new@example.com', 'cashier-next');
         $refused = $cashier->post('/' . $slug . '/password', [
             'current_password' => 'not-the-password',
@@ -153,19 +155,12 @@ final class PasswordResetTest extends WebTestCase
         ]);
         self::assertSees('That password is wrong.', $mismatch);
 
-        $emailPage = $owner->post('/' . $slug . '/password/email', [
+        $unchanged = $owner->post('/' . $slug . '/password/email', [
             'current_password' => ProbeMall::PASSWORD,
-            'email' => 'owner@example.com',
+            'email' => ProbeMall::EMAIL,
         ]);
-        self::assertSees('Sign-in email saved. Sign in with your new email.', $emailPage);
-        self::assertSees('Sign in', $emailPage);
-        $blankLogin = $owner->post('/' . $slug . '/password/email', [
-            'current_password' => ProbeMall::PASSWORD,
-            'email' => 'not-an-email',
-        ]);
-        self::assertSees('Sign in', $blankLogin);
-
-        $owner->signInByEmail('owner@example.com', ProbeMall::PASSWORD);
+        self::assertSees('That is already your sign-in email.', $unchanged);
+        $this->moveEmail($owner, $slug, ProbeMall::PASSWORD, ProbeMall::EMAIL, 'owner@example.com');
         $blank = $owner->post('/' . $slug . '/password/email', [
             'current_password' => ProbeMall::PASSWORD,
             'email' => 'not-an-email',
@@ -185,11 +180,7 @@ final class PasswordResetTest extends WebTestCase
 
         $owner->signInByEmail('owner@example.com', $temporary);
         try {
-            $restoredEmail = $owner->post('/' . $slug . '/password/email', [
-                'current_password' => $temporary,
-                'email' => ProbeMall::EMAIL,
-            ]);
-            self::assertSees('Sign-in email saved. Sign in with your new email.', $restoredEmail);
+            $this->moveEmail($owner, $slug, $temporary, 'owner@example.com', ProbeMall::EMAIL);
             $owner->signInByEmail(ProbeMall::EMAIL, $temporary);
             $restored = $owner->post('/' . $slug . '/password', [
                 'current_password' => $temporary,
@@ -200,10 +191,7 @@ final class PasswordResetTest extends WebTestCase
         } catch (\Throwable $error) {
             $fix = self::client();
             $fix->signInByEmail('owner@example.com', $temporary);
-            $fix->post('/' . $slug . '/password/email', [
-                'current_password' => $temporary,
-                'email' => ProbeMall::EMAIL,
-            ]);
+            $this->moveEmail($fix, $slug, $temporary, 'owner@example.com', ProbeMall::EMAIL);
             $fix->signInByEmail(ProbeMall::EMAIL, $temporary);
             $fix->post('/' . $slug . '/password', [
                 'current_password' => $temporary,
@@ -217,6 +205,43 @@ final class PasswordResetTest extends WebTestCase
         self::assertSame(200, $home->status);
         self::assertStringNotContainsString('That username or password is wrong.', $home->body);
         self::assertStringNotContainsString('That email or password is wrong.', $home->body);
+    }
+
+    /**
+     * Asks for a new sign-in email, follows the mailed link, and confirms it.
+     * The old address keeps working until the link is used; a second account
+     * cannot use the link; a used link is spent.
+     */
+    private function moveEmail(FormClient $client, string $slug, string $password, string $from, string $to): void
+    {
+        self::clearMailbox();
+        $asked = $client->post('/' . $slug . '/password/email', [
+            'current_password' => $password,
+            'email' => $to,
+        ]);
+        self::assertSees('Check ' . $to . ' for a link to confirm it.', $asked);
+        $mail = self::mailbox();
+        self::assertStringContainsString($to, $mail);
+        self::assertStringContainsString('Your sign-in email may change', $mail);
+        self::assertStringContainsString($from, $mail);
+        $token = $this->match($mail, '#/email-change/([A-Za-z0-9_-]{43})#');
+        $still = $client->get('/' . $slug . '/password');
+        self::assertSees($from, $still);
+
+        if ($from !== ProbeMall::EMAIL && $to !== ProbeMall::EMAIL) {
+            $stranger = self::client();
+            $stranger->signIn($slug, ProbeMall::USERNAME, ProbeMall::PASSWORD);
+            self::assertSees(EmailChanges::EXPIRED, $stranger->get('/' . $slug . '/email-change/' . $token));
+        }
+
+        $page = $client->get('/' . $slug . '/email-change/' . $token);
+        self::assertSees('Use this email', $page);
+        self::assertSees($to, $page);
+        $done = $client->post('/' . $slug . '/email-change/' . $token, []);
+        self::assertSees('Sign-in email changed. Sign in with your new email.', $done);
+        self::assertSees('Sign in', $done);
+        $client->signInByEmail($to, $password);
+        self::assertSees(EmailChanges::EXPIRED, $client->get('/' . $slug . '/email-change/' . $token));
     }
 
     private function match(string $html, string $pattern): string

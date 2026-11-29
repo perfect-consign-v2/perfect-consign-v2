@@ -97,6 +97,27 @@ BEGIN
             RAISE;
         END IF;
     END;
+    UPDATE vendors SET payout_mode = 'credit_only' WHERE id = '01900000-0000-7000-8000-000000000101';
+    BEGIN
+        PERFORM public.stall_vendor_prefer('pay');
+        RAISE EXCEPTION 'a consignor left store credit only for a check';
+    EXCEPTION WHEN SQLSTATE '23514' THEN
+        IF SQLERRM IS DISTINCT FROM 'store credit only is set by the store' THEN
+            RAISE;
+        END IF;
+    END;
+    BEGIN
+        PERFORM public.stall_vendor_prefer('hold');
+        RAISE EXCEPTION 'a consignor left store credit only for a hold';
+    EXCEPTION WHEN SQLSTATE '23514' THEN
+        IF SQLERRM IS DISTINCT FROM 'store credit only is set by the store' THEN
+            RAISE;
+        END IF;
+    END;
+    IF (SELECT payout_mode FROM vendors WHERE id = '01900000-0000-7000-8000-000000000101') IS DISTINCT FROM 'credit_only' THEN
+        RAISE EXCEPTION 'store credit only did not stay';
+    END IF;
+    UPDATE vendors SET payout_mode = 'hold' WHERE id = '01900000-0000-7000-8000-000000000101';
     SET LOCAL ROLE stall_vendor;
     BEGIN
         PERFORM count(*) FROM items;

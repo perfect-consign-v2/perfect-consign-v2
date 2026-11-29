@@ -21,7 +21,6 @@ use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
-use PerfectConsign\Feature\Payout\StorePurchase;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\JournalSource;
@@ -56,7 +55,6 @@ final class PayoutRunTest extends TestCase
         $settler = new PayoutSettler($ledger, $payouts, $runs, $lines, $audit, new VendorClawback($ledger, $statements));
         $disburser = new PayoutDisburser($ledger, $payouts, $runs, $lines, new PayoutRunChecks($statements), $audit);
         $reverser = new PayoutReverser($ledger, $statements, $actor, $audit);
-        $purchases = new StorePurchase($ledger);
         $mall = new MallPayoutSettings($statements);
         $parties = new PartyStore(
             $statements,
@@ -107,6 +105,8 @@ final class PayoutRunTest extends TestCase
             self::assertSame($runId, $savedQuote['run_id']);
             $missing = $payouts->missingCharges($runId, $vendorId);
             self::assertSame(1000, $missing[0]['amount'] ?? 0);
+            $stayId = $missing[0]['stay_id'] ?? '';
+            self::assertNotSame('', $stayId);
             $taken = false;
             foreach ($payouts->salesRent($date) as $rentRow) {
                 if ($rentRow['booth_id'] === $boothId && $rentRow['amount_minor'] === 1000) {
@@ -125,19 +125,28 @@ final class PayoutRunTest extends TestCase
             self::assertNotNull($quoted);
             self::assertSame($runId, $quoted['run_id']);
             self::assertSame(1000, $quoted['rent']);
-            $purchase = $purchases->record($vendorId, $date, 2500, 'buy-' . substr($vendorId, 0, 8));
+            $purchaseReference = 'buy-' . substr($vendorId, 0, 8);
+            $purchase = $ledger->post(new JournalDraft(
+                postingKey: 'store-purchase:' . $purchaseReference,
+                postingDate: $date,
+                source: new JournalSource('store_purchase', $vendorId, 'Store purchase'),
+                lines: [
+                    PostedLines::entry($ledger->roleAccount('store_purchases'), 2500, 0, null, null),
+                    PostedLines::entry($ledger->roleAccount('vendor_payable'), 0, 2500, 'vendor', $vendorId),
+                ],
+            ));
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
             $ledger->post(new JournalDraft(
-                postingKey: 'rent-charge:' . $boothId . ':' . substr($date, 0, 7),
+                postingKey: 'rent-charge:' . $stayId . ':' . substr($date, 0, 7),
                 postingDate: $date,
-                source: new JournalSource('rent_charge', $boothId . ':' . substr($date, 0, 7), 'Rent charge'),
+                source: new JournalSource('rent_charge', $stayId . ':' . substr($date, 0, 7), 'Rent charge'),
                 lines: [
-                    PostedLines::entry($ledger->roleAccount('booth_rent_receivable'), 1000, 0, 'booth', $boothId),
+                    PostedLines::entry($ledger->roleAccount('booth_rent_receivable'), 1000, 0, 'stay', $stayId),
                     PostedLines::entry($ledger->roleAccount('rent_revenue'), 0, 1000, null, null),
                 ],
             ));
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
-            self::assertSame(1000, $payouts->boothRent($vendorId)[0]['open_minor'] ?? 0);
+            self::assertSame(1000, $payouts->stayRent($vendorId)[0]['open_minor'] ?? 0);
             $quiet = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(
                 $statements,
@@ -220,56 +229,70 @@ final class PayoutRunTest extends TestCase
             self::assertIsArray($runs->excluded());
             self::assertNotSame([], $runs->history());
             self::assertNotSame('', $purchase);
-            $settler->chargeMissing($runId, $vendorId);
-            $parties->setPayoutMode($vendorId, 'nope');
+            self::assertSame([], $settler->chargeMissing($runId, $vendorId));
+            $parties->setPayoutMode($vendorId, 'hold');
+            self::assertSame('hold', $this->payoutMode($statements, $vendorId));
+            try {
+                $parties->setPayoutMode($vendorId, 'nope');
+                self::fail('an unknown payout mode was saved');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('Choose how they get paid.', $error->getMessage());
+            }
+            self::assertSame('hold', $this->payoutMode($statements, $vendorId));
+            $parties->setPayoutMode($vendorId, 'pay');
         // assignments( row(
             $mall->save(new \PerfectConsign\Feature\Mall\MallPayoutWrite('nope', true, true, 1, true, true, false));
             self::assertSame('both', $mall->getOperatingMode());
             self::assertSame('monthly', $mall->getPayoutCadence());
             self::assertTrue($mall->isRentPrepaid());
-            try {
-                $purchases->record($vendorId, $date, 0, 'zero');
-                self::fail('a zero store purchase was accepted');
-            } catch (\InvalidArgumentException) {
-                self::assertTrue(true);
-            }
-            try {
-                $purchases->record($vendorId, $date, 100, ' ');
-                self::fail('a blank store purchase was accepted');
-            } catch (\InvalidArgumentException) {
-                self::assertTrue(true);
-            }
             // pay( pastWith( lastUndone(
             $singlePayout = new PayoutSingle($statements, $payouts, $settler, $disburser, $lines, $reverser, new VendorClawback($ledger, $statements));
             self::assertNull($singlePayout->lastUndone($vendorId));
             $single = $singlePayout->beginSingle($date);
             $lines->vendorLine($single, $vendorId);
             self::assertSame('', $singlePayout->openSingle($vendorId));
+            $draftStatus = $this->runStatus($statements, $single);
             try {
                 $statements->isolated(function () use ($singlePayout, $single, $date): void {
                     $singlePayout->undo($single, $date, 'mistake');
                 });
                 self::fail('a draft payout was undone');
-            } catch (\PerfectConsign\Ledger\DatabaseRefusal) {
-                self::assertTrue(true);
+            } catch (\PerfectConsign\Ledger\DatabaseRefusal $refusal) {
+                self::assertNotSame('', $refusal->getMessage());
             }
+            self::assertSame($draftStatus, $this->runStatus($statements, $single));
+            self::assertNull($singlePayout->lastUndone($vendorId));
             try {
                 $reverser->reverse($ledger->newId(), $date);
                 self::fail('a missing reversal was accepted');
-            } catch (\InvalidArgumentException) {
-                self::assertTrue(true);
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('that payout journal is not in this mall', $error->getMessage());
             }
             try {
                 $parties->setPayoutMode($ledger->newId(), 'pay');
                 self::fail('a missing vendor mode was accepted');
-            } catch (\InvalidArgumentException) {
-                self::assertTrue(true);
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('that vendor is not in this mall', $error->getMessage());
             }
         } finally {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
         }
+    }
+
+    private function runStatus(Statements $statements, string $runId): string
+    {
+        $rows = $statements->bound('SELECT status FROM payout_runs WHERE id = ?::uuid', [$runId]);
+
+        return RowValue::string($rows[0]['status'] ?? null);
+    }
+
+    private function payoutMode(Statements $statements, string $vendorId): string
+    {
+        $rows = $statements->bound('SELECT payout_mode FROM vendors WHERE id = ?::uuid', [$vendorId]);
+
+        return RowValue::string($rows[0]['payout_mode'] ?? null);
     }
 
     private function assertZeroSheetsStayZero(Statements $statements, string $runId): void

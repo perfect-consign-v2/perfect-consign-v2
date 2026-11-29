@@ -16,6 +16,7 @@ use PerfectConsign\Tests\Support\WebTestCase;
 use PDO;
 use PerfectApp\Logger\FileLogger;
 use PHPUnit\Framework\Attributes\Group;
+use Psr\Log\NullLogger;
 
 #[Group('smoke')]
 final class ProbeBanHttpTest extends WebTestCase
@@ -45,10 +46,26 @@ final class ProbeBanHttpTest extends WebTestCase
         self::assertStringNotContainsString('set-cookie', strtolower($first['headers']));
         self::assertSame($before + 1, substr_count($this->probeLog(), 'probe banned'));
 
-        $second = $this->exchange('/', 'Mozilla/5.0');
-        self::assertSame(404, $second['status']);
-        self::assertSame('', $second['body']);
+        $again = $this->exchange('/', 'Mozilla/5.0 ZAP');
+        self::assertSame(404, $again['status']);
+        self::assertSame('', $again['body']);
         self::assertSame($before + 1, substr_count($this->probeLog(), 'probe banned'));
+    }
+
+    public function testABannedAddressStillReachesTheSignInDoorAndNothingElse(): void
+    {
+        $this->exchange('/', 'Mozilla/5.0 ZAP');
+        self::assertTrue($this->loopbackBanned());
+        foreach (['/', '/forgot', '/' . ProbeMall::SLUG . '/forgot', '/' . ProbeMall::SLUG . '/consignor/enter'] as $door) {
+            $page = $this->exchange($door, 'Mozilla/5.0');
+            self::assertContains($page['status'], [200, 303], $door);
+        }
+        foreach (['/signup', '/' . ProbeMall::SLUG . '/pos', '/' . ProbeMall::SLUG . '/forgot/x', '/wp-login.php'] as $closed) {
+            $page = $this->exchange($closed, 'Mozilla/5.0');
+            self::assertSame(404, $page['status'], $closed);
+            self::assertSame('', $page['body'], $closed);
+        }
+        self::assertSame(404, $this->exchange('/forgot', 'sqlmap/1.8')['status']);
     }
 
     public function testTheTwentiethProbeBansAndAMissingAssetDoesNotCount(): void
@@ -71,7 +88,7 @@ final class ProbeBanHttpTest extends WebTestCase
         $twice = $this->exchange('/xmlrpc.php');
         self::assertSame(404, $twice['status']);
         self::assertTrue($this->loopbackBanned());
-        $after = $this->exchange('/');
+        $after = $this->exchange('/signup');
         self::assertSame(404, $after['status']);
         self::assertSame('', $after['body']);
     }
@@ -173,10 +190,10 @@ final class ProbeBanHttpTest extends WebTestCase
             self::assertStringContainsString('Lifted the ban', $lifted->body);
             self::assertSame($before + 1, $this->liftCount($pdo, $address));
             self::assertFalse($store->banned($address));
-            $shield = new ProbeShield($store, new FileLogger($this->unusedLog()));
+            $shield = new ProbeShield($store, new FileLogger($this->unusedLog()), new NullLogger());
             self::assertFalse($shield->blocked(new Request(
                 'GET',
-                '/',
+                '/signup',
                 [],
                 [],
                 '',

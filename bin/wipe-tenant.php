@@ -144,7 +144,7 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath((string) $argv[0]) === rea
     require_once __DIR__ . '/load-env.php';
     loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
     $slug = $argv[1] ?? '';
-    if (!is_string($slug) || $slug === '' || isset($argv[2])) {
+    if ($slug === '' || isset($argv[2])) {
         fwrite(STDERR, "usage: php bin/wipe-tenant.php <slug>\n");
         exit(1);
     }

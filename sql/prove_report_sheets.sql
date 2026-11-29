@@ -393,8 +393,32 @@ INSERT INTO items (
     0
 );
 
-INSERT INTO item_dispositions (item_id, kind, posted_on)
-VALUES ('01900000-0000-7000-8097-0000000000a6', 'donate', DATE '2097-06-15');
+DO $$
+BEGIN
+    INSERT INTO item_dispositions (item_id, kind, posted_on)
+    VALUES ('01900000-0000-7000-8097-0000000000a6', 'donate', DATE '2097-06-15');
+    RAISE EXCEPTION 'a disposition dated off the mall''s today was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a disposition is dated the mall''s today%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+INSERT INTO item_dispositions (item_id, kind)
+VALUES ('01900000-0000-7000-8097-0000000000a6', 'donate');
+
+DO $$
+BEGIN
+    IF (SELECT posted_on FROM item_dispositions WHERE item_id = '01900000-0000-7000-8097-0000000000a6')
+       IS DISTINCT FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall) THEN
+        RAISE EXCEPTION 'a disposition was not dated the mall''s today';
+    END IF;
+END $$;
+
+-- The report window below is a fixed day, so the owner moves this rolled-back row onto it.
+UPDATE item_dispositions SET posted_on = DATE '2097-06-15'
+WHERE item_id = '01900000-0000-7000-8097-0000000000a6';
 
 UPDATE items SET quantity = 1 WHERE id = '01900000-0000-7000-8097-0000000000a6';
 
@@ -483,8 +507,9 @@ END $$;
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8097-0000000000c1', 'R97', 'Report booth');
 
-INSERT INTO booth_assignments (booth_id, vendor_id, starts_on)
+INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
+    '01900000-0000-7000-8097-0000000000c9',
     '01900000-0000-7000-8097-0000000000c1',
     '01900000-0000-7000-8097-000000000101',
     '2097-05-01'
@@ -505,13 +530,13 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8097-0000000000c2',
     '01900000-0000-7000-8000-000000000001',
-    'rent-charge:01900000-0000-7000-8097-0000000000c1:2097-05',
+    'rent-charge:01900000-0000-7000-8097-0000000000c9:2097-05',
     '2097-05-01',
     '2097-05-01 12:00:00+00',
     '01900000-0000-7000-8097-000000000021',
     'USD',
     'rent_charge',
-    'R97:2097-05',
+    '01900000-0000-7000-8097-0000000000c9:2097-05',
     'May rent',
     3100,
     3100
@@ -525,8 +550,8 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     3100,
     0,
-    'booth',
-    '01900000-0000-7000-8097-0000000000c1'
+    'stay',
+    '01900000-0000-7000-8097-0000000000c9'
 );
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
 VALUES (

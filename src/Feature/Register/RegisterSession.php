@@ -88,8 +88,13 @@ final class RegisterSession
         return $sessionId;
     }
 
-    public function drop(string $registerId, int $amount, string $postingDate): void
+    public function drop(string $registerId, int $amount, string $postingDate, string $token = ''): void
     {
+        $postingKey = 'cash-drop:' . ($token === '' ? $this->ledger->newId() : $token);
+        // The same drop form sent again has already moved that cash.
+        if ($token !== '' && $this->statements->bound('SELECT 1 FROM journals WHERE posting_key = ?', [$postingKey]) !== []) {
+            return;
+        }
         $sessionId = $this->openSessionId($registerId);
         $openedOn = $this->clock->localDate($this->openedAt($registerId));
         if ($openedOn !== '' && $postingDate < $openedOn) {
@@ -97,7 +102,7 @@ final class RegisterSession
         }
         $key = $this->ledger->newId();
         $this->ledger->post(new JournalDraft(
-            postingKey: 'cash-drop:' . $key,
+            postingKey: $postingKey,
             postingDate: $postingDate,
             source: new JournalSource('cash_drop', $key, 'Cash drop'),
             lines: [

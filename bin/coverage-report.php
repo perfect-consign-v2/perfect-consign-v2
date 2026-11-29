@@ -52,17 +52,17 @@ foreach ($dumps as $dump) {
         continue;
     }
     foreach ($raw as $file => $lines) {
-        if (!is_string($file) || !is_array($lines)) {
+        if (!is_string($file) || $file === '' || !is_array($lines)) {
             continue;
         }
         if (!isset($merged[$file])) {
             $merged[$file] = [];
         }
         foreach ($lines as $line => $hits) {
-            if ((!is_int($line) && !is_string($line)) || !is_int($hits)) {
+            $lineNo = (int) $line;
+            if ($lineNo < 1 || !is_int($hits)) {
                 continue;
             }
-            $lineNo = (int) $line;
             $prior = $merged[$file][$lineNo] ?? null;
             if ($prior === null || $hits > $prior) {
                 $merged[$file][$lineNo] = $hits;

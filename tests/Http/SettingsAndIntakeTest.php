@@ -163,6 +163,7 @@ final class SettingsAndIntakeTest extends WebTestCase
 
         $code = 'c' . bin2hex(random_bytes(3));
         $created = $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Cora',
             'last_name' => $code,
@@ -192,6 +193,7 @@ final class SettingsAndIntakeTest extends WebTestCase
         $slug = ProbeMall::SLUG;
         $code = 'p' . bin2hex(random_bytes(3));
         $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Pat',
             'last_name' => $code,

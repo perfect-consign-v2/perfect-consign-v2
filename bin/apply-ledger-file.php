@@ -53,6 +53,9 @@ if ($rows === false) {
     exit(1);
 }
 foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    if (!is_array($row)) {
+        continue;
+    }
     $schema = $row['schema_name'];
     $slug = $row['slug'];
     if (!is_string($schema) || !is_string($slug)) {

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PerfectConsign\Bootstrap\Permission;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Web\ListTable;
 
@@ -17,6 +18,8 @@ $sellerPrefix = is_string($sellerPrefix ?? null) && $sellerPrefix !== ''
     ? $sellerPrefix
     : ($consignmentOnly ? 'consignors' : 'vendors');
 $sellerBase = '/' . $slug . '/' . $sellerPrefix;
+// Adding or editing a seller is the owner's (terms.edit). A manager opens the record.
+$ownerTerms = Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'terms.edit');
 
 $shows = [
     '' => 'All',
@@ -31,7 +34,9 @@ $shows = [
         <h1 class="h1"><?= View::text($partyLabel) ?></h1>
         <p class="muted"><?= $consignmentOnly ? 'Who sells here.' : 'Who sells here, and which booth they hold.' ?></p>
     </div>
+    <?php if ($ownerTerms): ?>
     <a class="btn btn-primary" href="<?= View::text($sellerBase) ?>/new"><svg aria-hidden="true"><use href="#i-plus"></use></svg> New <?= View::text($partyOne) ?></a>
+    <?php endif; ?>
 </div>
 
 <?php if ($stats['vendors'] === 0): ?>
@@ -113,7 +118,7 @@ $shows = [
                         <?php endif; ?>
                         <td><?= View::text($vendor['since']) ?></td>
                         <td><span class="badge <?= View::text($vendor['status_badge']) ?>"><?= View::text($vendor['status_label']) ?></span></td>
-                        <td><a class="btn btn-sm" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/edit">Edit</a></td>
+                        <td><a class="btn btn-sm" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?><?= $ownerTerms ? '/edit' : '' ?>"><?= $ownerTerms ? 'Edit' : 'Open' ?></a></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

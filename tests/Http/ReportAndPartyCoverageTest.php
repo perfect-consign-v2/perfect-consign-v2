@@ -149,6 +149,7 @@ final class ReportAndPartyCoverageTest extends WebTestCase
     {
         $tag = bin2hex(random_bytes(3));
         $created = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'p' . $tag,
             'first_name' => 'Pat',
             'last_name' => $tag,
@@ -195,6 +196,7 @@ final class ReportAndPartyCoverageTest extends WebTestCase
         );
 
         $other = $this->client->post('/' . self::SLUG . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => 'q' . $tag,
             'first_name' => 'Quin',
             'last_name' => $tag,
@@ -202,6 +204,7 @@ final class ReportAndPartyCoverageTest extends WebTestCase
         self::assertSees('Vendor created.', $other);
         $otherId = HtmlPage::pathId($other->body, self::SLUG . '/vendors');
         $duplicate = $this->client->post('/' . self::SLUG . '/vendors/' . $otherId, [
+            'payout_mode' => 'pay',
             'code' => 'p' . $tag,
             'first_name' => 'Quin',
             'last_name' => $tag,

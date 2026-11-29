@@ -27,6 +27,7 @@ final class ItemRowsHttpTest extends WebTestCase
         $slug = ProbeMall::SLUG;
         $code = 'r' . bin2hex(random_bytes(3));
         $vendor = $this->client->post('/' . $slug . '/vendors', [
+            'payout_mode' => 'pay',
             'code' => $code,
             'first_name' => 'Rae',
             'last_name' => $code,

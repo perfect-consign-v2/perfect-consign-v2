@@ -20,7 +20,7 @@ final class SetupCodeMarkup
 
     private const SVG_NS = 'http://www.w3.org/2000/svg';
 
-    public function image(string $markup, string $secret): string
+    public function image(string $markup, #[\SensitiveParameter] string $secret): string
     {
         $svg = $this->root($markup, $secret);
         $paths = $this->paths($svg);
@@ -31,7 +31,7 @@ final class SetupCodeMarkup
         return $this->rebuild($svg->getAttribute('viewBox'), $paths);
     }
 
-    private function root(string $markup, string $secret): DOMElement
+    private function root(string $markup, #[\SensitiveParameter] string $secret): DOMElement
     {
         if (SetupCodeGuard::blocked($markup, $secret)) {
             throw new RuntimeException(self::FAILURE);

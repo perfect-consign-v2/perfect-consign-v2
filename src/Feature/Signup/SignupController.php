@@ -40,9 +40,9 @@ final class SignupController
             $open = $this->signup->request(
                 $request->field('store_name'),
                 $request->field('email'),
-                $request->field('password'),
-                $request->field('password_confirm'),
-                $request->address,
+                $request->raw('password'),
+                $request->raw('password_confirm'),
+                $request->limitAddress(),
                 $request->field('proof_seed'),
                 $request->field('proof_nonce'),
                 $request->origin,
@@ -66,7 +66,7 @@ final class SignupController
     }
 
     #[Route('/signup/verify/([A-Za-z0-9_-]{43})', ['GET'])]
-    public function verify(string $token): void
+    public function verify(#[\SensitiveParameter] string $token): void
     {
         $state = $this->signup->state($token);
         if ($state === null || in_array($state['status'], ['expired', 'discarded'], true)) {
@@ -99,7 +99,7 @@ final class SignupController
     }
 
     #[Route('/signup/verify/([A-Za-z0-9_-]{43})', ['POST'])]
-    public function confirm(string $token): void
+    public function confirm(#[\SensitiveParameter] string $token): void
     {
         $this->app->checkCsrf();
         $status = $this->signup->verify($token);
@@ -118,11 +118,9 @@ final class SignupController
             'slug' => '',
             'error' => $error,
             'enabled' => true,
-            'proof' => $this->signup->challenge($request->address),
+            'proof' => $this->signup->challenge($request->limitAddress()),
             'storeName' => $posted?->field('store_name') ?? '',
             'email' => $posted?->field('email') ?? '',
-            'password' => $posted?->field('password') ?? '',
-            'passwordConfirm' => $posted?->field('password_confirm') ?? '',
         ]);
     }
 

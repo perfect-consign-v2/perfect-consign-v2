@@ -66,13 +66,17 @@ SET CONSTRAINTS ALL DEFERRED;
 
 DO $$
 BEGIN
+    INSERT INTO tickets (id, session_id, buyer_id)
+    VALUES ('01900000-0000-7000-8000-000000000e71', '01900000-0000-7000-8000-000000000e2a', '01900000-0000-7000-8000-000000000e91');
+    INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+    VALUES ('01900000-0000-7000-8000-000000000e71', 1, '01900000-0000-7000-8000-000000000e82', 1500);
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
     ) VALUES (
         '01900000-0000-7000-8000-000000000ec2',
         '01900000-0000-7000-8000-000000000001',
-        'sale:draw-over', '2092-03-02', '2092-03-02 12:00:00+00',
+        'sale:01900000-0000-7000-8000-000000000e71', '2092-03-02', '2092-03-02 12:00:00+00',
         '01900000-0000-7000-8000-000000000e86',
         'USD', 'sale', 'draw-over', 'Draw above the payable', 1500, 1500
     );
@@ -109,13 +113,70 @@ EXCEPTION
 END $$;
 SET CONSTRAINTS ALL DEFERRED;
 
+-- A draw pays only for the buyer's own ticket. A ticket with no buyer, or
+-- another buyer, cannot spend this vendor's payable.
+DO $$
+BEGIN
+    INSERT INTO tickets (id, session_id)
+    VALUES ('01900000-0000-7000-8000-000000000e73', '01900000-0000-7000-8000-000000000e2a');
+    INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+    VALUES ('01900000-0000-7000-8000-000000000e73', 1, '01900000-0000-7000-8000-000000000e83', 800);
+    INSERT INTO journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id,
+        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
+    ) VALUES (
+        '01900000-0000-7000-8000-000000000ec5',
+        '01900000-0000-7000-8000-000000000001',
+        'sale:01900000-0000-7000-8000-000000000e73', '2092-03-03', '2092-03-03 12:00:00+00',
+        '01900000-0000-7000-8000-000000000e86',
+        'USD', 'sale', 'draw-stranger', 'Draw on a ticket the vendor is not buying', 800, 800
+    );
+    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+    VALUES (
+        '01900000-0000-7000-8000-000000000ec5',
+        '01900000-0000-7000-8000-000000000001',
+        1, '01900000-0000-7000-8000-000000000010', 300, 0
+    );
+    INSERT INTO journal_lines (
+        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
+    ) VALUES
+        (
+            '01900000-0000-7000-8000-000000000ec5',
+            '01900000-0000-7000-8000-000000000001',
+            2, '01900000-0000-7000-8000-000000000014', 500, 0, 'vendor', '01900000-0000-7000-8000-000000000e91'
+        ),
+        (
+            '01900000-0000-7000-8000-000000000ec5',
+            '01900000-0000-7000-8000-000000000001',
+            3, '01900000-0000-7000-8000-000000000014', 0, 800, 'vendor', '01900000-0000-7000-8000-000000000e91'
+        );
+    INSERT INTO sale_lines (journal_id, line_no, item_id, price_minor, commission_minor, tax_minor, discount_minor)
+    VALUES ('01900000-0000-7000-8000-000000000ec5', 1, '01900000-0000-7000-8000-000000000e83', 800, 0, 0, 0);
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-000000000e2a', '01900000-0000-7000-8000-000000000ec5');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'a draw on a ticket the vendor is not buying was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%a vendor draw is the buyer''s own sales%' THEN
+            RAISE;
+        END IF;
+END $$;
+SET CONSTRAINTS ALL DEFERRED;
+
+INSERT INTO tickets (id, session_id, buyer_id)
+VALUES ('01900000-0000-7000-8000-000000000e72', '01900000-0000-7000-8000-000000000e2a', '01900000-0000-7000-8000-000000000e91');
+
+INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor)
+VALUES ('01900000-0000-7000-8000-000000000e72', 1, '01900000-0000-7000-8000-000000000e83', 800);
+
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,
     currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
 ) VALUES (
     '01900000-0000-7000-8000-000000000ec3',
     '01900000-0000-7000-8000-000000000001',
-    'sale:draw-ok', '2092-03-03', '2092-03-03 12:00:00+00',
+    'sale:01900000-0000-7000-8000-000000000e72', '2092-03-03', '2092-03-03 12:00:00+00',
     '01900000-0000-7000-8000-000000000e86',
     'USD', 'sale', 'draw-ok', 'Draw with cash', 800, 800
 );
@@ -142,6 +203,9 @@ INSERT INTO sale_lines (journal_id, line_no, item_id, price_minor, commission_mi
 VALUES ('01900000-0000-7000-8000-000000000ec3', 1, '01900000-0000-7000-8000-000000000e83', 800, 0, 0, 0);
 INSERT INTO register_session_posts (session_id, journal_id)
 VALUES ('01900000-0000-7000-8000-000000000e2a', '01900000-0000-7000-8000-000000000ec3');
+UPDATE tickets
+SET status = 'posted', posted_journal_id = '01900000-0000-7000-8000-000000000ec3'
+WHERE id = '01900000-0000-7000-8000-000000000e72';
 SET CONSTRAINTS ALL IMMEDIATE;
 SET CONSTRAINTS ALL DEFERRED;
 

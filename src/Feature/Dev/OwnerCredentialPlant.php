@@ -22,7 +22,7 @@ final class OwnerCredentialPlant
     ) {
     }
 
-    public function plant(string $slug, string $username, string $password, ?string $email): OwnerPlantOutcome
+    public function plant(string $slug, string $username, #[\SensitiveParameter] string $password, ?string $email): OwnerPlantOutcome
     {
         if ($slug === '' || $username === '') {
             throw new InvalidArgumentException('slug and username are required');
@@ -91,7 +91,7 @@ final class OwnerCredentialPlant
         return OwnerPlantOutcome::ProfileSaved;
     }
 
-    private function upsertOwner(string $slug, string $username, string $password, ?string $email): OwnerPlantOutcome
+    private function upsertOwner(string $slug, string $username, #[\SensitiveParameter] string $password, ?string $email): OwnerPlantOutcome
     {
         $hash = $this->passwords->hash($password);
         $statement = $this->pdo->prepare(
@@ -130,7 +130,7 @@ final class OwnerCredentialPlant
         return $email;
     }
 
-    private function passwordMatches(string $password, string $hash): bool
+    private function passwordMatches(#[\SensitiveParameter] string $password, string $hash): bool
     {
         return $hash !== '' && password_verify($password, $hash);
     }

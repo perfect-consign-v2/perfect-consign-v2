@@ -164,13 +164,13 @@ final class TicketStore
         ?int $value,
         ?string $reason,
         string $overrideUser = '',
-        string $overridePassword = '',
+        #[\SensitiveParameter] string $overridePassword = '',
     ): void {
         $this->ceiling->priced($kind, $value, $overrideUser, $overridePassword, $sessionId);
         $this->pricing->discount($this->requireOpen($sessionId), $kind, $value, $reason);
     }
 
-    public function waive(string $sessionId, ?string $reason, string $overrideUser = '', string $overridePassword = ''): void
+    public function waive(string $sessionId, ?string $reason, string $overrideUser = '', #[\SensitiveParameter] string $overridePassword = ''): void
     {
         $this->ceiling->waived($reason, $overrideUser, $overridePassword, $sessionId);
         $this->pricing->waive($this->requireOpen($sessionId), $reason);

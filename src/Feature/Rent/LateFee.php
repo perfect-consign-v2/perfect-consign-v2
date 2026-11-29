@@ -20,10 +20,13 @@ final class LateFee
     ) {
     }
 
-    public function post(string $boothId, string $period, string $date, int $minor, int $ordinal = 1): string
+    /**
+     * A late fee lands on the stay whose period went unpaid, so it follows that vendor after a move-out.
+     */
+    public function post(string $stayId, string $period, string $date, int $minor, int $ordinal = 1): string
     {
-        if (preg_match('/^[0-9a-fA-F-]{36}$/', $boothId) !== 1) {
-            throw new DatabaseRefusal('Choose a booth.');
+        if (preg_match('/^[0-9a-fA-F-]{36}$/', $stayId) !== 1) {
+            throw new DatabaseRefusal('Choose a stay.');
         }
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/', $period) !== 1) {
             throw new DatabaseRefusal('Enter the late fee.');
@@ -34,7 +37,7 @@ final class LateFee
         if ($minor < 1 || $ordinal < 1) {
             throw new DatabaseRefusal('Enter the late fee.');
         }
-        $key = 'late-fee:' . $boothId . ':' . $period . ':' . $ordinal;
+        $key = 'late-fee:' . $stayId . ':' . $period . ':' . $ordinal;
         $existing = $this->statements->bound('SELECT id FROM journals WHERE posting_key = ?', [$key]);
         $id = $existing[0]['id'] ?? null;
         if (is_string($id) && $id !== '') {
@@ -44,9 +47,9 @@ final class LateFee
         return $this->ledger->post(new JournalDraft(
             $key,
             $date,
-            new JournalSource('late_fee', $boothId . ':' . $period . ':' . $ordinal, 'Late fee'),
+            new JournalSource('late_fee', $stayId . ':' . $period . ':' . $ordinal, 'Late fee'),
             [
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $minor, 0, 'booth', $boothId),
+                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $minor, 0, 'stay', $stayId),
                 PostedLines::entry($this->ledger->roleAccount('late_fee_income'), 0, $minor, null, null),
             ],
         ));

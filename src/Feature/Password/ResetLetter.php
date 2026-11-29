@@ -102,7 +102,7 @@ final class ResetLetter
         $this->roles->assume($tenant->role);
     }
 
-    private function letter(TenantRecord $tenant, LoginAccount $account, string $origin, string $token): string
+    private function letter(TenantRecord $tenant, LoginAccount $account, string $origin, #[\SensitiveParameter] string $token): string
     {
         $link = $origin . '/' . $tenant->slug . '/reset/' . $token;
 

@@ -9,6 +9,7 @@ loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 PerfectConsign\Tests\Support\AdminDoor::ensure();
 installTestMailbox();
 installTestAdminMfaKey();
+putenv('STALL_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stall-alerts-' . getmypid());
 
 function installTestMailbox(): void
 {

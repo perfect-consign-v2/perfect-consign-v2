@@ -22,7 +22,7 @@ $env['APP_ENV'] = 'coverage';
 $phpunit = PHP_BINARY;
 $phpunitBin = $root . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'phpunit';
 $extra = [];
-foreach (array_slice($argv, 1) as $argument) {
+foreach (array_slice($argv ?? [], 1) as $argument) {
     if (is_string($argument)) {
         $extra[] = $argument;
     }

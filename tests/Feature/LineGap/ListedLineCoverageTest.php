@@ -567,7 +567,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $mail = new AdminResetMail(
             new AdminResetTokens($this->countPdo(0)),
-            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger())), new PlatformOperatorNotice(new NullLogger())),
+            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger()), new NullLogger()), new PlatformOperatorNotice(new NullLogger())),
             new NullLogger(),
             new AdminPath(\PerfectConsign\Tests\Support\AdminDoor::prefix()),
         );
@@ -1308,7 +1308,7 @@ final class ListedLineCoverageTest extends TestCase
             new \PerfectConsign\Feature\Backup\PlatformSnapshot(),
         );
         try {
-            $backup->create($connection, self::SLUG, $throwing);
+            $backup->create($connection, self::SLUG, \PerfectConsign\Feature\Backup\OwnerSecrets::Withheld, $throwing);
             self::fail('a failed snapshot was packaged');
         } catch (\PerfectConsign\Feature\Backup\BackupException $error) {
             self::assertSame('The backup could not be taken.', $error->getMessage());
@@ -1626,14 +1626,6 @@ final class ListedLineCoverageTest extends TestCase
             (new \PerfectConsign\Feature\Export\ExportController($exportApp, $exports, QuietAudit::make(new \PerfectConsign\Shared\Database\Statements($exportPdo))))->download(self::SLUG);
         });
         self::assertStringContainsString('Tax rate label is too long', $exportPage);
-
-        \PerfectConsign\Shared\Http\Csv::refuseRead(true);
-        try {
-            \PerfectConsign\Shared\Http\Csv::document(['amount'], []);
-            self::fail('a closed csv buffer was read');
-        } catch (\RuntimeException $error) {
-            self::assertSame('could not read a csv buffer', $error->getMessage());
-        }
 
         $tree = new \PerfectConsign\Feature\Backup\DirectoryTree();
         $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-link-' . bin2hex(random_bytes(4));

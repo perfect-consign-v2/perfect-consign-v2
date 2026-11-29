@@ -6,21 +6,14 @@ namespace PerfectConsign\Tests\Feature\Vendor;
 
 use PDO;
 use PerfectConsign\Bootstrap\DatabaseRole;
-use PerfectConsign\Feature\Catalog\NameListStore;
 use PerfectConsign\Feature\Company\CompanyLines;
 use PerfectConsign\Feature\Company\CompanyStore;
-use PerfectConsign\Feature\Inventory\IntakeCatalog;
-use PerfectConsign\Feature\Inventory\InventoryStore;
-use PerfectConsign\Feature\Inventory\ItemForm;
-use PerfectConsign\Feature\Inventory\StoreTake;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
-use PerfectConsign\Feature\Vendor\VendorAccount;
 use PerfectConsign\Feature\Vendor\VendorCheck;
-use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 
@@ -62,24 +55,28 @@ final class VendorCheckMutationTest extends TestCase
 
     private function check(string $scene): VendorCheck
     {
-        $pdo = $this->createStub(PDO::class);
+        $pdo = $this->ledgerPdo();
         $statements = $this->statements($pdo, $scene);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $links = new CatalogLinks($statements);
         $mall = new MallSettings($statements, new CompanyStore($statements, new DatabaseRole($pdo), $pdo, new CompanyLines()), new \PerfectConsign\Feature\Mall\MallDay($statements));
-        $take = new StoreTake();
 
         return new VendorCheck(
             $statements,
             new PayoutStore($pdo, $statements, $runs, new PayoutWindow()),
-            new VendorAccount(
-                $statements,
-                new \PerfectConsign\Feature\Inventory\ItemQueries($statements),
-                new ItemForm(new IntakeCatalog($statements), new NameListStore($statements, $links), $mall, $take),
-                $take
-            ),
             $mall
         );
+    }
+
+    /** A vendor with no payout quote reads the open ledger payable, which is zero in these scenes. */
+    private function ledgerPdo(): PDO
+    {
+        $payable = $this->createStub(\PDOStatement::class);
+        $payable->method('execute')->willReturn(true);
+        $payable->method('fetchColumn')->willReturn(0);
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($payable);
+
+        return $pdo;
     }
 
     private function statements(PDO $pdo, string $scene): Statements

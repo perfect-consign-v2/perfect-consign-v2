@@ -28,7 +28,7 @@ final class Totp
         return intdiv($unixTimestamp, self::PERIOD_SECONDS);
     }
 
-    public static function codeForStep(string $rawSecret, int $step): string
+    public static function codeForStep(#[\SensitiveParameter] string $rawSecret, int $step): string
     {
         $counter = pack('J', $step);
         $hmac = hash_hmac('sha1', $counter, $rawSecret, true);
@@ -46,7 +46,7 @@ final class Totp
      * Matching step, or null. A step at or below $lastUsedStep is a replay.
      */
     public static function verify(
-        string $rawSecret,
+        #[\SensitiveParameter] string $rawSecret,
         string $submittedCode,
         int $nowUnixTimestamp,
         int $lastUsedStep = 0,

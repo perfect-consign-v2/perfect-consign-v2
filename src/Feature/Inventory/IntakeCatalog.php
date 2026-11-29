@@ -145,4 +145,15 @@ final class IntakeCatalog
     {
         return '#' . $code . ' ' . "\u{2014}" . ' ' . $name;
     }
+
+    /** A stored item's vendor label. A store piece names no vendor, so it has none. */
+    public function storedVendorLabel(mixed $code, mixed $name): string
+    {
+        $vendorCode = RowValue::optionalString($code);
+        if ($vendorCode === null) {
+            return '';
+        }
+
+        return $this->label($vendorCode, RowValue::string($name));
+    }
 }

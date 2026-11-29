@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+# A failed exec returns instead of exiting, so the rollback below still runs.
+shopt -s execfail
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
@@ -20,125 +22,22 @@ if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     exit 1
 fi
 
-deploy_key="${HOME}/.ssh/github_deploy"
-if [[ ! -f "$deploy_key" ]]; then
-    echo "deploy-demo: ${deploy_key} is missing" >&2
-    exit 1
-fi
-
-export GIT_TERMINAL_PROMPT=0
-export GIT_SSH_COMMAND="ssh -i $(printf '%q' "$deploy_key") -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-
-git fetch origin master
-tip=$(git rev-parse origin/master)
-if [[ "$tip" != "$sha" ]]; then
-    echo "deploy-demo: origin/master is ${tip}; skipping ${sha}"
-    exit 0
-fi
-
-git reset --hard "$sha"
-# Only scrub untracked SQL. A whole-tree git clean -fd deletes host-only files
-# the checkout is not meant to own (composer.phar, Plesk dirs, …). Tenant
-# migrate also uses SchemaCatalog::TENANT (allowlist), so a leftover 0xx under
-# sql/ is belt-and-suspenders here, not the sole guard.
-git clean -fd -- sql/
-
-# Bash keeps the pre-reset inode open. Without re-exec, later steps (including
-# the health check) still run from the script that started this process — so a
-# tip that fixed /mall/login → / still failed with the old probe after reset.
-if [[ "${DEPLOY_REEXEC:-}" != "1" ]]; then
-    export DEPLOY_REEXEC=1
-    export DEPLOY_SHA="$sha"
-    exec bash "${root}/bin/deploy-demo.sh"
-fi
-
-if [[ "$(git rev-parse HEAD)" != "$sha" ]]; then
-    echo "deploy-demo: HEAD is $(git rev-parse HEAD); expected ${sha}" >&2
-    exit 1
-fi
-
-if [[ ! -f .env ]]; then
-    echo "deploy-demo: .env is missing after reset" >&2
-    exit 1
-fi
-
-admin_path=$(grep -E '^STALL_ADMIN_PATH=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//')
-admin_segment="${admin_path#/}"
-if [[ ! "$admin_path" =~ ^/[a-z0-9][a-z0-9-]{15,62}$ ]] || [[ "$admin_segment" == "admin" ]]; then
-    echo "deploy-demo: STALL_ADMIN_PATH is missing or not a private admin path" >&2
-    exit 1
-fi
-
 php_bin=/opt/plesk/php/8.5/bin/php
 composer="${root}/composer.phar"
-if [[ ! -x "$php_bin" ]]; then
-    echo "deploy-demo: ${php_bin} is missing" >&2
-    exit 1
-fi
-# SSH does not put Plesk PHP on PATH. Debian bash reads ~/.bashrc for ssh
-# sessions, including non-interactive ones, until the interactive-only return.
-# Keep this marker at the top so a shell without phpenv finds 8.5.
-# phpenv init runs later and puts its shim first. With no version selected,
-# `php` is "command not found" even though 8.5 is installed. Pin that shim.
-php_dir=$(dirname -- "$php_bin")
-bashrc="${HOME}/.bashrc"
-marker='# pc2-php-8.5'
-if [[ ! -f "$bashrc" ]] || ! grep -F -q "$marker" "$bashrc"; then
-    pin=$(mktemp)
-    {
-        printf '%s\n' "$marker"
-        printf 'export PATH="%s:${PATH:-}"\n' "$php_dir"
-        if [[ -f "$bashrc" ]]; then
-            cat "$bashrc"
-        fi
-    } > "$pin"
-    mv "$pin" "$bashrc"
-fi
-phpenv_root="${PHPENV_ROOT:-${HOME}/.phpenv}"
-if [[ -d "${phpenv_root}/versions/8.5" ]]; then
-    printf '%s\n' '8.5' > "${phpenv_root}/version"
-fi
-# Host-only binary. Reinstall when missing (e.g. after a mistaken whole-tree clean).
-# Verify the installer sha384 against Composer's published signature before executing.
-if [[ ! -f "$composer" ]]; then
-    echo "deploy-demo: installing composer.phar"
-    setup="${root}/composer-setup.php"
-    expected="${root}/composer-setup.sig"
-    "$php_bin" -r "copy('https://getcomposer.org/installer', '${setup}');"
-    "$php_bin" -r "copy('https://composer.github.io/installer.sig', '${expected}');"
-    actual="$("$php_bin" -r "echo hash_file('sha384', '${setup}');")"
-    want="$(tr -d '[:space:]' < "$expected")"
-    if [[ "$actual" != "$want" ]]; then
-        rm -f "$setup" "$expected"
-        echo "deploy-demo: composer installer sha384 mismatch (refusing to run)" >&2
-        exit 1
-    fi
-    "$php_bin" "$setup" --install-dir="$root" --filename=composer.phar
-    rm -f "$setup" "$expected"
-fi
-if [[ ! -f "$composer" ]]; then
-    echo "deploy-demo: ${composer} is missing" >&2
-    exit 1
-fi
+live=https://v2.perfectconsign.com/
 
-# Plesk PHP is not on PATH as `php`. Composer scripts that shell out to bare
-# `php` (and @php when the finder misses) need this directory first.
-export PATH="$(dirname -- "$php_bin"):${PATH:-}"
+# Rollback state. prev is the commit that was live before `git reset --hard`.
+# Once rollback_armed is 1, any exit other than the success line at the end
+# (a failed step, set -e, or a signal) resets the checkout to prev and makes
+# prev live again before the script exits non-zero.
+prev=""
+rollback_armed=0
+migrate_started=0
 
-"$php_bin" "$composer" --working-dir="$root" install --no-dev --no-interaction --prefer-dist
-# Production APP_ENV reads var/cache/feature-controllers.php; rebuild after every
-# reset so new controllers are registered and removed ones drop out.
-# build:routes uses @php so it reuses this interpreter even without PATH.
-"$php_bin" "$composer" --working-dir="$root" build:routes
-
-"$php_bin" "${root}/bin/ensure-mail-key.php"
-"$php_bin" "${root}/bin/ensure-admin-mfa-key.php"
-
-# seed-demo owns wipe + provision + seed-mall; it sets this so deploy can land
-# tip + composer + routes without racing MigrationFileChanged on old stamps.
-if [[ "${DEPLOY_SKIP_MIGRATE:-}" == "1" ]]; then
-    echo "deploy-demo: skipping migrate (DEPLOY_SKIP_MIGRATE=1)"
-else
+# Platform and tenant migrate, the demo-store reload after a recreated database,
+# and the owner and admin plants. It runs the PHP scripts of whatever tree is
+# checked out: the deploy runs it for ${sha}, a rollback runs it again for ${prev}.
+deploy_migrate() {
     allow_reinstall=0
     if grep -Eq '^STALL_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
         if [[ -f "${root}/sql/PRODUCTION_BASELINE" ]]; then
@@ -217,28 +116,275 @@ else
     if grep -Eq '^STALL_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
-fi
+}
 
+# Health check. It reports and returns non-zero instead of exiting, so the
+# rollback can run it as well.
+deploy_probe() {
+    local headers code origin proxies path
 
-# Sign-in is only at `/`. Old /{slug}/login bookmarks redirect (303) there.
-live=https://v2.perfectconsign.com/
-headers=$(curl -sS -D - -o /dev/null "$live")
-code=$(printf '%s' "$headers" | awk 'BEGIN{c=""} /^HTTP\//{c=$2} END{print c}')
-if [[ "$code" != "200" ]]; then
-    echo "deploy-demo: ${live} returned ${code}" >&2
+    # Sign-in is only at `/`. Old /{slug}/login bookmarks redirect (303) there.
+    if ! headers=$(curl -sS -D - -o /dev/null "$live"); then
+        echo "deploy-demo: ${live} did not answer" >&2
+        return 1
+    fi
+    code=$(printf '%s' "$headers" | awk 'BEGIN{c=""} /^HTTP\//{c=$2} END{print c}')
+    if [[ "$code" != "200" ]]; then
+        echo "deploy-demo: ${live} returned ${code}" >&2
+        return 1
+    fi
+
+    # HTTPS public origin requires Secure cookies: native HTTPS (Plesk sets HTTPS) or a
+    # trusted proxy peer. Empty STALL_TRUSTED_PROXIES is valid when the live origin
+    # already marks the session cookie Secure.
+    if ! origin=$(grep -E '^STALL_PUBLIC_ORIGIN=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'); then
+        echo "deploy-demo: STALL_PUBLIC_ORIGIN is missing from .env" >&2
+        return 1
+    fi
+    if [[ "${origin}" == https://* ]]; then
+        proxies=$(grep -E '^STALL_TRUSTED_PROXIES=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
+        if [[ -z "${proxies}" ]] && ! printf '%s' "$headers" | grep -qiE '^[Ss]et-[Cc]ookie:.*[;[:space:]][Ss]ecure([;[:space:]]|$)'; then
+            echo "deploy-demo: STALL_PUBLIC_ORIGIN is https but STALL_TRUSTED_PROXIES is empty and ${live} did not set a Secure cookie; Secure cookies need a trusted proxy or process HTTPS" >&2
+            return 1
+        fi
+    fi
+
+    # DocumentRoot must be public/, and public/ must not serve dotfiles.
+    # public/.htaccess refuses any path segment that starts with a dot, so a 2xx
+    # for /.htaccess or /.git/HEAD means that rule is not in force. With
+    # DocumentRoot = public/, /public/robots.txt is not a file and the app
+    # answers 404; a 2xx means the vhost serves the checkout root (.env, .git, .ssh).
+    for path in .htaccess .git/HEAD public/robots.txt; do
+        if ! code=$(curl -sS -o /dev/null -w '%{http_code}' "${live}${path}"); then
+            echo "deploy-demo: ${live}${path} did not answer" >&2
+            return 1
+        fi
+        if [[ "$code" == 2* ]]; then
+            echo "deploy-demo: ${live}${path} returned ${code}; DocumentRoot must be ${root}/public and dotfiles must be denied" >&2
+            return 1
+        fi
+    done
+}
+
+# Put prev back and make it live again: its tree, its vendor/ and route
+# manifest, and (when the failed deploy reached migrate) its migrate, demo
+# reload and plants. Always exits non-zero: the deploy of sha failed either way.
+deploy_rollback() {
+    local status=$1 failed=0 step
+    rollback_armed=0
+    trap - EXIT
+    # Finish the rollback even if the SSH session that started it goes away.
+    trap '' HUP INT TERM PIPE
+    set +e
+    if [[ "$status" -eq 0 ]]; then
+        status=1
+    fi
+
+    echo "deploy-demo: deploy of ${sha} failed (exit ${status}); rolling back to ${prev}" >&2
+    git reset --hard "$prev" || failed=1
+    git clean -fd -- sql/ || failed=1
+    if [[ "$(git rev-parse HEAD 2>/dev/null)" != "$prev" ]]; then
+        echo "deploy-demo: rollback could not reset HEAD to ${prev}" >&2
+        failed=1
+    fi
+
+    export PATH="${php_bin%/*}:${PATH:-}"
+    if [[ -x "$php_bin" ]] && [[ -f "$composer" ]]; then
+        "$php_bin" "$composer" --working-dir="$root" install --no-dev --no-interaction --prefer-dist || failed=1
+        "$php_bin" "$composer" --working-dir="$root" build:routes || failed=1
+    else
+        echo "deploy-demo: rollback cannot run composer (${php_bin} or ${composer} is missing)" >&2
+        failed=1
+    fi
+
+    # The failed deploy may have applied forward files, recreated the database
+    # or reloaded the demo stores. Migrate again from prev's tree so its stamps,
+    # installers and plants are checked (and, on a disposable host whose
+    # installer bytes changed, rebuilt) the same way a deploy of prev would.
+    # Before migrate started the database is untouched, so this is skipped.
+    if [[ "$migrate_started" -eq 1 ]]; then
+        ( set -e; deploy_migrate )
+        step=$?
+        if [[ "$step" -ne 0 ]]; then
+            echo "deploy-demo: rollback migrate for ${prev} failed (exit ${step})" >&2
+            failed=1
+        fi
+    fi
+
+    deploy_probe || failed=1
+
+    if [[ "$failed" -ne 0 ]]; then
+        echo "deploy-demo: ROLLBACK INCOMPLETE: ${sha} failed and ${prev} did not come back cleanly; HEAD is $(git rev-parse HEAD 2>/dev/null); fix the host by hand before the next deploy" >&2
+    else
+        echo "deploy-demo: rolled back to ${prev}; ${sha} is NOT live" >&2
+    fi
+    exit "$status"
+}
+
+deploy_on_exit() {
+    local status=$?
+    if [[ "$rollback_armed" -eq 1 ]]; then
+        deploy_rollback "$status"
+    fi
+}
+trap deploy_on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
+
+if [[ "${DEPLOY_REEXEC:-}" != "1" ]]; then
+    # shellcheck source=bin/deploy-guard.sh
+    source "${root}/bin/deploy-guard.sh"
+    deploy_guard deploy-demo "$root"
+
+    prev=$(git rev-parse --verify HEAD)
+    if [[ ! "$prev" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "deploy-demo: HEAD ${prev} is not a 40-character commit; refusing to reset without a rollback target" >&2
+        exit 1
+    fi
+
+    git fetch origin master
+    tip=$(git rev-parse origin/master)
+    if [[ "$tip" != "$sha" ]]; then
+        echo "deploy-demo: origin/master is ${tip}; skipping ${sha}"
+        exit 0
+    fi
+
+    echo "deploy-demo: ${prev} is live; deploying ${sha}"
+    export DEPLOY_PREV_SHA="$prev"
+    rollback_armed=1
+    git reset --hard "$sha"
+    # Only scrub untracked SQL. A whole-tree git clean -fd deletes host-only files
+    # the checkout is not meant to own (composer.phar, Plesk dirs, …). Tenant
+    # migrate also uses SchemaCatalog::TENANT (allowlist), so a leftover 0xx under
+    # sql/ is belt-and-suspenders here, not the sole guard.
+    git clean -fd -- sql/
+
+    # Bash keeps the pre-reset inode open. Without re-exec, later steps (including
+    # the health check) still run from the script that started this process — so a
+    # tip that fixed /mall/login → / still failed with the old probe after reset.
+    # DEPLOY_PREV_SHA carries the rollback target across the exec.
+    export DEPLOY_REEXEC=1
+    export DEPLOY_SHA="$sha"
+    exec bash "${root}/bin/deploy-demo.sh"
+    echo "deploy-demo: could not re-exec ${root}/bin/deploy-demo.sh" >&2
     exit 1
 fi
 
-# HTTPS public origin requires Secure cookies: native HTTPS (Plesk sets HTTPS) or a
-# trusted proxy peer. Empty STALL_TRUSTED_PROXIES is valid when the live origin
-# already marks the session cookie Secure.
-origin=$(grep -E '^STALL_PUBLIC_ORIGIN=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//')
-if [[ "${origin}" == https://* ]]; then
-    proxies=$(grep -E '^STALL_TRUSTED_PROXIES=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
-    if [[ -z "${proxies}" ]] && ! printf '%s' "$headers" | grep -qiE '^[Ss]et-[Cc]ookie:.*[;[:space:]][Ss]ecure([;[:space:]]|$)'; then
-        echo "deploy-demo: STALL_PUBLIC_ORIGIN is https but STALL_TRUSTED_PROXIES is empty and ${live} did not set a Secure cookie; Secure cookies need a trusted proxy or process HTTPS" >&2
-        exit 1
+# Second pass: this is the tip's script. The first pass already fetched, reset
+# and cleaned; take the rollback target it handed over.
+prev="${DEPLOY_PREV_SHA:-}"
+if [[ -z "$prev" ]]; then
+    # A first pass from before rollback existed does not export DEPLOY_PREV_SHA.
+    # Its `git reset --hard "$sha"` is then the newest HEAD reflog entry, and the
+    # entry before it is the commit that was live.
+    if [[ "$(git reflog -1 --format=%gs HEAD)" == "reset: moving to ${sha}" ]]; then
+        prev=$(git rev-parse --verify --quiet 'HEAD@{1}' || true)
     fi
 fi
+if [[ ! "$prev" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${prev}^{commit}" 2>/dev/null; then
+    echo "deploy-demo: DEPLOY_PREV_SHA must be the 40-character commit that was live before the reset; ${sha} is checked out but not installed, and there is no rollback target" >&2
+    exit 1
+fi
+rollback_armed=1
 
+# The tip's own guard: a tip that drops the dotfile rule from public/.htaccess
+# is rolled back.
+# shellcheck source=bin/deploy-guard.sh
+source "${root}/bin/deploy-guard.sh"
+deploy_guard deploy-demo "$root"
+
+if [[ "$(git rev-parse HEAD)" != "$sha" ]]; then
+    echo "deploy-demo: HEAD is $(git rev-parse HEAD); expected ${sha}" >&2
+    exit 1
+fi
+
+if [[ ! -f .env ]]; then
+    echo "deploy-demo: .env is missing after reset" >&2
+    exit 1
+fi
+
+admin_path=$(grep -E '^STALL_ADMIN_PATH=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//')
+admin_segment="${admin_path#/}"
+if [[ ! "$admin_path" =~ ^/[a-z0-9][a-z0-9-]{15,62}$ ]] || [[ "$admin_segment" == "admin" ]]; then
+    echo "deploy-demo: STALL_ADMIN_PATH is missing or not a private admin path" >&2
+    exit 1
+fi
+
+if [[ ! -x "$php_bin" ]]; then
+    echo "deploy-demo: ${php_bin} is missing" >&2
+    exit 1
+fi
+# SSH does not put Plesk PHP on PATH. Debian bash reads ~/.bashrc for ssh
+# sessions, including non-interactive ones, until the interactive-only return.
+# Keep this marker at the top so a shell without phpenv finds 8.5.
+# phpenv init runs later and puts its shim first. With no version selected,
+# `php` is "command not found" even though 8.5 is installed. Pin that shim.
+php_dir=$(dirname -- "$php_bin")
+bashrc="${HOME}/.bashrc"
+marker='# pc2-php-8.5'
+if [[ ! -f "$bashrc" ]] || ! grep -F -q "$marker" "$bashrc"; then
+    pin=$(mktemp)
+    {
+        printf '%s\n' "$marker"
+        printf 'export PATH="%s:${PATH:-}"\n' "$php_dir"
+        if [[ -f "$bashrc" ]]; then
+            cat "$bashrc"
+        fi
+    } > "$pin"
+    mv "$pin" "$bashrc"
+fi
+phpenv_root="${PHPENV_ROOT:-${HOME}/.phpenv}"
+if [[ -d "${phpenv_root}/versions/8.5" ]]; then
+    printf '%s\n' '8.5' > "${phpenv_root}/version"
+fi
+# Host-only binary. Reinstall when missing (e.g. after a mistaken whole-tree clean).
+# Verify the installer sha384 against Composer's published signature before executing.
+if [[ ! -f "$composer" ]]; then
+    echo "deploy-demo: installing composer.phar"
+    setup="${root}/composer-setup.php"
+    expected="${root}/composer-setup.sig"
+    "$php_bin" -r "copy('https://getcomposer.org/installer', '${setup}');"
+    "$php_bin" -r "copy('https://composer.github.io/installer.sig', '${expected}');"
+    actual="$("$php_bin" -r "echo hash_file('sha384', '${setup}');")"
+    want="$(tr -d '[:space:]' < "$expected")"
+    if [[ "$actual" != "$want" ]]; then
+        rm -f "$setup" "$expected"
+        echo "deploy-demo: composer installer sha384 mismatch (refusing to run)" >&2
+        exit 1
+    fi
+    "$php_bin" "$setup" --install-dir="$root" --filename=composer.phar
+    rm -f "$setup" "$expected"
+fi
+if [[ ! -f "$composer" ]]; then
+    echo "deploy-demo: ${composer} is missing" >&2
+    exit 1
+fi
+
+# Plesk PHP is not on PATH as `php`. Composer scripts that shell out to bare
+# `php` (and @php when the finder misses) need this directory first.
+export PATH="$(dirname -- "$php_bin"):${PATH:-}"
+
+"$php_bin" "$composer" --working-dir="$root" install --no-dev --no-interaction --prefer-dist
+# Production APP_ENV reads var/cache/feature-controllers.php; rebuild after every
+# reset so new controllers are registered and removed ones drop out.
+# build:routes uses @php so it reuses this interpreter even without PATH.
+"$php_bin" "$composer" --working-dir="$root" build:routes
+
+"$php_bin" "${root}/bin/ensure-mail-key.php"
+"$php_bin" "${root}/bin/ensure-admin-mfa-key.php"
+
+# seed-demo owns wipe + provision + seed-mall; it sets this so deploy can land
+# tip + composer + routes without racing MigrationFileChanged on old stamps.
+if [[ "${DEPLOY_SKIP_MIGRATE:-}" == "1" ]]; then
+    echo "deploy-demo: skipping migrate (DEPLOY_SKIP_MIGRATE=1)"
+else
+    migrate_started=1
+    deploy_migrate
+fi
+
+deploy_probe
+
+rollback_armed=0
 echo "deploy-demo: ${sha} is live at ${live}"

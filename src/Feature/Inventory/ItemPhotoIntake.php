@@ -10,24 +10,10 @@ final class ItemPhotoIntake
 {
     public const int MAX_BYTES = 2000000;
 
-    private ?string $mediaStandIn = null;
-
-    private bool $skipBytes = false;
-
     public function __construct(
         private readonly LoggerInterface $logger,
         private readonly PhotoFacts $facts,
     ) {
-    }
-
-    public function standInMedia(?string $media): void
-    {
-        $this->mediaStandIn = $media;
-    }
-
-    public function skipPhotoBytes(bool $skip): void
-    {
-        $this->skipBytes = $skip;
     }
 
     public function rule(): string
@@ -36,18 +22,28 @@ final class ItemPhotoIntake
     }
 
     /**
+     * The photo the form had to carry, as hex.
+     *
      * @param array{tmp_name: string, error: int, size: int, name: string}|null $file
      */
-    public function hex(?array $file, bool $required): ?string
+    public function required(?array $file): string
     {
-        if ($this->skipBytes) {
-            return null;
+        $hex = $this->hex($file);
+        if ($hex === null) {
+            throw new \InvalidArgumentException('Choose a photo.');
         }
-        if ($file === null || $file['error'] === UPLOAD_ERR_NO_FILE) {
-            if ($required) {
-                throw new \InvalidArgumentException('Choose a photo.');
-            }
 
+        return $hex;
+    }
+
+    /**
+     * The photo the form may carry, as hex, or null when it carries none.
+     *
+     * @param array{tmp_name: string, error: int, size: int, name: string}|null $file
+     */
+    public function hex(?array $file): ?string
+    {
+        if ($file === null || $file['error'] === UPLOAD_ERR_NO_FILE) {
             return null;
         }
         $this->refuse($file);
@@ -57,7 +53,7 @@ final class ItemPhotoIntake
 
             throw new \InvalidArgumentException('That photo could not be read.');
         }
-        if ($this->kind($bytes) === null) {
+        if (PhotoKind::of($bytes) === null) {
             throw new \InvalidArgumentException('Use a JPEG, PNG, or WebP photo.');
         }
 
@@ -82,13 +78,9 @@ final class ItemPhotoIntake
         }
     }
 
-    public function media(string $bytes): ?string
+    public function media(string $bytes): ?PhotoKind
     {
-        if ($this->mediaStandIn !== null) {
-            return $this->mediaStandIn;
-        }
-
-        return $this->kind($bytes);
+        return PhotoKind::of($bytes);
     }
 
     public function label(): string
@@ -120,21 +112,6 @@ final class ItemPhotoIntake
         }
 
         return $limit;
-    }
-
-    private function kind(string $bytes): ?string
-    {
-        if (str_starts_with($bytes, "\xFF\xD8\xFF")) {
-            return 'image/jpeg';
-        }
-        if (str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
-            return 'image/png';
-        }
-        if (strlen($bytes) >= 12 && str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP') {
-            return 'image/webp';
-        }
-
-        return null;
     }
 
     private function iniBytes(string $key): int

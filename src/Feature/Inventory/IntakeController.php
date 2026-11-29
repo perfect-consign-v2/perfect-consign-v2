@@ -8,7 +8,10 @@ use PerfectApp\Routing\Route;
 use PerfectConsign\Feature\Catalog\NameList;
 use PerfectConsign\Feature\Catalog\NameListStore;
 use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Bootstrap\Actor;
+use PerfectConsign\Bootstrap\ActorRole;
 use PerfectConsign\Bootstrap\MallApp;
+use PerfectConsign\Feature\Vendor\VendorPortalAccess;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Http\JsonResponse;
 use PerfectConsign\Shared\Scalar\RowValue;
@@ -21,6 +24,7 @@ final class IntakeController
         private readonly NameListStore $lists,
         private readonly MallSettings $mall,
         private readonly StoreTake $take,
+        private readonly Actor $actor,
     ) {
     }
 
@@ -50,6 +54,7 @@ final class IntakeController
     public function findBrands(string $slug): void
     {
         $this->app->open($slug, true);
+        $this->refuseClosedVendorInventory();
         if (!$this->mall->enabled('use_brand')) {
             $this->app->notFound();
         }
@@ -68,6 +73,7 @@ final class IntakeController
     {
         $this->app->checkCsrf();
         $this->app->open($slug, true);
+        $this->refuseClosedVendorInventory();
         if (!$this->mall->enabled('use_brand')) {
             $this->app->notFound();
         }
@@ -87,6 +93,7 @@ final class IntakeController
     public function findNames(string $slug, string $catalog): void
     {
         $this->app->open($slug, true);
+        $this->refuseClosedVendorInventory();
         $list = $this->openList($catalog);
         $rows = [];
         foreach ($this->lists->search($list, $this->app->request()->query('q')) as $row) {
@@ -103,6 +110,7 @@ final class IntakeController
     {
         $this->app->checkCsrf();
         $this->app->open($slug, true);
+        $this->refuseClosedVendorInventory();
         $list = $this->openList($catalog);
         $name = $this->app->request()->field('name');
         if ($name === '') {
@@ -118,6 +126,16 @@ final class IntakeController
             $this->sendJson(['error' => $message], 422);
         }
         $this->sendJson(['id' => $id, 'name' => $name]);
+    }
+
+    /**
+     * A vendor reads and adds item names only for their own item form, which is open only while vendor inventory is on.
+     */
+    private function refuseClosedVendorInventory(): void
+    {
+        if ($this->actor->role() === ActorRole::VENDOR && !(new VendorPortalAccess($this->mall))->inventoryEnabled()) {
+            $this->app->notFound();
+        }
     }
 
     private function openList(string $catalog): NameList

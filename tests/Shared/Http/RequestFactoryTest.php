@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Tests\Shared\Http;
 
 use PerfectConsign\Shared\Http\RequestFactory;
+use PerfectConsign\Shared\Http\RequestRefused;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -215,6 +216,79 @@ final class RequestFactoryTest extends TestCase
             'HTTP_ACCEPT' => ['text/html'],
         ], [], [], [], '');
         self::assertSame('', $nonString->trace->accept);
+    }
+
+    public function testAMultiFileUploadIsARefusedRequestNotAServerError(): void
+    {
+        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->expectException(RequestRefused::class);
+        RequestFactory::from($this->server('/upload'), [], [], [
+            'photos' => ['tmp_name' => ['/tmp/a'], 'error' => [0], 'size' => [1], 'name' => ['a.jpg']],
+        ], '');
+    }
+
+    public function testHeadersThatAreNotUtf8AreCleanedAndKeptShort(): void
+    {
+        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $request = RequestFactory::from($this->server('/', [
+            'HTTP_USER_AGENT' => "Scanner \xFF\xFE/1.0 caf\xC3\xA9 \xE2\x82",
+            'HTTP_REFERER' => "http://x.test/\xC0\xAF",
+            'HTTP_ACCEPT' => "text/html\x00\xF5",
+        ]), [], [], [], '');
+        self::assertSame('Scanner ??/1.0 café ??', $request->trace->userAgent);
+        self::assertSame('http://x.test/??', $request->trace->rawReferer);
+        self::assertSame('text/html?', $request->trace->accept);
+        foreach ([$request->trace->userAgent, $request->trace->rawReferer, $request->trace->accept] as $text) {
+            self::assertSame(1, preg_match('//u', $text));
+        }
+
+        $cut = RequestFactory::from($this->server('/', [
+            'HTTP_USER_AGENT' => str_repeat('a', 199) . "\xC3\xA9",
+        ]), [], [], [], '');
+        self::assertSame(200, strlen($cut->trace->userAgent));
+        self::assertSame(1, preg_match('//u', $cut->trace->userAgent), 'a cut must not split a character');
+    }
+
+    public function testAQueryFormPathOrUploadNameThatIsNotUtf8IsRefused(): void
+    {
+        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $cases = [
+            'query value' => [$this->server('/'), ['q' => "\xFF"], [], []],
+            'query key' => [$this->server('/'), ["\xC3\x28" => 'x'], [], []],
+            'nested query' => [$this->server('/'), ['columns' => [['search' => ['value' => "\xE2\x82"]]]], [], []],
+            'query NUL' => [$this->server('/'), ['q' => "a\0b"], [], []],
+            'form value' => [$this->server('/', ['REQUEST_METHOD' => 'POST']), [], ['email' => "a\xFF@example.test"], []],
+            'form NUL' => [$this->server('/', ['REQUEST_METHOD' => 'POST']), [], ['password' => "pass\0word"], []],
+            'path' => [$this->server("/caf\xE9"), [], [], []],
+            'upload name' => [$this->server('/upload', ['REQUEST_METHOD' => 'POST']), [], [], [
+                'photo' => ['tmp_name' => '/tmp/a', 'error' => 0, 'size' => 1, 'name' => "a\xFF.jpg"],
+            ]],
+        ];
+        foreach ($cases as $label => [$server, $query, $post, $files]) {
+            try {
+                RequestFactory::from($server, $query, $post, $files, '');
+                self::fail($label . ' was read');
+            } catch (RequestRefused $refused) {
+                self::assertStringContainsString('UTF-8', $refused->getMessage(), $label);
+            }
+        }
+        $fine = RequestFactory::from($this->server('/caf%C3%A9'), ['q' => 'café'], ['note' => "line\nnext"], [], '');
+        self::assertSame('café', $fine->query('q'));
+        self::assertSame("line\nnext", $fine->raw('note'));
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     * @return array<string, mixed>
+     */
+    private function server(string $uri, array $extra = []): array
+    {
+        return $extra + [
+            'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI' => $uri,
+            'HTTP_HOST' => '127.0.0.1',
+            'REMOTE_ADDR' => '127.0.0.1',
+        ];
     }
 
     public function testHttpsRequestRejectsHttpRefererPath(): void

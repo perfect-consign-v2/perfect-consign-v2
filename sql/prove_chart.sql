@@ -30,7 +30,7 @@ BEGIN
             ('commission_revenue', '4000', 'revenue', 'credit', true, false, NULL),
             ('sales_tax_payable', '2100', 'liability', 'credit', true, false, NULL),
             ('vendor_payable', '2000', 'liability', 'credit', true, true, 'vendor'),
-            ('booth_rent_receivable', '1200', 'asset', 'debit', true, true, 'booth'),
+            ('booth_rent_receivable', '1200', 'asset', 'debit', true, true, 'stay'),
             ('card', '1020', 'asset', 'debit', true, false, NULL),
             ('rent_revenue', '4100', 'revenue', 'credit', true, false, NULL),
             ('operating_expense', '6000', 'expense', 'debit', true, false, NULL),

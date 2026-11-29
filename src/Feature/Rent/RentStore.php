@@ -7,7 +7,6 @@ namespace PerfectConsign\Feature\Rent;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PerfectConsign\Feature\Mall\MallSettings;
-use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerStore;
@@ -37,32 +36,28 @@ final class RentStore
 
     public function chargeAmount(string $boothId, string $date): int
     {
-        $cycle = new RentCycle($this->cycleDay());
-        $stay = $this->covering($boothId, $date);
-        if ($stay === null) {
-            throw new DatabaseRefusal('a rent charge requires an assignment that covers the charge date');
-        }
-        $periodStart = $cycle->start($date);
-        $rateAsOf = $stay['starts'] > $periodStart ? $stay['starts'] : $periodStart;
-        $rate = $this->assignmentRate($boothId, $rateAsOf);
-        if ($rate === null) {
-            throw new DatabaseRefusal('a rent charge requires the booth rate from the assignment');
-        }
+        $stays = $this->stays();
 
-        return $cycle->amount($rate, $stay['starts'], $date);
+        return $stays->amount($stays->on($boothId, $date), $date, $this->cycleDay());
     }
 
+    /**
+     * Charge the stay that holds this booth on the charge day. Stays on one booth never overlap,
+     * so the booth and the day name exactly one stay, and the charge belongs to that stay.
+     */
     public function postCharge(string $boothId, string $postingDate): void
     {
-        $amount = $this->chargeAmount($boothId, $postingDate);
+        $stays = $this->stays();
+        $stay = $stays->on($boothId, $postingDate);
+        $amount = $stays->amount($stay, $postingDate, $this->cycleDay());
         $cycle = new RentCycle($this->cycleDay());
         $suffix = $cycle->suffix($cycle->start($postingDate));
         $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-charge:' . $boothId . ':' . $suffix,
+            postingKey: 'rent-charge:' . $stay['id'] . ':' . $suffix,
             postingDate: $postingDate,
-            source: new JournalSource('rent_charge', $boothId . ':' . $suffix, 'Rent charge'),
+            source: new JournalSource('rent_charge', $stay['id'] . ':' . $suffix, 'Rent charge'),
             lines: [
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $amount, 0, 'booth', $boothId),
+                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $amount, 0, 'stay', $stay['id']),
                 PostedLines::entry($this->ledger->roleAccount('rent_revenue'), 0, $amount, null, null),
             ],
         ));
@@ -114,7 +109,7 @@ final class RentStore
         foreach (
             $this->statements->bound(
                 "SELECT stall_rent_charge_suffix(series.period_start::date) AS month,
-                    count(DISTINCT assignment.booth_id) AS booths
+                    count(DISTINCT assignment.id) AS booths
              FROM booth_assignments AS assignment
              JOIN generate_series(
                  stall_rent_period_start(assignment.starts_on),
@@ -127,7 +122,7 @@ final class RentStore
                    SELECT 1
                    FROM journals AS posted
                    WHERE posted.source_type = 'rent_charge'
-                     AND posted.posting_key = 'rent-charge:' || assignment.booth_id::text || ':' || stall_rent_charge_suffix(series.period_start::date)
+                     AND posted.posting_key = 'rent-charge:' || assignment.id::text || ':' || stall_rent_charge_suffix(series.period_start::date)
                      AND NOT EXISTS (
                          SELECT 1 FROM journals AS reversal
                          WHERE reversal.reverses_journal_id = posted.id
@@ -174,7 +169,7 @@ final class RentStore
                    SELECT 1
                    FROM journals AS posted
                    WHERE posted.source_type = 'rent_charge'
-                     AND posted.posting_key = 'rent-charge:' || assignment.booth_id::text || ':' || stall_rent_charge_suffix(series.period_start::date)
+                     AND posted.posting_key = 'rent-charge:' || assignment.id::text || ':' || stall_rent_charge_suffix(series.period_start::date)
                      AND NOT EXISTS (
                          SELECT 1 FROM journals AS reversal
                          WHERE reversal.reverses_journal_id = posted.id
@@ -271,7 +266,8 @@ final class RentStore
     private function assignmentRows(string $start, string $end): array
     {
         return $this->statements->bound(
-            "SELECT assignment.booth_id::text AS booth_id,
+            "SELECT assignment.id::text AS stay_id,
+                    assignment.booth_id::text AS booth_id,
                     assignment.vendor_id::text AS vendor_id,
                     vendor.name AS vendor_name,
                     to_char(assignment.starts_on, 'YYYY-MM-DD') AS starts_on,
@@ -285,18 +281,27 @@ final class RentStore
     }
 
     /**
+     * Open rent by stay. The booth and the vendor come from the stay the line names.
+     *
      * @return list<array<string, mixed>>
      */
     private function openRentRows(): array
     {
         return $this->statements->rows(
-            "SELECT line.subledger_ref AS booth_id,
+            "SELECT stay.id::text AS stay_id,
+                    stay.booth_id::text AS booth_id,
+                    stay.vendor_id::text AS vendor_id,
+                    vendor.name AS vendor_name,
+                    to_char(stay.starts_on, 'YYYY-MM-DD') AS starts_on,
+                    to_char(stay.ends_on, 'YYYY-MM-DD') AS ends_on,
                     sum(line.debit_minor - line.credit_minor) AS open_minor
              FROM journal_lines AS line
              JOIN chart_roles AS role ON role.account_id = line.account_id
+             JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
+             JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              WHERE role.role = 'booth_rent_receivable'
-               AND line.subledger_type = 'booth'
-             GROUP BY line.subledger_ref
+               AND line.subledger_type = 'stay'
+             GROUP BY stay.id, vendor.name
              HAVING sum(line.debit_minor - line.credit_minor) > 0"
         );
     }
@@ -344,16 +349,15 @@ final class RentStore
     {
         return array_merge(
             $this->statements->bound(
-                "SELECT DISTINCT ON (assignment.booth_id)
+                "SELECT DISTINCT ON (assignment.id)
+                        assignment.id::text AS stay_id,
                         assignment.booth_id::text AS booth_id,
                         rate.amount_minor
                  FROM booth_assignments AS assignment
                  JOIN assignment_rent_rates AS rate ON rate.assignment_id = assignment.id
-                 WHERE assignment.starts_on <= ?::date
-                   AND (assignment.ends_on IS NULL OR assignment.ends_on >= ?::date)
-                   AND rate.starts_on <= ?::date
-                 ORDER BY assignment.booth_id, assignment.starts_on DESC, rate.starts_on DESC",
-                [$end, $start, $end]
+                 WHERE rate.starts_on <= GREATEST(?::date, assignment.starts_on)
+                 ORDER BY assignment.id, rate.starts_on DESC",
+                [$end]
             ),
             $this->statements->bound(
                 "SELECT rate.booth_id::text AS booth_id, rate.amount_minor
@@ -393,27 +397,8 @@ final class RentStore
         return RowValue::integer($amount);
     }
 
-    /**
-     * @return array{starts: string}|null
-     */
-    private function covering(string $boothId, string $date): ?array
+    private function stays(): RentStays
     {
-        $rows = $this->statements->bound(
-            "SELECT to_char(assignment.starts_on, 'YYYY-MM-DD') AS starts_on
-             FROM booth_assignments AS assignment
-             WHERE assignment.booth_id = ?::uuid
-               AND assignment.starts_on <= ?::date
-               AND (assignment.ends_on IS NULL OR assignment.ends_on >= ?::date)
-             ORDER BY assignment.starts_on DESC
-             LIMIT 1",
-            [$boothId, $date, $date]
-        );
-        if ($rows === []) {
-            return null;
-        }
-
-        return [
-            'starts' => RowValue::string($rows[0]['starts_on'] ?? null),
-        ];
+        return new RentStays($this->statements);
     }
 }
