@@ -22,6 +22,9 @@ final class CloseOutTest extends WebTestCase
 
     private FormClient $owner;
 
+    /** One database connection per test, so a long run does not use up the local ports. */
+    private ?PDO $pdo = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -306,6 +309,9 @@ final class CloseOutTest extends WebTestCase
 
     private function pdo(): PDO
     {
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
         $host = getenv('STALL_DB_HOST') ?: '127.0.0.1';
         $port = getenv('STALL_DB_PORT') ?: '5436';
         $name = getenv('STALL_DB_NAME') ?: 'consign';
@@ -313,6 +319,7 @@ final class CloseOutTest extends WebTestCase
         $password = getenv('STALL_DB_PASSWORD') ?: 'stall';
         $pdo = new PDO('pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name, $user, $password);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->pdo = $pdo;
 
         return $pdo;
     }
