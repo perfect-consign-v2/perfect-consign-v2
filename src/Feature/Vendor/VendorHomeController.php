@@ -118,7 +118,7 @@ final class VendorHomeController
         }
         $vendorId = $this->vendor($slug);
         $tenant = $this->app->open($slug, true);
-        $query = trim($this->app->request()->query('q'));
+        $query = $this->app->request()->query('q');
         $rawStock = $this->app->request()->query('stock');
         $stock = in_array($rawStock, ['available', 'out', 'unprinted'], true) ? $rawStock : '';
         $this->app->show('Feature/Vendor/items', [

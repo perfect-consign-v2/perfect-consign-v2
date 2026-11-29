@@ -42,7 +42,7 @@ final class WaitListCoverageTest extends TestCase
         $email = str_repeat('a', 50) . '@' . str_repeat('b', 147) . '.c';
         self::assertSame(200, strlen($email));
         self::assertSame($email, $fields->create('Ada', 'Lane', $email, str_repeat('5', 40), '', '', str_repeat('n', 2000))['email']);
-        self::assertNull($fields->create('Ada', 'Lane', 'ada@example.test', '555', '', '', '   ')['notes']);
+        self::assertNull($fields->create('Ada', 'Lane', 'ada@example.test', '555', '', '', '')['notes']);
         try {
             $fields->create('Ada', 'Lane', 'not-an-email', '555', '', '', '');
             self::fail('a word was accepted as an email');

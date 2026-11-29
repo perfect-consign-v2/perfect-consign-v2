@@ -79,7 +79,7 @@ final class BoothExtraController
         $request = $this->app->request();
         try {
             $stay = $request->field('assignment_id');
-            $reference = trim($request->field('source_reference'));
+            $reference = $request->field('source_reference');
             if ($reference === '' || preg_match('/^[0-9a-fA-F-]{36}$/', $stay) !== 1) {
                 throw new DatabaseRefusal('Choose the booth and enter a reference.');
             }

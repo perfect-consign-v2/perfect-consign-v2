@@ -121,7 +121,7 @@ final class CustomerController
     {
         $this->app->checkCsrf();
         $this->app->open($slug, true);
-        $code = trim($this->app->request()->field('code'));
+        $code = $this->app->request()->field('code');
         if ($code === '') {
             $this->app->redirect('/' . $slug . '/customers/' . $id . '/edit', null, 'Enter a seller code.');
         }

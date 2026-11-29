@@ -7,6 +7,7 @@ namespace PerfectConsign\Feature\Mall;
 use PerfectConsign\Feature\Catalog\NameList;
 use PerfectConsign\Feature\Company\CompanyStore;
 use PerfectConsign\Ledger\CashRound;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -156,12 +157,12 @@ final class MallSettings
 
     public function isRentalsEnabled(): bool
     {
-        return MallGuard::flag($this->row()['booth_rentals_enabled'] ?? null);
+        return PgBool::read($this->row()['booth_rentals_enabled'] ?? null);
     }
 
     public function isConsignmentEnabled(): bool
     {
-        return MallGuard::flag($this->row()['consignment_enabled'] ?? null);
+        return PgBool::read($this->row()['consignment_enabled'] ?? null);
     }
 
     public function isConsignmentOnly(): bool
@@ -180,7 +181,7 @@ final class MallSettings
 
     public function isStoreStockEnabled(): bool
     {
-        return MallGuard::flag($this->row()['store_stock_enabled'] ?? null);
+        return PgBool::read($this->row()['store_stock_enabled'] ?? null);
     }
 
     public function getCycleDay(): int
@@ -206,9 +207,9 @@ final class MallSettings
         }
 
         return [
-            'portal' => MallGuard::flag($row['vendor_portal_enabled'] ?? null),
-            'inventory' => MallGuard::flag($row['vendor_inventory_enabled'] ?? null),
-            'weekly' => MallGuard::flag($row['vendor_weekly_mail_enabled'] ?? null),
+            'portal' => PgBool::read($row['vendor_portal_enabled'] ?? null),
+            'inventory' => PgBool::read($row['vendor_inventory_enabled'] ?? null),
+            'weekly' => PgBool::read($row['vendor_weekly_mail_enabled'] ?? null),
         ];
     }
 
@@ -218,7 +219,7 @@ final class MallSettings
             throw new \InvalidArgumentException('unknown catalog flag');
         }
 
-        return MallGuard::flag($this->row()[$flag] ?? null);
+        return PgBool::read($this->row()[$flag] ?? null);
     }
 
     /**
@@ -261,11 +262,6 @@ final class MallSettings
         bool $weeklyMail,
     ): void {
         MallGuard::requireZone($timeZone);
-        MallGuard::requireFeet($write->boothWidth, $write->boothDepth, 'booth size is whole feet');
-        MallGuard::requireFeet($write->floorWidth, $write->floorDepth, 'floor size is whole feet');
-        MallGuard::requireTake($storeTake);
-        MallGuard::requireTax($taxRate);
-        MallGuard::guardDays($floorDays);
         $step = CashRound::parse($cashRound);
         $this->statements->change(
             'UPDATE mall SET time_zone = ?, booth_width_ft = ?, booth_depth_ft = ?, floor_width_ft = ?, floor_depth_ft = ?, commission_bps = ?, floor_days = ?, cash_round_minor = ?, tax_bps = ?, use_color = ?::boolean, use_category = ?::boolean, use_size = ?::boolean, use_condition = ?::boolean, use_department = ?::boolean, use_brand = ?::boolean, vendor_portal_enabled = ?::boolean, vendor_inventory_enabled = ?::boolean, vendor_weekly_mail_enabled = ?::boolean',

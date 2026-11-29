@@ -6,8 +6,8 @@ namespace PerfectConsign\Feature\Inventory;
 
 use PerfectConsign\Feature\Catalog\NameList;
 use PerfectConsign\Feature\Catalog\NameListStore;
-use PerfectConsign\Feature\Mall\MallGuard;
 use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -112,7 +112,7 @@ final class ItemForm
             'intake_on' => RowValue::string($row['intake_on'] ?? null),
             'expires_on' => is_string($expires) ? $expires : '',
             'fill_expire' => '',
-            'tax_exempt' => MallGuard::flag($row['tax_exempt'] ?? null) ? '1' : '',
+            'tax_exempt' => PgBool::read($row['tax_exempt'] ?? null) ? '1' : '',
         ];
     }
 

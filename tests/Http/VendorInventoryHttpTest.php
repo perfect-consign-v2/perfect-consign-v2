@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Http;
 
-use PerfectConsign\Feature\Mall\MallGuard;
+use PDO;
 use PerfectConsign\Feature\Mall\MallMeasure;
 use PerfectConsign\Feature\Vendor\VendorEntry;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Tests\Support\FormClient;
 use PerfectConsign\Tests\Support\HtmlPage;
 use PerfectConsign\Tests\Support\ItemListBody;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\WebTestCase;
-use PDO;
 
 final class VendorInventoryHttpTest extends WebTestCase
 {
@@ -619,7 +619,7 @@ final class VendorInventoryHttpTest extends WebTestCase
             self::fail('weekly mail flag missing');
         }
 
-        return MallGuard::flag($row['vendor_weekly_mail_enabled'] ?? null);
+        return PgBool::read($row['vendor_weekly_mail_enabled'] ?? null);
     }
 
     /**
@@ -646,13 +646,13 @@ final class VendorInventoryHttpTest extends WebTestCase
             'shop_flags' => '1',
             'rent_cycle_day' => (string) (int) $row['rent_cycle_day'],
         ];
-        if (MallGuard::flag($row['store_stock_enabled'] ?? null)) {
+        if (PgBool::read($row['store_stock_enabled'] ?? null)) {
             $fields['store_stock_enabled'] = '1';
         }
-        if (MallGuard::flag($row['rent_prepaid_from_prior_sales'] ?? null)) {
+        if (PgBool::read($row['rent_prepaid_from_prior_sales'] ?? null)) {
             $fields['rent_prepaid_from_prior_sales'] = '1';
         }
-        if (MallGuard::flag($row['require_second_signature'] ?? null)) {
+        if (PgBool::read($row['require_second_signature'] ?? null)) {
             $fields['require_second_signature'] = '1';
         }
 

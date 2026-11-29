@@ -8,8 +8,8 @@ use PerfectConsign\Feature\Inventory\InventoryStore;
 use PerfectConsign\Feature\Inventory\ItemEntry;
 use PerfectConsign\Feature\Inventory\ItemWriter;
 use PerfectConsign\Feature\Inventory\StoreTake;
-use PerfectConsign\Feature\Mall\MallGuard;
 use PerfectConsign\Ledger\Money;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -99,7 +99,7 @@ final class VendorItemDraft
             $posted,
             $vendorId,
             $this->storedTake($row),
-            MallGuard::flag($row['tax_exempt'] ?? null) ? '1' : '',
+            PgBool::read($row['tax_exempt'] ?? null) ? '1' : '',
             $placement,
             $this->price($row, $posted['price']),
         ));

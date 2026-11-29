@@ -32,7 +32,7 @@ final class PosLookupController
     {
         $this->app->open($slug, true);
         $this->gate->session($slug);
-        $number = trim($this->app->request()->query('number'));
+        $number = $this->app->request()->query('number');
         $kind = $this->app->request()->query('kind');
         if (!in_array($kind, ['gift_certificate', 'gift_card', 'store_credit'], true)) {
             $kind = 'gift_certificate';

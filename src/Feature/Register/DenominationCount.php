@@ -33,7 +33,7 @@ final class DenominationCount
     {
         $counts = [];
         foreach (self::KEYS as $key) {
-            $raw = trim($request->field('count_' . $key));
+            $raw = $request->field('count_' . $key);
             if (preg_match('/^\d+$/', $raw) !== 1) {
                 throw new InvalidArgumentException('every bill and coin count is required');
             }

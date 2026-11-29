@@ -169,7 +169,7 @@ final class MallRentDraft
 
     private function optionalMinor(string $field): int|false
     {
-        $raw = trim($this->app->request()->field($field));
+        $raw = $this->app->request()->field($field);
         if ($raw === '') {
             return 0;
         }

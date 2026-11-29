@@ -200,7 +200,7 @@ final class InventoryController
     private function list(string $slug, ?string $error): void
     {
         $tenant = $this->app->open($slug, true);
-        $query = trim($this->app->request()->query('q'));
+        $query = $this->app->request()->query('q');
         $stock = $this->stockFilter($this->app->request()->query('stock'));
         $confirm = $this->confirmPlacement($query, $stock);
         $this->app->show('Feature/Inventory/inventory', [

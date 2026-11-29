@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Scalar\RowValue;
 use RuntimeException;
 
@@ -161,7 +161,7 @@ final class WorkerRuns
             'password_configured' => is_string($password) && $password !== '',
             'last_seen_at' => is_array($row) ? RowValue::string($row['seen_at'] ?? null) : '',
             'last_worker' => is_array($row) ? RowValue::string($row['worker'] ?? null) : '',
-            'worker_stale' => is_array($row) && MallGuard::flag($row['worker_stale'] ?? false),
+            'worker_stale' => is_array($row) && PgBool::read($row['worker_stale'] ?? false),
             'last_jobs_finished' => is_array($row)
                 ? RowValue::integer($row['last_jobs_finished'] ?? 0)
                 : 0,

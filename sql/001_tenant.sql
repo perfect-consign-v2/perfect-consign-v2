@@ -505,27 +505,54 @@ END;
 $$;
 
 CREATE FUNCTION public.stall_apply_disposition() RETURNS trigger
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
     today date;
+    piece_placement text;
+    piece_vendor uuid;
+    piece_quantity integer;
+    piece_code text;
+    piece_description text;
+    piece_expires date;
+    piece_vendor_name text;
 BEGIN
+    SELECT item.placement, item.vendor_id, item.quantity, item.code, item.description, item.expires_on, vendor.name
+    INTO piece_placement, piece_vendor, piece_quantity, piece_code, piece_description, piece_expires, piece_vendor_name
+    FROM public.items AS item
+    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
+    WHERE item.id = NEW.item_id;
+
+    IF NOT FOUND OR piece_vendor IS NULL OR piece_vendor_name IS NULL OR btrim(piece_vendor_name) = '' THEN
+        RAISE EXCEPTION 'a disposition must name the vendor'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF piece_quantity IS NULL OR piece_quantity < 1 THEN
+        RAISE EXCEPTION 'a disposition must name the quantity'
+            USING ERRCODE = '23514';
+    END IF;
+
     today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
-    IF NOT EXISTS (
-        SELECT 1 FROM public.items
-        WHERE id = NEW.item_id
-          AND placement = 'consigned'
-          AND quantity > 0
-          AND expires_on IS NOT NULL
-          AND expires_on < today
-    ) THEN
+    IF NEW.kind = 'abandoned' THEN
+        PERFORM public.stall_refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
+    ELSIF piece_placement IS DISTINCT FROM 'consigned'
+       OR piece_expires IS NULL
+       OR piece_expires >= today THEN
         RAISE EXCEPTION 'only an expired consigned piece can leave the floor'
             USING ERRCODE = '23514';
     END IF;
+
+    NEW.code := piece_code;
+    NEW.description := piece_description;
+    NEW.vendor_id := piece_vendor;
+    NEW.vendor_name := piece_vendor_name;
+    NEW.quantity := piece_quantity;
+
     IF NEW.kind = 'return' THEN
-        PERFORM public.stall_count_item(NEW.item_id, -(SELECT quantity FROM public.items WHERE id = NEW.item_id), 'returned_to_consignor', NULL);
-    ELSIF NEW.kind = 'donate' THEN
+        PERFORM public.stall_count_item(NEW.item_id, -piece_quantity, 'returned_to_consignor', NULL);
+    ELSIF NEW.kind IN ('donate', 'abandoned') THEN
         UPDATE public.items
         SET placement = 'store', vendor_id = NULL, expires_on = NULL, commission_bps = NULL, cost_minor = NULL
         WHERE id = NEW.item_id;
@@ -534,6 +561,9 @@ BEGIN
 END;
 $$;
 
+-- A store purchase buys only a consigned piece whose expire date is already past
+-- in the mall time zone. The typed amount stays the cost. A piece that expires
+-- today is still on the floor. Return and donate already use the same day test.
 CREATE FUNCTION public.stall_apply_item_buy() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -569,6 +599,17 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM public.sale_lines WHERE item_id = NEW.item_id) THEN
         RAISE EXCEPTION 'a sold piece cannot be bought'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM public.items
+        WHERE id = NEW.item_id
+          AND placement = 'consigned'
+          AND quantity > 0
+          AND expires_on IS NOT NULL
+          AND expires_on < (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall)
+    ) THEN
+        RAISE EXCEPTION 'only an expired consigned piece can be bought'
             USING ERRCODE = '23514';
     END IF;
     UPDATE public.items
@@ -756,17 +797,20 @@ $$;
 
 CREATE FUNCTION public.stall_apply_snap_price() RETURNS trigger
     LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    SET search_path TO 'pg_catalog', 'public'
     AS $$
 DECLARE
     snap_price bigint;
+    snap_tax bigint;
+    snap_discount bigint;
+    snap_store bigint;
     posting text;
 BEGIN
     SELECT journal.posting_key INTO posting
     FROM public.journals AS journal
     WHERE journal.id = NEW.journal_id;
-    SELECT snap.price_minor
-    INTO snap_price
+    SELECT snap.price_minor, snap.tax_minor, snap.discount_minor, snap.store_discount_minor
+    INTO snap_price, snap_tax, snap_discount, snap_store
     FROM public.register_snaps AS snap
     WHERE snap.posting_key = posting
       AND snap.item_id = NEW.item_id;
@@ -775,6 +819,15 @@ BEGIN
     END IF;
     IF NEW.price_minor IS DISTINCT FROM snap_price THEN
         RAISE EXCEPTION 'a snapped sale keeps its price'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.tax_minor IS DISTINCT FROM snap_tax THEN
+        RAISE EXCEPTION 'a sale tax does not match the mall rate'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.discount_minor IS DISTINCT FROM COALESCE(snap_discount, 0)
+        OR NEW.store_discount_minor IS DISTINCT FROM COALESCE(snap_store, 0) THEN
+        RAISE EXCEPTION 'a sale discount does not match the ticket'
             USING ERRCODE = '23514';
     END IF;
     PERFORM set_config('stall.snap_priced', '1', true);
@@ -6816,80 +6869,6 @@ CREATE VIEW public.payout_pack AS
           ORDER BY booth.code
          LIMIT 1) spot ON (true));
 
-CREATE FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-    preview_id uuid := '00000000-0000-0000-0000-000000000000';
-BEGIN
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_from', window_from::text, true);
-    PERFORM set_config('stall.pack_to', window_to::text, true);
-    PERFORM set_config('stall.pack_rent', COALESCE(window_rent::text, ''), true);
-    PERFORM set_config('stall.pack_posting', window_posting::text, true);
-    RETURN QUERY
-        SELECT *
-        FROM payout_pack
-        WHERE run_id = COALESCE(target_run, preview_id);
-    PERFORM set_config('stall.pack_from', '', true);
-    PERFORM set_config('stall.pack_to', '', true);
-    PERFORM set_config('stall.pack_rent', '', true);
-    PERFORM set_config('stall.pack_posting', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_run', '', true);
-END;
-$$;
-
-CREATE FUNCTION public.stall_payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-    preview_id uuid := '00000000-0000-0000-0000-000000000000';
-BEGIN
-    IF target_vendor IS NULL THEN
-        RAISE EXCEPTION 'a payout quote needs a vendor'
-            USING ERRCODE = '23514';
-    END IF;
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', target_vendor::text, true);
-    PERFORM set_config('stall.pack_from', window_from::text, true);
-    PERFORM set_config('stall.pack_to', window_to::text, true);
-    PERFORM set_config('stall.pack_rent', COALESCE(window_rent::text, ''), true);
-    PERFORM set_config('stall.pack_posting', window_posting::text, true);
-    RETURN QUERY
-        SELECT *
-        FROM payout_pack
-        WHERE run_id = preview_id
-          AND vendor_id = target_vendor;
-    PERFORM set_config('stall.pack_from', '', true);
-    PERFORM set_config('stall.pack_to', '', true);
-    PERFORM set_config('stall.pack_rent', '', true);
-    PERFORM set_config('stall.pack_posting', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_run', '', true);
-END;
-$$;
-
-CREATE FUNCTION public.stall_payout_run_quote(target_run uuid, target_vendor uuid) RETURNS SETOF public.payout_pack
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF target_run IS NULL OR target_vendor IS NULL THEN
-        RAISE EXCEPTION 'a payout run quote needs a run and a vendor'
-            USING ERRCODE = '23514';
-    END IF;
-    PERFORM set_config('stall.pack_run', target_run::text, true);
-    PERFORM set_config('stall.pack_vendor', target_vendor::text, true);
-    RETURN QUERY
-        SELECT *
-        FROM payout_pack
-        WHERE run_id = target_run
-          AND vendor_id = target_vendor;
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-END;
-$$;
 
 CREATE FUNCTION public.stall_propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -7155,7 +7134,7 @@ DECLARE
 BEGIN
     SELECT COALESCE(sum(row.tax_minor), 0) INTO sheet_minor
     FROM public.stall_sales_tax_sheet(starts_on, ends_on) AS row
-    WHERE row.section IN ('taxable', 'exempt', 'return', 'void');
+    WHERE row.section IN ('taxable', 'exempt', 'return', 'void', 'void_exempt');
     books_minor := public.stall_sales_tax_collected(starts_on, ends_on);
     PERFORM public.stall_refuse_tax_pair(sheet_minor, books_minor);
 END;
@@ -8345,215 +8324,6 @@ CREATE FUNCTION public.stall_rent_cycle_day() RETURNS integer
     SELECT rent_cycle_day FROM public.mall
 $$;
 
-CREATE FUNCTION public.stall_report_donated(starts_on date, ends_on date) RETURNS TABLE(posted_on date, code text, description text, quantity bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT disposition.posted_on,
-           item.code,
-           item.description,
-           item.quantity::bigint
-    FROM public.item_dispositions AS disposition
-    JOIN public.items AS item ON item.id = disposition.item_id
-    WHERE disposition.kind = 'donate'
-      AND disposition.posted_on >= starts_on
-      AND disposition.posted_on <= ends_on
-    ORDER BY disposition.posted_on, lower(item.code), item.code;
-$$;
-
-CREATE FUNCTION public.stall_report_expiring() RETURNS TABLE(code text, description text, vendor text, expires_on date, quantity bigint, price_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT item.code,
-           item.description,
-           COALESCE(vendor.name, vendor.code, ''),
-           item.expires_on,
-           item.quantity::bigint,
-           item.price_minor
-    FROM public.items AS item
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    CROSS JOIN public.mall
-    WHERE item.placement = 'consigned'
-      AND item.quantity > 0
-      AND item.expires_on IS NOT NULL
-      AND item.expires_on <= ((clock_timestamp() AT TIME ZONE mall.time_zone)::date + 14)
-      AND NOT EXISTS (SELECT 1 FROM public.item_dispositions AS disposition WHERE disposition.item_id = item.id)
-      AND NOT EXISTS (SELECT 1 FROM public.item_buys AS buy WHERE buy.item_id = item.id)
-    ORDER BY item.expires_on, lower(item.code), item.code;
-$$;
-
-CREATE FUNCTION public.stall_report_payouts(starts_on date, ends_on date) RETURNS TABLE(paid_on date, vendor text, amount_minor bigint, kind text)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT journal.posting_date, COALESCE(vendor.name, ''),
-           COALESCE(sum(line.debit_minor), 0)::bigint, journal.source_type
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'vendor_payable'
-    LEFT JOIN public.vendors AS vendor ON vendor.id = line.subledger_ref::uuid
-    WHERE journal.source_type IN ('check_disbursement', 'cash_disbursement', 'safe_disbursement')
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY journal.posting_date, vendor.name, journal.source_type, journal.id
-    ORDER BY journal.posting_date, vendor.name;
-$$;
-
-CREATE FUNCTION public.stall_report_rent() RETURNS TABLE(booth text, vendor text, open_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT booth.code, COALESCE(vendor.name, ''),
-           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
-    FROM public.journal_lines AS line
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    JOIN public.booths AS booth ON booth.id = line.subledger_ref::uuid
-    LEFT JOIN public.booth_assignments AS assignment
-      ON assignment.booth_id = booth.id AND assignment.ends_on IS NULL
-    LEFT JOIN public.vendors AS vendor ON vendor.id = assignment.vendor_id
-    GROUP BY booth.code, vendor.name
-    HAVING COALESCE(sum(line.debit_minor - line.credit_minor), 0) <> 0
-    ORDER BY booth.code;
-$$;
-
-CREATE FUNCTION public.stall_report_sales(starts_on date, ends_on date, grouped text) RETURNS TABLE(label text, sales_minor bigint, tax_minor bigint, sale_count bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT journal.posting_date::text,
-           COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint,
-           COALESCE(sum(sale_line.tax_minor), 0)::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-    WHERE grouped = 'day'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY journal.posting_date
-    UNION ALL
-    SELECT COALESCE(vendor.name, 'Store'),
-           COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint,
-           COALESCE(sum(sale_line.tax_minor), 0)::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-    JOIN public.items AS item ON item.id = sale_line.item_id
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE grouped = 'vendor'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY vendor.name
-    UNION ALL
-    SELECT COALESCE(session.cashier, ''),
-           COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint,
-           COALESCE(sum(sale_line.tax_minor), 0)::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-    LEFT JOIN public.register_session_posts AS posted ON posted.journal_id = journal.id
-    LEFT JOIN public.register_sessions AS session ON session.id = posted.session_id
-    WHERE grouped = 'cashier'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY session.cashier
-    UNION ALL
-    SELECT role.role,
-           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint,
-           0::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id
-    WHERE grouped = 'tender'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-      AND role.role IN ('cash', 'card', 'checks', 'gift_card', 'gift_certificate', 'store_credit')
-    GROUP BY role.role
-    UNION ALL
-    SELECT to_char((journal.occurred_at AT TIME ZONE mall.time_zone), 'HH24') || ':00',
-           COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint,
-           COALESCE(sum(sale_line.tax_minor), 0)::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-    CROSS JOIN public.mall
-    WHERE grouped = 'hour'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY to_char((journal.occurred_at AT TIME ZONE mall.time_zone), 'HH24')
-    UNION ALL
-    SELECT COALESCE(category.name, 'Uncategorized'),
-           COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint,
-           COALESCE(sum(sale_line.tax_minor), 0)::bigint,
-           count(DISTINCT journal.id)::bigint
-    FROM public.journals AS journal
-    JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-    JOIN public.items AS item ON item.id = sale_line.item_id
-    LEFT JOIN public.categories AS category ON category.id = item.category_id
-    WHERE grouped = 'category'
-      AND journal.source_type = 'sale'
-      AND NOT journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    GROUP BY category.name;
-$$;
-
-CREATE FUNCTION public.stall_report_sell_through(starts_on date, ends_on date) RETURNS TABLE(category text, sold_qty bigint, on_hand_qty bigint, sales_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    WITH sold AS (
-        SELECT COALESCE(category.name, 'Uncategorized') AS category,
-               COALESCE(sum(sale_line.quantity), 0)::bigint AS sold_qty,
-               COALESCE(sum(sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor), 0)::bigint AS sales_minor
-        FROM public.journals AS journal
-        JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-        JOIN public.items AS item ON item.id = sale_line.item_id
-        LEFT JOIN public.categories AS category ON category.id = item.category_id
-        WHERE journal.source_type = 'sale'
-          AND NOT journal.is_reversal
-          AND journal.posting_date >= starts_on
-          AND journal.posting_date <= ends_on
-        GROUP BY category.name
-    ),
-    on_hand AS (
-        SELECT COALESCE(category.name, 'Uncategorized') AS category,
-               COALESCE(sum(item.quantity), 0)::bigint AS on_hand_qty
-        FROM public.items AS item
-        LEFT JOIN public.categories AS category ON category.id = item.category_id
-        WHERE item.quantity > 0
-        GROUP BY category.name
-    )
-    SELECT COALESCE(sold.category, on_hand.category) AS category,
-           COALESCE(sold.sold_qty, 0)::bigint,
-           COALESCE(on_hand.on_hand_qty, 0)::bigint,
-           COALESCE(sold.sales_minor, 0)::bigint
-    FROM sold
-    FULL OUTER JOIN on_hand ON on_hand.category = sold.category
-    ORDER BY COALESCE(sold.category, on_hand.category);
-$$;
-
-CREATE FUNCTION public.stall_report_stored_value() RETURNS TABLE(kind text, balance_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT role.role, COALESCE(balance.balance_minor, 0)::bigint
-    FROM public.chart_roles AS role
-    JOIN public.account_balances AS balance ON balance.account_id = role.account_id
-    WHERE role.role IN ('gift_card', 'gift_certificate', 'store_credit')
-    ORDER BY role.role;
-$$;
 
 CREATE FUNCTION public.stall_restore_commission_rate() RETURNS trigger
     LANGUAGE plpgsql
@@ -8794,7 +8564,8 @@ CREATE FUNCTION public.stall_sales_tax_collected(starts_on date, ends_on date) R
       AND journal.source_type IN ('sale', 'item_return');
 $$;
 
-CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
+CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date)
+RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8808,6 +8579,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
             CASE
                 WHEN ticket.tax_waiver_reason IS NOT NULL THEN ticket.tax_waiver_reason
                 WHEN vendor.tax_exempt THEN 'vendor resale'
+                WHEN item.tax_exempt THEN 'item exempt'
                 ELSE ''
             END AS exempt_reason,
             CASE
@@ -8831,7 +8603,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
     returned AS (
         SELECT
             item_return.quantity,
-            item_return.price_minor * item_return.quantity AS gross_minor,
+            item_return.price_minor AS gross_minor,
             item_return.discount_minor + item_return.store_discount_minor AS discount_minor,
             item_return.tax_minor
         FROM public.item_returns AS item_return
@@ -8839,6 +8611,38 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
         WHERE journal.source_type = 'item_return'
           AND journal.posting_date >= starts_on
           AND journal.posting_date <= ends_on
+    ),
+    voided AS (
+        SELECT
+            reversal.id,
+            sale_line.quantity,
+            sale_line.price_minor * sale_line.quantity AS gross_minor,
+            sale_line.discount_minor + sale_line.store_discount_minor AS discount_minor,
+            sale_line.tax_minor,
+            CASE
+                WHEN ticket.tax_waiver_reason IS NOT NULL THEN ticket.tax_waiver_reason
+                WHEN vendor.tax_exempt THEN 'vendor resale'
+                WHEN item.tax_exempt THEN 'item exempt'
+                ELSE ''
+            END AS exempt_reason,
+            CASE
+                WHEN (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) > 0
+                    THEN (
+                        (sale_line.tax_minor * 100000)
+                        + ((sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) / 2)
+                    ) / (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor)
+                ELSE 0
+            END AS rate_bps
+        FROM public.journals AS reversal
+        JOIN public.journals AS original ON original.id = reversal.reverses_journal_id
+        JOIN public.sale_lines AS sale_line ON sale_line.journal_id = original.id
+        JOIN public.items AS item ON item.id = sale_line.item_id
+        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
+        LEFT JOIN public.tickets AS ticket ON ticket.posted_journal_id = original.id
+        WHERE reversal.source_type = 'sale'
+          AND reversal.is_reversal
+          AND reversal.posting_date >= starts_on
+          AND reversal.posting_date <= ends_on
     )
     SELECT 'taxable', 'Taxable sales', count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
            COALESCE(sum(sale.gross_minor), 0)::bigint, COALESCE(sum(sale.discount_minor), 0)::bigint,
@@ -8861,25 +8665,39 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
            (-COALESCE(sum(returned.gross_minor - returned.discount_minor + returned.tax_minor), 0))::bigint
     FROM returned
     UNION ALL
-    SELECT 'void', 'Voids', count(DISTINCT journal.id)::bigint, 0,
-           0, 0,
-           (-COALESCE(sum(line.debit_minor - line.credit_minor), 0))::bigint,
-           (-COALESCE(sum(line.debit_minor - line.credit_minor), 0))::bigint
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.source_type = 'sale'
-      AND journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
+    SELECT 'void', 'Voids', count(DISTINCT voided.id)::bigint,
+           (-COALESCE(sum(voided.quantity), 0))::bigint,
+           (-COALESCE(sum(voided.gross_minor), 0))::bigint,
+           (-COALESCE(sum(voided.discount_minor), 0))::bigint,
+           (-COALESCE(sum(voided.tax_minor), 0))::bigint,
+           (-COALESCE(sum(voided.gross_minor - voided.discount_minor + voided.tax_minor), 0))::bigint
+    FROM voided
+    WHERE voided.exempt_reason = ''
     UNION ALL
-    SELECT 'rate', sale.rate_bps::text, count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor), 0)::bigint, 0,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason = ''
-    GROUP BY sale.rate_bps
+    SELECT 'void_exempt', 'Exempt voids', count(DISTINCT voided.id)::bigint,
+           (-COALESCE(sum(voided.quantity), 0))::bigint,
+           (-COALESCE(sum(voided.gross_minor), 0))::bigint,
+           (-COALESCE(sum(voided.discount_minor), 0))::bigint,
+           (-COALESCE(sum(voided.tax_minor), 0))::bigint,
+           (-COALESCE(sum(voided.gross_minor - voided.discount_minor + voided.tax_minor), 0))::bigint
+    FROM voided
+    WHERE voided.exempt_reason <> ''
+    UNION ALL
+    SELECT 'rate', rated.rate_bps::text, count(DISTINCT rated.id)::bigint, COALESCE(sum(rated.quantity), 0)::bigint,
+           COALESCE(sum(rated.gross_minor - rated.discount_minor), 0)::bigint, 0,
+           COALESCE(sum(rated.tax_minor), 0)::bigint,
+           COALESCE(sum(rated.gross_minor - rated.discount_minor + rated.tax_minor), 0)::bigint
+    FROM (
+        SELECT sale.id, sale.quantity::bigint AS quantity, sale.gross_minor, sale.discount_minor, sale.tax_minor, sale.rate_bps
+        FROM sale
+        WHERE sale.exempt_reason = ''
+        UNION ALL
+        SELECT voided.id, (-voided.quantity)::bigint, -voided.gross_minor, -voided.discount_minor, -voided.tax_minor, voided.rate_bps
+        FROM voided
+        WHERE voided.exempt_reason = ''
+    ) AS rated
+    GROUP BY rated.rate_bps
+    HAVING COALESCE(sum(rated.gross_minor - rated.discount_minor), 0) <> 0
     UNION ALL
     SELECT 'nontaxable', 'Booth rent collected', count(DISTINCT journal.id)::bigint, 0,
            COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0, 0,
@@ -8907,17 +8725,17 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
       AND NOT journal.is_reversal
     GROUP BY kind.label
     UNION ALL
-    SELECT 'liability', 'Opening', 0, 0, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0
+    SELECT 'liability', 'Opening', 0, 0, 0, 0, 0,
+           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
     FROM public.journal_lines AS line
     JOIN public.journals AS journal ON journal.id = line.journal_id
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
     WHERE journal.posting_date < starts_on
     UNION ALL
-    SELECT 'liability', 'Collected', 0, 0, 0, 0, public.stall_sales_tax_collected(starts_on, ends_on), 0
+    SELECT 'liability', 'Collected', 0, 0, 0, 0, 0, public.stall_sales_tax_collected(starts_on, ends_on)
     UNION ALL
-    SELECT 'liability', 'Paid', 0, 0, 0, 0,
-           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint, 0
+    SELECT 'liability', 'Paid', 0, 0, 0, 0, 0,
+           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
     FROM public.journal_lines AS line
     JOIN public.journals AS journal ON journal.id = line.journal_id
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
@@ -8925,7 +8743,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
       AND journal.posting_date >= starts_on
       AND journal.posting_date <= ends_on
     UNION ALL
-    SELECT 'liability', 'Closing', 0, 0, 0, 0,
+    SELECT 'liability', 'Closing', 0, 0, 0, 0, 0,
            (
                COALESCE((
                    SELECT sum(line.credit_minor - line.debit_minor)
@@ -8934,8 +8752,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
                    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
                    WHERE journal.posting_date <= ends_on
                ), 0)
-           )::bigint,
-           0;
+           )::bigint;
 $$;
 
 CREATE FUNCTION public.stall_seed_assignment_rent_rate() RETURNS trigger
@@ -9039,10 +8856,12 @@ DECLARE
     snap public.register_snaps%ROWTYPE;
     on_hand integer;
     vendor uuid;
+    vendor_exempt boolean;
     cash_id uuid;
     commission_id uuid;
     payable_id uuid;
     tax_id uuid;
+    promo_id uuid;
     posted_id uuid;
     payable bigint;
     posted_no bigint;
@@ -9052,6 +8871,8 @@ DECLARE
     commission_minor bigint;
     tax_expected bigint;
     mall_tax integer;
+    net bigint;
+    line_no integer := 1;
 BEGIN
     SELECT * INTO snap
     FROM public.register_snaps AS row
@@ -9096,6 +8917,7 @@ BEGIN
     SELECT role.account_id INTO commission_id FROM public.chart_roles AS role WHERE role.role = 'commission_revenue';
     SELECT role.account_id INTO payable_id FROM public.chart_roles AS role WHERE role.role = 'vendor_payable';
     SELECT role.account_id INTO tax_id FROM public.chart_roles AS role WHERE role.role = 'sales_tax_payable';
+    SELECT role.account_id INTO promo_id FROM public.chart_roles AS role WHERE role.role = 'promotion_expense';
     SELECT id INTO book FROM public.ledger_books WHERE is_default;
     SELECT open_period.id INTO period
     FROM public.accounting_periods AS open_period
@@ -9111,12 +8933,13 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT item.quantity, item.vendor_id
-    INTO on_hand, vendor
+    SELECT item.quantity, item.vendor_id, public.stall_item_tax_exempt(item.id)
+    INTO on_hand, vendor, vendor_exempt
     FROM public.items AS item
+    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
     WHERE item.id = snap.item_id
       AND item.placement = 'consigned'
-    FOR UPDATE;
+    FOR UPDATE OF item;
 
     IF vendor IS NULL THEN
         UPDATE public.register_snaps
@@ -9132,16 +8955,35 @@ BEGIN
         RETURN NULL;
     END IF;
 
+    net := snap.price_minor * snap.quantity - snap.discount_minor - snap.store_discount_minor;
     commission_bps := public.stall_commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.stall_half_up(snap.price_minor * snap.quantity, commission_bps);
+    commission_minor := public.stall_half_up(
+        snap.price_minor * snap.quantity - snap.discount_minor,
+        commission_bps
+    );
     SELECT mall.tax_bps INTO mall_tax FROM public.mall AS mall;
-    tax_expected := public.stall_tax_minor(snap.price_minor * snap.quantity, mall_tax);
+    IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
+        tax_expected := 0;
+    ELSE
+        tax_expected := public.stall_tax_minor(net, mall_tax);
+    END IF;
+
+    IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
+        UPDATE public.register_snaps
+        SET status = 'refused',
+            refusal = 'a sale tax does not match the mall rate',
+            tax_expected_minor = tax_expected,
+            tax_variance_minor = snap.tax_minor - tax_expected
+        WHERE id = snap.id;
+        RETURN NULL;
+    END IF;
+
     UPDATE public.register_snaps
     SET tax_expected_minor = tax_expected,
-        tax_variance_minor = snap.tax_minor - tax_expected
+        tax_variance_minor = 0
     WHERE id = snap.id;
 
-    payable := snap.price_minor * snap.quantity - commission_minor;
+    payable := snap.price_minor * snap.quantity - snap.discount_minor - commission_minor;
     posted_id := uuidv7();
 
     BEGIN
@@ -9151,28 +8993,55 @@ BEGIN
         ) VALUES (
             posted_id, book, snap.posting_key, snap.business_date, clock_timestamp(), period,
             'USD', 'sale', snap.posting_key, 'Snapped sale',
-            snap.price_minor * snap.quantity + snap.tax_minor,
-            snap.price_minor * snap.quantity + snap.tax_minor
+            net + snap.tax_minor + snap.store_discount_minor,
+            net + snap.tax_minor + snap.store_discount_minor
         );
         INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-        VALUES (posted_id, book, 1, cash_id, snap.price_minor * snap.quantity + snap.tax_minor, 0);
+        VALUES (posted_id, book, line_no, cash_id, net + snap.tax_minor, 0);
+        line_no := line_no + 1;
+        IF snap.store_discount_minor > 0 THEN
+            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
+            VALUES (posted_id, book, line_no, promo_id, snap.store_discount_minor, 0);
+            line_no := line_no + 1;
+        END IF;
         IF commission_minor > 0 THEN
             INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, 2, commission_id, 0, commission_minor);
+            VALUES (posted_id, book, line_no, commission_id, 0, commission_minor);
+            line_no := line_no + 1;
         END IF;
-        INSERT INTO public.journal_lines (
-            journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-        ) VALUES (
-            posted_id, book, 3, payable_id, 0, payable, 'vendor', vendor::text
-        );
+        IF payable > 0 THEN
+            INSERT INTO public.journal_lines (
+                journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
+            ) VALUES (
+                posted_id, book, line_no, payable_id, 0, payable, 'vendor', vendor::text
+            );
+            line_no := line_no + 1;
+        END IF;
         IF snap.tax_minor > 0 THEN
             INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, 4, tax_id, 0, snap.tax_minor);
+            VALUES (posted_id, book, line_no, tax_id, 0, snap.tax_minor);
         END IF;
-        INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor)
-        VALUES (posted_id, 1, snap.item_id, snap.price_minor, snap.quantity, commission_minor, snap.tax_minor);
+        INSERT INTO public.sale_lines (
+            journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor,
+            discount_minor, store_discount_minor
+        ) VALUES (
+            posted_id, 1, snap.item_id, snap.price_minor, snap.quantity, commission_minor, snap.tax_minor,
+            snap.discount_minor, snap.store_discount_minor
+        );
         INSERT INTO public.register_session_posts (session_id, journal_id)
         VALUES (snap.session_id, posted_id);
+        IF snap.ticket_id IS NOT NULL THEN
+            DELETE FROM public.ticket_lines AS tl
+            WHERE tl.ticket_id = snap.ticket_id
+              AND tl.item_id = snap.item_id
+              AND (snap.line_no IS NULL OR tl.line_no = snap.line_no);
+            DELETE FROM public.tickets AS ticket
+            WHERE ticket.id = snap.ticket_id
+              AND ticket.status = 'open'
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.ticket_lines AS left_line WHERE left_line.ticket_id = ticket.id
+              );
+        END IF;
         SET CONSTRAINTS ALL IMMEDIATE;
         SELECT journal.journal_no INTO posted_no FROM public.journals AS journal WHERE journal.id = posted_id;
     EXCEPTION WHEN OTHERS THEN
@@ -9193,11 +9062,14 @@ END;
 $$;
 
 CREATE FUNCTION public.stall_tax_minor(net bigint, tax_bps bigint) RETURNS bigint
-    LANGUAGE sql IMMUTABLE
+    LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
-    AS $$
-    SELECT (net * tax_bps + 50000) / 100000;
-$$;
+    AS $fn$
+    SELECT CASE
+        WHEN current_setting('stall.line_tax_exempt', true) = '1' THEN 0
+        ELSE (net * tax_bps + 50000) / 100000
+    END;
+$fn$;
 
 CREATE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -9206,6 +9078,7 @@ CREATE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
 DECLARE
     vendor uuid;
     token_id uuid;
+    is_active boolean;
 BEGIN
     SELECT link.id, link.vendor_id
     INTO token_id, vendor
@@ -9216,6 +9089,18 @@ BEGIN
     FOR UPDATE;
 
     IF token_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT vendor_row.active
+    INTO is_active
+    FROM public.vendors AS vendor_row
+    WHERE vendor_row.id = vendor;
+
+    IF is_active IS DISTINCT FROM true THEN
+        UPDATE public.vendor_entry_tokens
+        SET used_at = clock_timestamp()
+        WHERE id = token_id;
         RETURN NULL;
     END IF;
 
@@ -11526,9 +11411,6 @@ GRANT SELECT ON TABLE public.payout_pack TO stall_poster;
 
 GRANT SELECT ON TABLE public.payout_pack TO stall_backup;
 
-GRANT ALL ON FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) TO stall_poster;
-
-GRANT ALL ON FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) TO stall_backup;
 
 GRANT ALL ON FUNCTION public.stall_rent_cycle_day() TO stall_poster;
 
@@ -11880,28 +11762,18 @@ GRANT SELECT ON TABLE public.assignment_rent_rates TO stall_backup;
 
 REVOKE ALL ON FUNCTION public.stall_pack_vendor_id() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.stall_payout_quote(uuid, date, date, date, date) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.stall_pack_vendor_id() TO stall_poster;
 
 GRANT EXECUTE ON FUNCTION public.stall_pack_vendor_id() TO stall_backup;
 
-GRANT EXECUTE ON FUNCTION public.stall_payout_quote(uuid, date, date, date, date) TO stall_poster;
-
-GRANT EXECUTE ON FUNCTION public.stall_payout_quote(uuid, date, date, date, date) TO stall_backup;
 
 REVOKE ALL ON FUNCTION public.stall_pack_run_id() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.stall_payout_run_quote(uuid, uuid) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.stall_pack_run_id() TO stall_poster;
 
 GRANT EXECUTE ON FUNCTION public.stall_pack_run_id() TO stall_backup;
-
-GRANT EXECUTE ON FUNCTION public.stall_payout_run_quote(uuid, uuid) TO stall_poster;
-
-GRANT EXECUTE ON FUNCTION public.stall_payout_run_quote(uuid, uuid) TO stall_backup;
-
 
 
 -- >>> folded from 064_staff_manager_role.sql
@@ -11974,12 +11846,12 @@ CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
     AS $$
 DECLARE
     business date;
-    mall_tax integer;
     waiver text;
     ticket_line RECORD;
     snap_key text;
     line_tax bigint;
-    vendor_exempt boolean;
+    line_discount bigint;
+    line_store bigint;
     line_count integer;
     waiting_count integer;
     mismatch boolean;
@@ -12020,9 +11892,8 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT mall.tax_bps,
-           (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO mall_tax, business
+    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
+    INTO business
     FROM public.mall AS mall;
 
     SELECT count(*)::integer INTO waiting_count
@@ -12030,27 +11901,24 @@ BEGIN
     WHERE snap.ticket_id = p_ticket_id
       AND snap.status = 'waiting';
 
+    -- The snaps stand while they still say what the register quotes now.
     mismatch := waiting_count IS DISTINCT FROM line_count
         OR EXISTS (
             SELECT 1
-            FROM public.ticket_lines AS tl
-            JOIN public.items AS item ON item.id = tl.item_id
-            LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-            WHERE tl.ticket_id = p_ticket_id
-              AND NOT EXISTS (
+            FROM public.stall_ticket_quote(p_ticket_id) AS quote
+            WHERE NOT EXISTS (
                   SELECT 1
                   FROM public.register_snaps AS snap
                   WHERE snap.ticket_id = p_ticket_id
                     AND snap.status = 'waiting'
-                    AND snap.line_no = tl.line_no
-                    AND snap.item_id = tl.item_id
-                    AND snap.price_minor = tl.price_minor
-                    AND snap.quantity = tl.quantity
+                    AND snap.line_no = quote.line_no
+                    AND snap.item_id = quote.item_id
+                    AND snap.price_minor = quote.price_minor
+                    AND snap.quantity = quote.quantity
                     AND snap.tax_waiver_reason IS NOT DISTINCT FROM waiver
-                    AND snap.tax_minor = CASE
-                        WHEN waiver IS NOT NULL OR COALESCE(vendor.tax_exempt, false) THEN 0
-                        ELSE public.stall_tax_minor(tl.price_minor * tl.quantity, mall_tax)
-                    END
+                    AND snap.discount_minor = quote.discount_minor
+                    AND snap.store_discount_minor = quote.store_discount_minor
+                    AND snap.tax_minor = quote.tax_minor
               )
         );
 
@@ -12069,470 +11937,23 @@ BEGIN
       AND snap.status = 'waiting';
 
     FOR ticket_line IN
-        SELECT tl.line_no,
-               tl.item_id,
-               tl.price_minor,
-               tl.quantity,
-               COALESCE(vendor.tax_exempt, false) AS tax_exempt
-        FROM public.ticket_lines AS tl
-        JOIN public.items AS item ON item.id = tl.item_id
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        WHERE tl.ticket_id = p_ticket_id
-        ORDER BY tl.line_no
+        SELECT quote.line_no,
+               quote.item_id,
+               quote.price_minor,
+               quote.quantity,
+               quote.discount_minor,
+               quote.store_discount_minor,
+               quote.tax_minor
+        FROM public.stall_ticket_quote(p_ticket_id) AS quote
+        ORDER BY quote.line_no
     LOOP
-        vendor_exempt := ticket_line.tax_exempt;
-        IF waiver IS NOT NULL OR vendor_exempt THEN
-            line_tax := 0;
-        ELSE
-            line_tax := public.stall_tax_minor(ticket_line.price_minor * ticket_line.quantity, mall_tax);
-        END IF;
-
-        snap_key := uuidv7()::text;
-        INSERT INTO public.register_snaps (
-            posting_key,
-            session_id,
-            business_date,
-            item_id,
-            price_minor,
-            tax_minor,
-            commission_minor,
-            commission_bps,
-            tax_bps,
-            quantity,
-            ticket_id,
-            line_no,
-            tax_waiver_reason
-        ) VALUES (
-            snap_key,
-            p_session_id,
-            business,
-            ticket_line.item_id,
-            ticket_line.price_minor,
-            line_tax,
-            0,
-            0,
-            0,
-            ticket_line.quantity,
-            p_ticket_id,
-            ticket_line.line_no,
-            waiver
-        );
-        RETURN NEXT snap_key;
-    END LOOP;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    snap public.register_snaps%ROWTYPE;
-    on_hand integer;
-    vendor uuid;
-    vendor_exempt boolean;
-    cash_id uuid;
-    commission_id uuid;
-    payable_id uuid;
-    tax_id uuid;
-    posted_id uuid;
-    payable bigint;
-    posted_no bigint;
-    book uuid;
-    period uuid;
-    commission_bps integer;
-    commission_minor bigint;
-    tax_expected bigint;
-    mall_tax integer;
-BEGIN
-    SELECT * INTO snap
-    FROM public.register_snaps AS row
-    WHERE row.posting_key = snap_key
-    FOR UPDATE;
-
-    IF snap.id IS NULL THEN
-        RAISE EXCEPTION 'that snap is not on this register'
-            USING ERRCODE = '23514';
-    END IF;
-
-    IF snap.status = 'posted' AND snap.journal_no IS NOT NULL THEN
-        RETURN snap.journal_no;
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.register_sessions AS session
-        WHERE session.id = snap.session_id
-          AND session.closed_at IS NULL
-    ) THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a register session is required'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM public.journals AS journal WHERE journal.posting_key = snap.posting_key
-    ) THEN
-        SELECT journal.id, journal.journal_no
-        INTO posted_id, posted_no
-        FROM public.journals AS journal
-        WHERE journal.posting_key = snap.posting_key;
-        UPDATE public.register_snaps
-        SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-        WHERE id = snap.id;
-        RETURN posted_no;
-    END IF;
-
-    SELECT role.account_id INTO cash_id FROM public.chart_roles AS role WHERE role.role = 'cash';
-    SELECT role.account_id INTO commission_id FROM public.chart_roles AS role WHERE role.role = 'commission_revenue';
-    SELECT role.account_id INTO payable_id FROM public.chart_roles AS role WHERE role.role = 'vendor_payable';
-    SELECT role.account_id INTO tax_id FROM public.chart_roles AS role WHERE role.role = 'sales_tax_payable';
-    SELECT id INTO book FROM public.ledger_books WHERE is_default;
-    SELECT open_period.id INTO period
-    FROM public.accounting_periods AS open_period
-    WHERE open_period.book_id = book
-      AND open_period.starts_on <= snap.business_date
-      AND open_period.ends_on >= snap.business_date
-      AND open_period.status = 'open';
-
-    IF period IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a closed period refuses a new journal'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    SELECT item.quantity, item.vendor_id, COALESCE(vendor.tax_exempt, false)
-    INTO on_hand, vendor, vendor_exempt
-    FROM public.items AS item
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE item.id = snap.item_id
-      AND item.placement = 'consigned'
-    FOR UPDATE OF item;
-
-    IF vendor IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a sale line needs an item'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    IF on_hand < snap.quantity THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'there are not enough on hand'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    commission_bps := public.stall_commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.stall_half_up(snap.price_minor * snap.quantity, commission_bps);
-    SELECT mall.tax_bps INTO mall_tax FROM public.mall AS mall;
-    IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
-        tax_expected := 0;
-    ELSE
-        tax_expected := public.stall_tax_minor(snap.price_minor * snap.quantity, mall_tax);
-    END IF;
-
-    IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
-        UPDATE public.register_snaps
-        SET status = 'refused',
-            refusal = 'a sale tax does not match the mall rate',
-            tax_expected_minor = tax_expected,
-            tax_variance_minor = snap.tax_minor - tax_expected
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    UPDATE public.register_snaps
-    SET tax_expected_minor = tax_expected,
-        tax_variance_minor = 0
-    WHERE id = snap.id;
-
-    payable := snap.price_minor * snap.quantity - commission_minor;
-    posted_id := uuidv7();
-
-    BEGIN
-        INSERT INTO public.journals (
-            id, book_id, posting_key, posting_date, occurred_at, period_id,
-            currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-        ) VALUES (
-            posted_id, book, snap.posting_key, snap.business_date, clock_timestamp(), period,
-            'USD', 'sale', snap.posting_key, 'Snapped sale',
-            snap.price_minor * snap.quantity + snap.tax_minor,
-            snap.price_minor * snap.quantity + snap.tax_minor
-        );
-        INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-        VALUES (posted_id, book, 1, cash_id, snap.price_minor * snap.quantity + snap.tax_minor, 0);
-        IF commission_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, 2, commission_id, 0, commission_minor);
-        END IF;
-        INSERT INTO public.journal_lines (
-            journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-        ) VALUES (
-            posted_id, book, 3, payable_id, 0, payable, 'vendor', vendor::text
-        );
-        IF snap.tax_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, 4, tax_id, 0, snap.tax_minor);
-        END IF;
-        INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor)
-        VALUES (posted_id, 1, snap.item_id, snap.price_minor, snap.quantity, commission_minor, snap.tax_minor);
-        INSERT INTO public.register_session_posts (session_id, journal_id)
-        VALUES (snap.session_id, posted_id);
-        IF snap.ticket_id IS NOT NULL THEN
-            DELETE FROM public.ticket_lines AS tl
-            WHERE tl.ticket_id = snap.ticket_id
-              AND tl.item_id = snap.item_id
-              AND (snap.line_no IS NULL OR tl.line_no = snap.line_no);
-            DELETE FROM public.tickets AS ticket
-            WHERE ticket.id = snap.ticket_id
-              AND ticket.status = 'open'
-              AND NOT EXISTS (
-                  SELECT 1 FROM public.ticket_lines AS left_line WHERE left_line.ticket_id = ticket.id
-              );
-        END IF;
-        SET CONSTRAINTS ALL IMMEDIATE;
-        SELECT journal.journal_no INTO posted_no FROM public.journals AS journal WHERE journal.id = posted_id;
-    EXCEPTION WHEN OTHERS THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = SQLERRM
-        WHERE id = snap.id;
-        RETURN NULL;
-    END;
-
-    SET CONSTRAINTS ALL DEFERRED;
-
-    UPDATE public.register_snaps
-    SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-    WHERE id = snap.id;
-
-    RETURN posted_no;
-END;
-$$;
-
-REVOKE ALL ON TABLE public.register_snaps FROM PUBLIC;
-REVOKE ALL ON TABLE public.register_snaps FROM stall_poster;
-REVOKE ALL ON TABLE public.register_snaps FROM stall_backup;
-GRANT SELECT ON TABLE public.register_snaps TO stall_poster;
-GRANT SELECT ON TABLE public.register_snaps TO stall_backup;
-
-REVOKE ALL ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) TO stall_poster;
-
-REVOKE ALL ON FUNCTION public.stall_sync_snap(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_sync_snap(text) FROM stall_backup;
-GRANT EXECUTE ON FUNCTION public.stall_sync_snap(text) TO stall_poster;
-
-
--- >>> folded from 072_snap_discounts.sql
--- Offline snaps: mint/sync ticket discounts; snap_priced sales must match snap tax/discounts.
-
-ALTER TABLE public.register_snaps
-    ADD COLUMN discount_minor bigint DEFAULT 0 NOT NULL,
-    ADD COLUMN store_discount_minor bigint DEFAULT 0 NOT NULL;
-
-ALTER TABLE public.register_snaps
-    ADD CONSTRAINT register_snaps_discount_chk CHECK (
-        (discount_minor >= 0)
-        AND (store_discount_minor >= 0)
-        AND (discount_minor + store_discount_minor <= price_minor * quantity)
-    );
-
-CREATE OR REPLACE FUNCTION public.stall_apply_snap_price() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    snap_price bigint;
-    snap_tax bigint;
-    snap_discount bigint;
-    snap_store bigint;
-    posting text;
-BEGIN
-    SELECT journal.posting_key INTO posting
-    FROM public.journals AS journal
-    WHERE journal.id = NEW.journal_id;
-    SELECT snap.price_minor, snap.tax_minor, snap.discount_minor, snap.store_discount_minor
-    INTO snap_price, snap_tax, snap_discount, snap_store
-    FROM public.register_snaps AS snap
-    WHERE snap.posting_key = posting
-      AND snap.item_id = NEW.item_id;
-    IF snap_price IS NULL THEN
-        RETURN NEW;
-    END IF;
-    IF NEW.price_minor IS DISTINCT FROM snap_price THEN
-        RAISE EXCEPTION 'a snapped sale keeps its price'
-            USING ERRCODE = '23514';
-    END IF;
-    IF NEW.tax_minor IS DISTINCT FROM snap_tax THEN
-        RAISE EXCEPTION 'a sale tax does not match the mall rate'
-            USING ERRCODE = '23514';
-    END IF;
-    IF NEW.discount_minor IS DISTINCT FROM COALESCE(snap_discount, 0)
-        OR NEW.store_discount_minor IS DISTINCT FROM COALESCE(snap_store, 0) THEN
-        RAISE EXCEPTION 'a sale discount does not match the ticket'
-            USING ERRCODE = '23514';
-    END IF;
-    PERFORM set_config('stall.snap_priced', '1', true);
-
-    RETURN NEW;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
-    p_session_id uuid,
-    p_ticket_id uuid
-) RETURNS SETOF text
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    business date;
-    mall_tax integer;
-    waiver text;
-    ticket_line RECORD;
-    snap_key text;
-    line_tax bigint;
-    line_discount bigint;
-    line_store bigint;
-    vendor_exempt boolean;
-    line_count integer;
-    waiting_count integer;
-    mismatch boolean;
-    ticket_kind text;
-    ticket_value bigint;
-BEGIN
-    IF p_session_id IS NULL OR p_ticket_id IS NULL THEN
-        RAISE EXCEPTION 'a register session is required'
-            USING ERRCODE = '23514';
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.register_sessions AS session
-        WHERE session.id = p_session_id
-          AND session.closed_at IS NULL
-    ) THEN
-        RAISE EXCEPTION 'a register session is required'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT ticket.tax_waiver_reason, ticket.discount_kind, ticket.discount_value
-    INTO waiver, ticket_kind, ticket_value
-    FROM public.tickets AS ticket
-    WHERE ticket.id = p_ticket_id
-      AND ticket.session_id = p_session_id
-      AND ticket.status = 'open';
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'there is no open ticket'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT count(*)::integer INTO line_count
-    FROM public.ticket_lines AS tl
-    WHERE tl.ticket_id = p_ticket_id;
-
-    IF line_count < 1 THEN
-        RAISE EXCEPTION 'there is no open ticket'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT mall.tax_bps,
-           (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO mall_tax, business
-    FROM public.mall AS mall;
-
-    SELECT count(*)::integer INTO waiting_count
-    FROM public.register_snaps AS snap
-    WHERE snap.ticket_id = p_ticket_id
-      AND snap.status = 'waiting';
-
-    mismatch := waiting_count IS DISTINCT FROM line_count
-        OR EXISTS (
-            SELECT 1
-            FROM public.ticket_lines AS tl
-            JOIN public.items AS item ON item.id = tl.item_id
-            LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-            WHERE tl.ticket_id = p_ticket_id
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM public.register_snaps AS snap
-                  WHERE snap.ticket_id = p_ticket_id
-                    AND snap.status = 'waiting'
-                    AND snap.line_no = tl.line_no
-                    AND snap.item_id = tl.item_id
-                    AND snap.price_minor = tl.price_minor
-                    AND snap.quantity = tl.quantity
-                    AND snap.tax_waiver_reason IS NOT DISTINCT FROM waiver
-                    AND snap.discount_minor = public.stall_line_discount(
-                            p_ticket_id, tl.item_id, ticket_kind, ticket_value
-                        ) + tl.line_discount_minor + tl.offer_discount_minor
-                    AND snap.store_discount_minor = tl.store_discount_minor
-                    AND snap.tax_minor = CASE
-                        WHEN waiver IS NOT NULL OR COALESCE(vendor.tax_exempt, false) THEN 0
-                        ELSE public.stall_tax_minor(
-                            tl.price_minor * tl.quantity
-                                - (
-                                    public.stall_line_discount(
-                                        p_ticket_id, tl.item_id, ticket_kind, ticket_value
-                                    ) + tl.line_discount_minor + tl.offer_discount_minor
-                                    + tl.store_discount_minor
-                                ),
-                            mall_tax
-                        )
-                    END
-              )
-        );
-
-    IF NOT mismatch THEN
-        RETURN QUERY
-        SELECT snap.posting_key
-        FROM public.register_snaps AS snap
-        WHERE snap.ticket_id = p_ticket_id
-          AND snap.status = 'waiting'
-        ORDER BY snap.line_no;
-        RETURN;
-    END IF;
-
-    DELETE FROM public.register_snaps AS snap
-    WHERE snap.ticket_id = p_ticket_id
-      AND snap.status = 'waiting';
-
-    FOR ticket_line IN
-        SELECT tl.line_no,
-               tl.item_id,
-               tl.price_minor,
-               tl.quantity,
-               tl.line_discount_minor,
-               tl.offer_discount_minor,
-               tl.store_discount_minor,
-               COALESCE(vendor.tax_exempt, false) AS tax_exempt
-        FROM public.ticket_lines AS tl
-        JOIN public.items AS item ON item.id = tl.item_id
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        WHERE tl.ticket_id = p_ticket_id
-        ORDER BY tl.line_no
-    LOOP
-        vendor_exempt := ticket_line.tax_exempt;
-        line_discount := public.stall_line_discount(
-            p_ticket_id, ticket_line.item_id, ticket_kind, ticket_value
-        ) + ticket_line.line_discount_minor + ticket_line.offer_discount_minor;
+        line_discount := ticket_line.discount_minor;
         line_store := ticket_line.store_discount_minor;
         IF line_discount + line_store > ticket_line.price_minor * ticket_line.quantity THEN
             RAISE EXCEPTION 'a sale discount does not match the ticket'
                 USING ERRCODE = '23514';
         END IF;
-        IF waiver IS NOT NULL OR vendor_exempt THEN
-            line_tax := 0;
-        ELSE
-            line_tax := public.stall_tax_minor(
-                ticket_line.price_minor * ticket_line.quantity - line_discount - line_store,
-                mall_tax
-            );
-        END IF;
+        line_tax := ticket_line.tax_minor;
 
         snap_key := uuidv7()::text;
         INSERT INTO public.register_snaps (
@@ -12573,218 +11994,34 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    snap public.register_snaps%ROWTYPE;
-    on_hand integer;
-    vendor uuid;
-    vendor_exempt boolean;
-    cash_id uuid;
-    commission_id uuid;
-    payable_id uuid;
-    tax_id uuid;
-    promo_id uuid;
-    posted_id uuid;
-    payable bigint;
-    posted_no bigint;
-    book uuid;
-    period uuid;
-    commission_bps integer;
-    commission_minor bigint;
-    tax_expected bigint;
-    mall_tax integer;
-    net bigint;
-    line_no integer := 1;
-BEGIN
-    SELECT * INTO snap
-    FROM public.register_snaps AS row
-    WHERE row.posting_key = snap_key
-    FOR UPDATE;
 
-    IF snap.id IS NULL THEN
-        RAISE EXCEPTION 'that snap is not on this register'
-            USING ERRCODE = '23514';
-    END IF;
+REVOKE ALL ON TABLE public.register_snaps FROM PUBLIC;
+REVOKE ALL ON TABLE public.register_snaps FROM stall_poster;
+REVOKE ALL ON TABLE public.register_snaps FROM stall_backup;
+GRANT SELECT ON TABLE public.register_snaps TO stall_poster;
+GRANT SELECT ON TABLE public.register_snaps TO stall_backup;
 
-    IF snap.status = 'posted' AND snap.journal_no IS NOT NULL THEN
-        RETURN snap.journal_no;
-    END IF;
+REVOKE ALL ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) TO stall_poster;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.register_sessions AS session
-        WHERE session.id = snap.session_id
-          AND session.closed_at IS NULL
-    ) THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a register session is required'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
+REVOKE ALL ON FUNCTION public.stall_sync_snap(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_sync_snap(text) TO stall_poster;
 
-    IF EXISTS (
-        SELECT 1 FROM public.journals AS journal WHERE journal.posting_key = snap.posting_key
-    ) THEN
-        SELECT journal.id, journal.journal_no
-        INTO posted_id, posted_no
-        FROM public.journals AS journal
-        WHERE journal.posting_key = snap.posting_key;
-        UPDATE public.register_snaps
-        SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-        WHERE id = snap.id;
-        RETURN posted_no;
-    END IF;
 
-    SELECT role.account_id INTO cash_id FROM public.chart_roles AS role WHERE role.role = 'cash';
-    SELECT role.account_id INTO commission_id FROM public.chart_roles AS role WHERE role.role = 'commission_revenue';
-    SELECT role.account_id INTO payable_id FROM public.chart_roles AS role WHERE role.role = 'vendor_payable';
-    SELECT role.account_id INTO tax_id FROM public.chart_roles AS role WHERE role.role = 'sales_tax_payable';
-    SELECT role.account_id INTO promo_id FROM public.chart_roles AS role WHERE role.role = 'promotion_expense';
-    SELECT id INTO book FROM public.ledger_books WHERE is_default;
-    SELECT open_period.id INTO period
-    FROM public.accounting_periods AS open_period
-    WHERE open_period.book_id = book
-      AND open_period.starts_on <= snap.business_date
-      AND open_period.ends_on >= snap.business_date
-      AND open_period.status = 'open';
+-- >>> folded from 072_snap_discounts.sql
+-- Offline snaps: mint/sync ticket discounts; snap_priced sales must match snap tax/discounts.
 
-    IF period IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a closed period refuses a new journal'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
+ALTER TABLE public.register_snaps
+    ADD COLUMN discount_minor bigint DEFAULT 0 NOT NULL,
+    ADD COLUMN store_discount_minor bigint DEFAULT 0 NOT NULL;
 
-    SELECT item.quantity, item.vendor_id, COALESCE(vendor.tax_exempt, false)
-    INTO on_hand, vendor, vendor_exempt
-    FROM public.items AS item
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE item.id = snap.item_id
-      AND item.placement = 'consigned'
-    FOR UPDATE OF item;
-
-    IF vendor IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a sale line needs an item'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    IF on_hand < snap.quantity THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'there are not enough on hand'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    net := snap.price_minor * snap.quantity - snap.discount_minor - snap.store_discount_minor;
-    commission_bps := public.stall_commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.stall_half_up(
-        snap.price_minor * snap.quantity - snap.discount_minor,
-        commission_bps
+ALTER TABLE public.register_snaps
+    ADD CONSTRAINT register_snaps_discount_chk CHECK (
+        (discount_minor >= 0)
+        AND (store_discount_minor >= 0)
+        AND (discount_minor + store_discount_minor <= price_minor * quantity)
     );
-    SELECT mall.tax_bps INTO mall_tax FROM public.mall AS mall;
-    IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
-        tax_expected := 0;
-    ELSE
-        tax_expected := public.stall_tax_minor(net, mall_tax);
-    END IF;
 
-    IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
-        UPDATE public.register_snaps
-        SET status = 'refused',
-            refusal = 'a sale tax does not match the mall rate',
-            tax_expected_minor = tax_expected,
-            tax_variance_minor = snap.tax_minor - tax_expected
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    UPDATE public.register_snaps
-    SET tax_expected_minor = tax_expected,
-        tax_variance_minor = 0
-    WHERE id = snap.id;
-
-    payable := snap.price_minor * snap.quantity - snap.discount_minor - commission_minor;
-    posted_id := uuidv7();
-
-    BEGIN
-        INSERT INTO public.journals (
-            id, book_id, posting_key, posting_date, occurred_at, period_id,
-            currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-        ) VALUES (
-            posted_id, book, snap.posting_key, snap.business_date, clock_timestamp(), period,
-            'USD', 'sale', snap.posting_key, 'Snapped sale',
-            net + snap.tax_minor + snap.store_discount_minor,
-            net + snap.tax_minor + snap.store_discount_minor
-        );
-        INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-        VALUES (posted_id, book, line_no, cash_id, net + snap.tax_minor, 0);
-        line_no := line_no + 1;
-        IF snap.store_discount_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, promo_id, snap.store_discount_minor, 0);
-            line_no := line_no + 1;
-        END IF;
-        IF commission_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, commission_id, 0, commission_minor);
-            line_no := line_no + 1;
-        END IF;
-        IF payable > 0 THEN
-            INSERT INTO public.journal_lines (
-                journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-            ) VALUES (
-                posted_id, book, line_no, payable_id, 0, payable, 'vendor', vendor::text
-            );
-            line_no := line_no + 1;
-        END IF;
-        IF snap.tax_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, tax_id, 0, snap.tax_minor);
-        END IF;
-        INSERT INTO public.sale_lines (
-            journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor,
-            discount_minor, store_discount_minor
-        ) VALUES (
-            posted_id, 1, snap.item_id, snap.price_minor, snap.quantity, commission_minor, snap.tax_minor,
-            snap.discount_minor, snap.store_discount_minor
-        );
-        INSERT INTO public.register_session_posts (session_id, journal_id)
-        VALUES (snap.session_id, posted_id);
-        IF snap.ticket_id IS NOT NULL THEN
-            DELETE FROM public.ticket_lines AS tl
-            WHERE tl.ticket_id = snap.ticket_id
-              AND tl.item_id = snap.item_id
-              AND (snap.line_no IS NULL OR tl.line_no = snap.line_no);
-            DELETE FROM public.tickets AS ticket
-            WHERE ticket.id = snap.ticket_id
-              AND ticket.status = 'open'
-              AND NOT EXISTS (
-                  SELECT 1 FROM public.ticket_lines AS left_line WHERE left_line.ticket_id = ticket.id
-              );
-        END IF;
-        SET CONSTRAINTS ALL IMMEDIATE;
-        SELECT journal.journal_no INTO posted_no FROM public.journals AS journal WHERE journal.id = posted_id;
-    EXCEPTION WHEN OTHERS THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = SQLERRM
-        WHERE id = snap.id;
-        RETURN NULL;
-    END;
-
-    SET CONSTRAINTS ALL DEFERRED;
-
-    UPDATE public.register_snaps
-    SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-    WHERE id = snap.id;
-
-    RETURN posted_no;
-END;
-$$;
 
 REVOKE ALL ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.stall_mint_register_snaps(uuid, uuid) TO stall_poster;
@@ -12820,47 +12057,6 @@ ALTER TABLE mall
 
 ALTER TABLE vendor_entry_requests
     ADD COLUMN IF NOT EXISTS client_address text NOT NULL DEFAULT '';
-
-CREATE OR REPLACE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    vendor uuid;
-    token_id uuid;
-    is_active boolean;
-BEGIN
-    SELECT link.id, link.vendor_id
-    INTO token_id, vendor
-    FROM public.vendor_entry_tokens AS link
-    WHERE link.token_hash = entry_hash
-      AND link.used_at IS NULL
-      AND link.expires_at > clock_timestamp()
-    FOR UPDATE;
-
-    IF token_id IS NULL THEN
-        RETURN NULL;
-    END IF;
-
-    SELECT vendor_row.active
-    INTO is_active
-    FROM public.vendors AS vendor_row
-    WHERE vendor_row.id = vendor;
-
-    IF is_active IS DISTINCT FROM true THEN
-        UPDATE public.vendor_entry_tokens
-        SET used_at = clock_timestamp()
-        WHERE id = token_id;
-        RETURN NULL;
-    END IF;
-
-    UPDATE public.vendor_entry_tokens
-    SET used_at = clock_timestamp()
-    WHERE id = token_id;
-
-    RETURN vendor;
-END;
-$$;
 
 
 -- >>> folded from 079_override_client_address.sql
@@ -13168,10 +12364,14 @@ CREATE OR REPLACE FUNCTION public.stall_sync_vendor_display_name() RETURNS trigg
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
+DECLARE
+    party uuid;
+    display text;
+    mail text;
 BEGIN
     IF TG_TABLE_NAME = 'vendors' THEN
         SELECT public.stall_person_display_name(person.first_name, person.last_name, person.display_name),
-               person.email
+               public.stall_party_primary_email(NEW.party_id)
         INTO NEW.name, NEW.email
         FROM public.persons AS person
         WHERE person.party_id = NEW.party_id;
@@ -13181,11 +12381,23 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    UPDATE public.vendors
-    SET name = public.stall_person_display_name(NEW.first_name, NEW.last_name, NEW.display_name),
-        email = NEW.email
-    WHERE party_id = NEW.party_id;
-    RETURN NEW;
+    IF TG_TABLE_NAME = 'persons' THEN
+        UPDATE public.vendors
+        SET name = public.stall_person_display_name(NEW.first_name, NEW.last_name, NEW.display_name)
+        WHERE party_id = NEW.party_id;
+        RETURN NEW;
+    END IF;
+    IF TG_TABLE_NAME = 'party_contacts' THEN
+        party := COALESCE(NEW.party_id, OLD.party_id);
+        IF TG_OP = 'DELETE' OR (NEW.method = 'email') OR (OLD.method = 'email') THEN
+            mail := public.stall_party_primary_email(party);
+            UPDATE public.vendors
+            SET email = mail
+            WHERE party_id = party;
+        END IF;
+        RETURN COALESCE(NEW, OLD);
+    END IF;
+    RETURN COALESCE(NEW, OLD);
 END;
 $$;
 
@@ -13316,30 +12528,11 @@ CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_open_email() RETURNS tr
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
-DECLARE
-    wait_email text;
 BEGIN
     IF NEW.status NOT IN ('waiting', 'contacted') THEN
         RETURN NEW;
     END IF;
-    SELECT person.email INTO wait_email FROM public.persons AS person WHERE person.party_id = NEW.party_id;
-    IF wait_email IS NULL OR btrim(wait_email) = '' THEN
-        RAISE EXCEPTION 'Enter an email for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    -- Same open address waits on the other session, then one of them is refused.
-    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext(lower(wait_email)));
-    IF EXISTS (
-        SELECT 1
-        FROM public.wait_list AS other
-        JOIN public.persons AS person ON person.party_id = other.party_id
-        WHERE other.party_id IS DISTINCT FROM NEW.party_id
-          AND other.status = ANY (ARRAY['waiting'::text, 'contacted'::text])
-          AND lower(person.email) = lower(wait_email)
-    ) THEN
-        RAISE EXCEPTION 'That email is already on the wait list.'
-            USING ERRCODE = '23505';
-    END IF;
+    PERFORM public.stall_assert_wait_list_party_required(NEW.party_id);
     RETURN NEW;
 END;
 $$;
@@ -13679,193 +12872,10 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.stall_propose_markdowns(on_date date) RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    filed integer := 0;
-    piece record;
-    next_step uuid;
-    original bigint;
-    proposed bigint;
-BEGIN
-    IF on_date IS NULL THEN
-        RAISE EXCEPTION 'a markdown needs a day'
-            USING ERRCODE = '23514';
-    END IF;
-
-    FOR piece IN
-        SELECT item.id
-        FROM public.items AS item
-        WHERE item.placement = 'consigned'
-          AND item.quantity > 0
-          AND item.held IS DISTINCT FROM true
-    LOOP
-        SELECT step.id
-        INTO next_step
-        FROM public.markdown_steps AS step
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM public.item_price_events AS prior
-            WHERE prior.item_id = piece.id
-              AND prior.step_id = step.id
-        )
-        AND NOT EXISTS (
-            SELECT 1
-            FROM public.markdown_proposals AS open_row
-            WHERE open_row.item_id = piece.id
-              AND open_row.step_id = step.id
-              AND open_row.status = 'proposed'
-        )
-        ORDER BY step.days_on_floor
-        LIMIT 1;
-
-        IF next_step IS NULL THEN
-            CONTINUE;
-        END IF;
-
-        IF EXISTS (
-            SELECT 1
-            FROM public.items AS aged
-            JOIN public.markdown_steps AS step ON step.id = next_step
-            WHERE aged.id = piece.id
-              AND aged.intake_on + step.days_on_floor > on_date
-        ) THEN
-            CONTINUE;
-        END IF;
-
-        SELECT event.prior_minor INTO original
-        FROM public.item_price_events AS event
-        WHERE event.item_id = piece.id
-        ORDER BY event.applied_on, event.id
-        LIMIT 1;
-        IF original IS NULL THEN
-            SELECT price_minor INTO original FROM public.items WHERE id = piece.id;
-        END IF;
-
-        SELECT public.stall_half_up(original, 10000 - step.percent * 100)
-        INTO proposed
-        FROM public.markdown_steps AS step
-        WHERE step.id = next_step;
-
-        INSERT INTO public.markdown_proposals (item_id, step_id, proposed_minor, proposed_on)
-        VALUES (piece.id, next_step, proposed, on_date);
-        filed := filed + 1;
-    END LOOP;
-
-    RETURN filed;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_quantity_deal(item uuid, units integer, tag bigint) RETURNS TABLE(picked_offer uuid, vendor_discount bigint, store_discount bigint)
-    LANGUAGE plpgsql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-DECLARE
-    mall_day date;
-    vendor uuid;
-    best_savings bigint := 0;
-    best_rank integer := 4;
-    best_offer uuid;
-    best_funded text;
-    row_offer uuid;
-    row_funded text;
-    row_kind text;
-    row_threshold integer;
-    row_deal bigint;
-    row_rank integer;
-    savings bigint;
-    groups integer;
-BEGIN
-    IF units < 1 OR tag < 1 THEN
-        RETURN;
-    END IF;
-
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO mall_day
-    FROM public.mall;
-
-    SELECT items.vendor_id INTO vendor
-    FROM public.items AS items
-    WHERE items.id = item;
-
-    FOR row_offer, row_funded, row_kind, row_threshold, row_deal, row_rank IN
-        SELECT offer.id, offer.funded_by, offer.kind, offer.threshold_qty, offer.deal_minor,
-               CASE offer.scope WHEN 'item' THEN 1 WHEN 'vendor' THEN 2 ELSE 3 END
-        FROM public.offers AS offer
-        WHERE offer.starts_on <= mall_day
-          AND (offer.ends_on IS NULL OR offer.ends_on >= mall_day)
-          AND (
-              (offer.scope = 'item' AND offer.scope_id = item)
-              OR (offer.scope = 'vendor' AND offer.scope_id = vendor)
-              OR offer.scope = 'store'
-          )
-    LOOP
-        savings := 0;
-        IF row_kind = 'bundle' THEN
-            groups := units / row_threshold;
-            IF groups >= 1 THEN
-                savings := tag * units - (groups * row_deal + (units % row_threshold) * tag);
-            END IF;
-        ELSIF units >= row_threshold AND row_deal < tag THEN
-            savings := units * (tag - row_deal);
-        END IF;
-        IF savings > best_savings
-            OR (
-                savings = best_savings
-                AND savings > 0
-                AND (row_rank < best_rank OR (row_rank = best_rank AND row_offer < best_offer))
-            ) THEN
-            best_savings := savings;
-            best_rank := row_rank;
-            best_offer := row_offer;
-            best_funded := row_funded;
-        END IF;
-    END LOOP;
-
-    IF best_savings < 1 OR best_offer IS NULL THEN
-        RETURN;
-    END IF;
-
-    picked_offer := best_offer;
-    vendor_discount := CASE WHEN best_funded = 'store' THEN 0 ELSE best_savings END;
-    store_discount := CASE WHEN best_funded = 'store' THEN best_savings ELSE 0 END;
-    RETURN NEXT;
-END;
-$$;
 
 -- stall_refuse_booth_deposit_overdraw is bound to journal_lines_booth_deposit_append_only;
 -- CREATE OR REPLACE is refused. Body is unchanged in 001_tenant.sql.
 
-CREATE OR REPLACE FUNCTION public.stall_refuse_export_tie(from_date date, to_date date) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
-    AS $$
-DECLARE
-    export_system text;
-    delta bigint;
-BEGIN
-    FOREACH export_system IN ARRAY ARRAY['quickbooks', 'xero'] LOOP
-        delta := public.stall_export_tie_delta(export_system, from_date, to_date);
-        IF delta <> 0 THEN
-            RAISE EXCEPTION 'the export does not tie to the books'
-                USING ERRCODE = '23514';
-        END IF;
-    END LOOP;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_refuse_report_drift(report_minor bigint, books_minor bigint) RETURNS void
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    IF report_minor IS DISTINCT FROM books_minor THEN
-        RAISE EXCEPTION 'a report disagrees with the books'
-            USING ERRCODE = '23514';
-    END IF;
-END;
-$$;
 
 CREATE TRIGGER parties_no_truncate BEFORE TRUNCATE ON public.parties
     FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -13913,6 +12923,9 @@ GRANT EXECUTE ON FUNCTION public.stall_payout_run_quote(uuid, uuid) TO stall_pos
 GRANT EXECUTE ON FUNCTION public.stall_payout_run_quote(uuid, uuid) TO stall_backup;
 
 -- Cashier-facing unique/check refusals: plain English, not constraint names.
+-- Duplicate tag, barcode, and certificate refusals keep the cashier sentence
+-- and use a dedicated SQLSTATE so the app retries on the code, not the text.
+-- P1001 tag, P1002 barcode, P1003 stored-value number.
 CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_item_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
@@ -13923,7 +12936,7 @@ BEGIN
         WHERE lower(other.code) = lower(NEW.code) AND other.id IS DISTINCT FROM NEW.id
     ) THEN
         RAISE EXCEPTION 'That tag is already used.'
-            USING ERRCODE = '23505';
+            USING ERRCODE = 'P1001';
     END IF;
     RETURN NEW;
 END;
@@ -13946,7 +12959,7 @@ BEGIN
         WHERE lower(other.barcode) = lower(NEW.barcode) AND other.id IS DISTINCT FROM NEW.id
     ) THEN
         RAISE EXCEPTION 'That barcode is already used.'
-            USING ERRCODE = '23505';
+            USING ERRCODE = 'P1002';
     END IF;
     RETURN NEW;
 END;
@@ -14035,6 +13048,7 @@ CREATE TRIGGER booth_assignments_refuse_overlap BEFORE INSERT OR UPDATE ON publi
 -- Proof seeds. Identity lives on the person. The vendor, wait list, and customer rows are roles.
 -- display_name is the old vendors.business_name. A vendor role stays active so the extension row can exist
 -- while vendors.active records standing.
+-- The stall_seed_vendor parameter is vendor_id, not id, which would clash with RETURNING id on parties.
 
 CREATE OR REPLACE FUNCTION public.stall_seed_vendor(
     vendor_id uuid,
@@ -14063,8 +13077,20 @@ DECLARE
     party uuid;
 BEGIN
     INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party;
-    INSERT INTO public.persons (party_id, first_name, last_name, display_name, phone, email, address)
-    VALUES (party, first, last, display_name, phone, email, address);
+    INSERT INTO public.persons (party_id, first_name, last_name, display_name)
+    VALUES (party, first, last, display_name);
+    IF phone IS NOT NULL AND btrim(phone) <> '' THEN
+        INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+        VALUES (party, 'phone', 'primary', btrim(phone), true);
+    END IF;
+    IF email IS NOT NULL AND btrim(email) <> '' THEN
+        INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+        VALUES (party, 'email', 'primary', btrim(email), true);
+    END IF;
+    IF address IS NOT NULL AND btrim(address) <> '' THEN
+        INSERT INTO public.party_addresses (party_id, kind, street, is_primary)
+        VALUES (party, 'physical', btrim(address), true);
+    END IF;
     INSERT INTO public.party_roles (party_id, role_type, status)
     VALUES (party, 'vendor', 'active');
     INSERT INTO public.vendors (
@@ -14115,13 +13141,25 @@ CREATE OR REPLACE FUNCTION public.stall_seed_wait_person(
     SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
+    IF phone IS NULL OR phone = '' THEN
+        RAISE EXCEPTION 'Enter a phone for the wait list.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF email IS NULL OR email = '' THEN
+        RAISE EXCEPTION 'Enter an email for the wait list.'
+            USING ERRCODE = '23514';
+    END IF;
     IF party_id IS NULL THEN
         INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party_id;
     ELSE
         INSERT INTO public.parties (id) VALUES (party_id);
     END IF;
-    INSERT INTO public.persons (party_id, first_name, last_name, phone, email)
-    VALUES (party_id, first, last, phone, email);
+    INSERT INTO public.persons (party_id, first_name, last_name)
+    VALUES (party_id, first, last);
+    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+    VALUES (party_id, 'phone', 'primary', phone, true);
+    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+    VALUES (party_id, 'email', 'primary', email, true);
     INSERT INTO public.party_roles (party_id, role_type, status)
     VALUES (party_id, 'wait_list', 'active');
     INSERT INTO public.wait_list (party_id, width_ft, depth_ft, status, notes)
@@ -14152,8 +13190,20 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM public.persons AS person WHERE person.party_id = chosen)
        AND NOT EXISTS (SELECT 1 FROM public.organizations AS org WHERE org.party_id = chosen) THEN
-        INSERT INTO public.persons (party_id, first_name, last_name, display_name, phone, email, address)
-        VALUES (chosen, first, last, display_name, phone, email, address);
+        INSERT INTO public.persons (party_id, first_name, last_name, display_name)
+        VALUES (chosen, first, last, display_name);
+        IF phone IS NOT NULL AND btrim(phone) <> '' THEN
+            INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+            VALUES (chosen, 'phone', 'primary', btrim(phone), true);
+        END IF;
+        IF email IS NOT NULL AND btrim(email) <> '' THEN
+            INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
+            VALUES (chosen, 'email', 'primary', btrim(email), true);
+        END IF;
+        IF address IS NOT NULL AND btrim(address) <> '' THEN
+            INSERT INTO public.party_addresses (party_id, kind, street, is_primary)
+            VALUES (chosen, 'physical', btrim(address), true);
+        END IF;
     END IF;
     INSERT INTO public.party_roles (party_id, role_type, status)
     VALUES (chosen, 'customer', 'active')
@@ -14165,135 +13215,6 @@ $$;
 GRANT EXECUTE ON FUNCTION public.stall_seed_vendor(uuid, text, text, text, integer, boolean, text, text, boolean, boolean, text, text, text, date, integer, text, text, text) TO stall_poster;
 GRANT EXECUTE ON FUNCTION public.stall_seed_wait_person(text, text, text, text, uuid, numeric, numeric, text, text) TO stall_poster;
 GRANT EXECUTE ON FUNCTION public.stall_seed_customer_person(text, text, uuid, text, text, text, text) TO stall_poster;
-
-
--- >>> folded from 081_seed_vendor_party_id.sql
--- stall_seed_vendor parameter was named id, which clashes with RETURNING id on parties.
-CREATE OR REPLACE FUNCTION public.stall_seed_vendor(
-    vendor_id uuid,
-    code text,
-    first text,
-    last text,
-    commission_bps integer DEFAULT NULL,
-    tax_exempt boolean DEFAULT false,
-    tax_exempt_number text DEFAULT NULL,
-    email text DEFAULT NULL,
-    active boolean DEFAULT true,
-    email_bounced boolean DEFAULT false,
-    payout_mode text DEFAULT 'pay',
-    phone text DEFAULT NULL,
-    address text DEFAULT NULL,
-    agreement_starts_on date DEFAULT NULL,
-    keep_days integer DEFAULT NULL,
-    discount_by text DEFAULT 'staff',
-    expiry_action text DEFAULT 'return',
-    display_name text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    party uuid;
-BEGIN
-    INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party;
-    INSERT INTO public.persons (party_id, first_name, last_name, display_name, phone, email, address)
-    VALUES (party, first, last, display_name, phone, email, address);
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (party, 'vendor', 'active');
-    INSERT INTO public.vendors (
-        id,
-        party_id,
-        code,
-        active,
-        commission_bps,
-        tax_exempt,
-        tax_exempt_number,
-        email_bounced,
-        payout_mode,
-        agreement_starts_on,
-        keep_days,
-        discount_by,
-        expiry_action
-    ) VALUES (
-        vendor_id,
-        party,
-        code,
-        active,
-        commission_bps,
-        tax_exempt,
-        tax_exempt_number,
-        email_bounced,
-        payout_mode,
-        agreement_starts_on,
-        keep_days,
-        discount_by,
-        expiry_action
-    );
-    RETURN party;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_seed_wait_person(
-    first text,
-    last text,
-    email text,
-    phone text,
-    party_id uuid DEFAULT NULL,
-    width_ft numeric DEFAULT NULL,
-    depth_ft numeric DEFAULT NULL,
-    status text DEFAULT 'waiting',
-    notes text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF party_id IS NULL THEN
-        INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party_id;
-    ELSE
-        INSERT INTO public.parties (id) VALUES (party_id);
-    END IF;
-    INSERT INTO public.persons (party_id, first_name, last_name, phone, email)
-    VALUES (party_id, first, last, phone, email);
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (party_id, 'wait_list', 'active');
-    INSERT INTO public.wait_list (party_id, width_ft, depth_ft, status, notes)
-    VALUES (party_id, width_ft, depth_ft, status, notes);
-    RETURN party_id;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_seed_customer_person(
-    first text,
-    last text,
-    target_party uuid DEFAULT NULL,
-    email text DEFAULT NULL,
-    phone text DEFAULT NULL,
-    address text DEFAULT NULL,
-    display_name text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    chosen uuid := target_party;
-BEGIN
-    IF chosen IS NULL THEN
-        INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO chosen;
-    ELSIF NOT EXISTS (SELECT 1 FROM public.parties WHERE parties.id = chosen) THEN
-        INSERT INTO public.parties (id) VALUES (chosen);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.persons AS person WHERE person.party_id = chosen)
-       AND NOT EXISTS (SELECT 1 FROM public.organizations AS org WHERE org.party_id = chosen) THEN
-        INSERT INTO public.persons (party_id, first_name, last_name, display_name, phone, email, address)
-        VALUES (chosen, first, last, display_name, phone, email, address);
-    END IF;
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (chosen, 'customer', 'active')
-    ON CONFLICT (party_id, role_type) DO NOTHING;
-    RETURN chosen;
-END;
-$$;
 
 
 -- >>> folded from 084_payout_pack_grants.sql
@@ -14458,7 +13379,7 @@ BEGIN
           AND other.id IS DISTINCT FROM NEW.id
     ) THEN
         RAISE EXCEPTION 'That certificate number is already used.'
-            USING ERRCODE = '23505';
+            USING ERRCODE = 'P1003';
     END IF;
     RETURN NEW;
 END;
@@ -14624,46 +13545,6 @@ FROM public.organizations AS org
 WHERE org.address IS NOT NULL
 ON CONFLICT (party_id, kind) DO NOTHING;
 
-CREATE OR REPLACE FUNCTION public.stall_sync_vendor_display_name() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    party uuid;
-    display text;
-    mail text;
-BEGIN
-    IF TG_TABLE_NAME = 'vendors' THEN
-        SELECT public.stall_person_display_name(person.first_name, person.last_name, person.display_name),
-               public.stall_party_primary_email(NEW.party_id)
-        INTO NEW.name, NEW.email
-        FROM public.persons AS person
-        WHERE person.party_id = NEW.party_id;
-        IF NEW.name IS NULL OR NEW.name = '' THEN
-            RAISE EXCEPTION 'a vendor role needs a person'
-                USING ERRCODE = '23514';
-        END IF;
-        RETURN NEW;
-    END IF;
-    IF TG_TABLE_NAME = 'persons' THEN
-        UPDATE public.vendors
-        SET name = public.stall_person_display_name(NEW.first_name, NEW.last_name, NEW.display_name)
-        WHERE party_id = NEW.party_id;
-        RETURN NEW;
-    END IF;
-    IF TG_TABLE_NAME = 'party_contacts' THEN
-        party := COALESCE(NEW.party_id, OLD.party_id);
-        IF TG_OP = 'DELETE' OR (NEW.method = 'email') OR (OLD.method = 'email') THEN
-            mail := public.stall_party_primary_email(party);
-            UPDATE public.vendors
-            SET email = mail
-            WHERE party_id = party;
-        END IF;
-        RETURN COALESCE(NEW, OLD);
-    END IF;
-    RETURN COALESCE(NEW, OLD);
-END;
-$$;
 
 -- Keep persons_sync_vendor_display_name (tenant DROP TRIGGER is refused).
 -- Dropping persons.email later removes that column from its UPDATE OF list.
@@ -14720,19 +13601,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_open_email() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF NEW.status NOT IN ('waiting', 'contacted') THEN
-        RETURN NEW;
-    END IF;
-    -- BEFORE INSERT the new row is not visible; require contacts for NEW.party_id.
-    PERFORM public.stall_assert_wait_list_party_required(NEW.party_id);
-    RETURN NEW;
-END;
-$$;
 
 CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_party_contacts() RETURNS trigger
     LANGUAGE plpgsql
@@ -14819,167 +13687,6 @@ CREATE VIEW public.vendor_display AS
 GRANT SELECT ON TABLE public.vendor_display TO stall_poster;
 GRANT SELECT ON TABLE public.vendor_display TO stall_backup;
 
-CREATE OR REPLACE FUNCTION public.stall_seed_vendor(
-    vendor_id uuid,
-    code text,
-    first text,
-    last text,
-    commission_bps integer DEFAULT NULL,
-    tax_exempt boolean DEFAULT false,
-    tax_exempt_number text DEFAULT NULL,
-    email text DEFAULT NULL,
-    active boolean DEFAULT true,
-    email_bounced boolean DEFAULT false,
-    payout_mode text DEFAULT 'pay',
-    phone text DEFAULT NULL,
-    address text DEFAULT NULL,
-    agreement_starts_on date DEFAULT NULL,
-    keep_days integer DEFAULT NULL,
-    discount_by text DEFAULT 'staff',
-    expiry_action text DEFAULT 'return',
-    display_name text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    party uuid;
-BEGIN
-    INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party;
-    INSERT INTO public.persons (party_id, first_name, last_name, display_name)
-    VALUES (party, first, last, display_name);
-    IF phone IS NOT NULL AND btrim(phone) <> '' THEN
-        INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-        VALUES (party, 'phone', 'primary', btrim(phone), true);
-    END IF;
-    IF email IS NOT NULL AND btrim(email) <> '' THEN
-        INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-        VALUES (party, 'email', 'primary', btrim(email), true);
-    END IF;
-    IF address IS NOT NULL AND btrim(address) <> '' THEN
-        INSERT INTO public.party_addresses (party_id, kind, street, is_primary)
-        VALUES (party, 'physical', btrim(address), true);
-    END IF;
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (party, 'vendor', 'active');
-    INSERT INTO public.vendors (
-        id,
-        party_id,
-        code,
-        active,
-        commission_bps,
-        tax_exempt,
-        tax_exempt_number,
-        email_bounced,
-        payout_mode,
-        agreement_starts_on,
-        keep_days,
-        discount_by,
-        expiry_action
-    ) VALUES (
-        vendor_id,
-        party,
-        code,
-        active,
-        commission_bps,
-        tax_exempt,
-        tax_exempt_number,
-        email_bounced,
-        payout_mode,
-        agreement_starts_on,
-        keep_days,
-        discount_by,
-        expiry_action
-    );
-    RETURN party;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_seed_wait_person(
-    first text,
-    last text,
-    email text,
-    phone text,
-    party_id uuid DEFAULT NULL,
-    width_ft numeric DEFAULT NULL,
-    depth_ft numeric DEFAULT NULL,
-    status text DEFAULT 'waiting',
-    notes text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF phone IS NULL OR phone = '' THEN
-        RAISE EXCEPTION 'Enter a phone for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    IF email IS NULL OR email = '' THEN
-        RAISE EXCEPTION 'Enter an email for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    IF party_id IS NULL THEN
-        INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party_id;
-    ELSE
-        INSERT INTO public.parties (id) VALUES (party_id);
-    END IF;
-    INSERT INTO public.persons (party_id, first_name, last_name)
-    VALUES (party_id, first, last);
-    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-    VALUES (party_id, 'phone', 'primary', phone, true);
-    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-    VALUES (party_id, 'email', 'primary', email, true);
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (party_id, 'wait_list', 'active');
-    INSERT INTO public.wait_list (party_id, width_ft, depth_ft, status, notes)
-    VALUES (party_id, width_ft, depth_ft, status, notes);
-    RETURN party_id;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_seed_customer_person(
-    first text,
-    last text,
-    target_party uuid DEFAULT NULL,
-    email text DEFAULT NULL,
-    phone text DEFAULT NULL,
-    address text DEFAULT NULL,
-    display_name text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    chosen uuid := target_party;
-BEGIN
-    IF chosen IS NULL THEN
-        INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO chosen;
-    ELSIF NOT EXISTS (SELECT 1 FROM public.parties WHERE parties.id = chosen) THEN
-        INSERT INTO public.parties (id) VALUES (chosen);
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.persons AS person WHERE person.party_id = chosen)
-       AND NOT EXISTS (SELECT 1 FROM public.organizations AS org WHERE org.party_id = chosen) THEN
-        INSERT INTO public.persons (party_id, first_name, last_name, display_name)
-        VALUES (chosen, first, last, display_name);
-        IF phone IS NOT NULL AND btrim(phone) <> '' THEN
-            INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-            VALUES (chosen, 'phone', 'primary', btrim(phone), true);
-        END IF;
-        IF email IS NOT NULL AND btrim(email) <> '' THEN
-            INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-            VALUES (chosen, 'email', 'primary', btrim(email), true);
-        END IF;
-        IF address IS NOT NULL AND btrim(address) <> '' THEN
-            INSERT INTO public.party_addresses (party_id, kind, street, is_primary)
-            VALUES (chosen, 'physical', btrim(address), true);
-        END IF;
-    END IF;
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (chosen, 'customer', 'active')
-    ON CONFLICT (party_id, role_type) DO NOTHING;
-    RETURN chosen;
-END;
-$$;
 
 CREATE TRIGGER party_contacts_no_truncate BEFORE TRUNCATE ON public.party_contacts
     FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -14999,9 +13706,6 @@ GRANT SELECT ON TABLE public.party_addresses TO stall_backup;
 GRANT EXECUTE ON FUNCTION public.stall_party_primary_email(uuid) TO stall_poster;
 GRANT EXECUTE ON FUNCTION public.stall_party_primary_email(uuid) TO stall_vendor_entry;
 GRANT EXECUTE ON FUNCTION public.stall_party_primary_phone(uuid) TO stall_poster;
-GRANT EXECUTE ON FUNCTION public.stall_seed_vendor(uuid, text, text, text, integer, boolean, text, text, boolean, boolean, text, text, text, date, integer, text, text, text) TO stall_poster;
-GRANT EXECUTE ON FUNCTION public.stall_seed_wait_person(text, text, text, text, uuid, numeric, numeric, text, text) TO stall_poster;
-GRANT EXECUTE ON FUNCTION public.stall_seed_customer_person(text, text, uuid, text, text, text, text) TO stall_poster;
 
 ALTER TABLE public.persons DROP COLUMN IF EXISTS phone;
 -- CASCADE removes persons_sync_vendor_display_name (UPDATE OF email); recreate without email.
@@ -15022,121 +13726,6 @@ ALTER TABLE public.organizations DROP COLUMN IF EXISTS address;
 -- >>> folded from 089_wait_list_contact_assert.sql
 -- Folded wait-list contact assert (was 082/083/089–091). Idempotent for stamped 088 malls.
 
-CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_party_required(p_party_id uuid) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    wait_email text;
-    wait_phone text;
-BEGIN
-    wait_phone := public.stall_party_primary_phone(p_party_id);
-    IF wait_phone IS NULL OR btrim(wait_phone) = '' THEN
-        RAISE EXCEPTION 'Enter a phone for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    wait_email := public.stall_party_primary_email(p_party_id);
-    IF wait_email IS NULL OR btrim(wait_email) = '' THEN
-        RAISE EXCEPTION 'Enter an email for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    PERFORM pg_advisory_xact_lock(hashtext('wait-list-email'), hashtext(lower(wait_email)));
-    IF EXISTS (
-        SELECT 1
-        FROM public.wait_list AS other
-        WHERE other.party_id IS DISTINCT FROM p_party_id
-          AND other.status = ANY (ARRAY['waiting'::text, 'contacted'::text])
-          AND lower(public.stall_party_primary_email(other.party_id)) = lower(wait_email)
-    ) THEN
-        RAISE EXCEPTION 'That email is already on the wait list.'
-            USING ERRCODE = '23505';
-    END IF;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_party(p_party_id uuid) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.wait_list AS entry
-        WHERE entry.party_id = p_party_id
-          AND entry.status = ANY (ARRAY['waiting'::text, 'contacted'::text])
-    ) THEN
-        RETURN;
-    END IF;
-    PERFORM public.stall_assert_wait_list_party_required(p_party_id);
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_open_email() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF NEW.status NOT IN ('waiting', 'contacted') THEN
-        RETURN NEW;
-    END IF;
-    PERFORM public.stall_assert_wait_list_party_required(NEW.party_id);
-    RETURN NEW;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_assert_wait_list_party_contacts() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    PERFORM public.stall_assert_wait_list_party(COALESCE(NEW.party_id, OLD.party_id));
-    RETURN NULL;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_seed_wait_person(
-    first text,
-    last text,
-    email text,
-    phone text,
-    party_id uuid DEFAULT NULL,
-    width_ft numeric DEFAULT NULL,
-    depth_ft numeric DEFAULT NULL,
-    status text DEFAULT 'waiting',
-    notes text DEFAULT NULL
-) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF phone IS NULL OR phone = '' THEN
-        RAISE EXCEPTION 'Enter a phone for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    IF email IS NULL OR email = '' THEN
-        RAISE EXCEPTION 'Enter an email for the wait list.'
-            USING ERRCODE = '23514';
-    END IF;
-    IF party_id IS NULL THEN
-        INSERT INTO public.parties DEFAULT VALUES RETURNING parties.id INTO party_id;
-    ELSE
-        INSERT INTO public.parties (id) VALUES (party_id);
-    END IF;
-    INSERT INTO public.persons (party_id, first_name, last_name)
-    VALUES (party_id, first, last);
-    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-    VALUES (party_id, 'phone', 'primary', phone, true);
-    INSERT INTO public.party_contacts (party_id, method, label, value, is_primary)
-    VALUES (party_id, 'email', 'primary', email, true);
-    INSERT INTO public.party_roles (party_id, role_type, status)
-    VALUES (party_id, 'wait_list', 'active');
-    INSERT INTO public.wait_list (party_id, width_ft, depth_ft, status, notes)
-    VALUES (party_id, width_ft, depth_ft, status, notes);
-    RETURN party_id;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION public.stall_seed_wait_person(text, text, text, text, uuid, numeric, numeric, text, text) TO stall_poster;
 
 DO $$
 BEGIN
@@ -15182,15 +13771,6 @@ $fn$;
 
 GRANT ALL ON FUNCTION public.stall_item_tax_exempt(uuid) TO stall_poster;
 
-CREATE OR REPLACE FUNCTION public.stall_tax_minor(net bigint, tax_bps bigint) RETURNS bigint
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $fn$
-    SELECT CASE
-        WHEN current_setting('stall.line_tax_exempt', true) = '1' THEN 0
-        ELSE (net * tax_bps + 50000) / 100000
-    END;
-$fn$;
 
 CREATE FUNCTION public.stall_apply_item_tax_exempt() RETURNS trigger
     LANGUAGE plpgsql
@@ -15229,652 +13809,6 @@ CREATE TRIGGER sale_lines_aa_item_tax
 
 GRANT ALL ON FUNCTION public.stall_apply_item_tax_exempt() TO stall_poster;
 
-CREATE OR REPLACE FUNCTION public.stall_mint_register_snaps(
-    p_session_id uuid,
-    p_ticket_id uuid
-) RETURNS SETOF text
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    business date;
-    waiver text;
-    ticket_line RECORD;
-    snap_key text;
-    line_tax bigint;
-    line_discount bigint;
-    line_store bigint;
-    line_count integer;
-    waiting_count integer;
-    mismatch boolean;
-BEGIN
-    IF p_session_id IS NULL OR p_ticket_id IS NULL THEN
-        RAISE EXCEPTION 'a register session is required'
-            USING ERRCODE = '23514';
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.register_sessions AS session
-        WHERE session.id = p_session_id
-          AND session.closed_at IS NULL
-    ) THEN
-        RAISE EXCEPTION 'a register session is required'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT ticket.tax_waiver_reason
-    INTO waiver
-    FROM public.tickets AS ticket
-    WHERE ticket.id = p_ticket_id
-      AND ticket.session_id = p_session_id
-      AND ticket.status = 'open';
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'there is no open ticket'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT count(*)::integer INTO line_count
-    FROM public.ticket_lines AS tl
-    WHERE tl.ticket_id = p_ticket_id;
-
-    IF line_count < 1 THEN
-        RAISE EXCEPTION 'there is no open ticket'
-            USING ERRCODE = '23514';
-    END IF;
-
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO business
-    FROM public.mall AS mall;
-
-    SELECT count(*)::integer INTO waiting_count
-    FROM public.register_snaps AS snap
-    WHERE snap.ticket_id = p_ticket_id
-      AND snap.status = 'waiting';
-
-    -- The snaps stand while they still say what the register quotes now.
-    mismatch := waiting_count IS DISTINCT FROM line_count
-        OR EXISTS (
-            SELECT 1
-            FROM public.stall_ticket_quote(p_ticket_id) AS quote
-            WHERE NOT EXISTS (
-                  SELECT 1
-                  FROM public.register_snaps AS snap
-                  WHERE snap.ticket_id = p_ticket_id
-                    AND snap.status = 'waiting'
-                    AND snap.line_no = quote.line_no
-                    AND snap.item_id = quote.item_id
-                    AND snap.price_minor = quote.price_minor
-                    AND snap.quantity = quote.quantity
-                    AND snap.tax_waiver_reason IS NOT DISTINCT FROM waiver
-                    AND snap.discount_minor = quote.discount_minor
-                    AND snap.store_discount_minor = quote.store_discount_minor
-                    AND snap.tax_minor = quote.tax_minor
-              )
-        );
-
-    IF NOT mismatch THEN
-        RETURN QUERY
-        SELECT snap.posting_key
-        FROM public.register_snaps AS snap
-        WHERE snap.ticket_id = p_ticket_id
-          AND snap.status = 'waiting'
-        ORDER BY snap.line_no;
-        RETURN;
-    END IF;
-
-    DELETE FROM public.register_snaps AS snap
-    WHERE snap.ticket_id = p_ticket_id
-      AND snap.status = 'waiting';
-
-    FOR ticket_line IN
-        SELECT quote.line_no,
-               quote.item_id,
-               quote.price_minor,
-               quote.quantity,
-               quote.discount_minor,
-               quote.store_discount_minor,
-               quote.tax_minor
-        FROM public.stall_ticket_quote(p_ticket_id) AS quote
-        ORDER BY quote.line_no
-    LOOP
-        line_discount := ticket_line.discount_minor;
-        line_store := ticket_line.store_discount_minor;
-        IF line_discount + line_store > ticket_line.price_minor * ticket_line.quantity THEN
-            RAISE EXCEPTION 'a sale discount does not match the ticket'
-                USING ERRCODE = '23514';
-        END IF;
-        line_tax := ticket_line.tax_minor;
-
-        snap_key := uuidv7()::text;
-        INSERT INTO public.register_snaps (
-            posting_key,
-            session_id,
-            business_date,
-            item_id,
-            price_minor,
-            tax_minor,
-            commission_minor,
-            commission_bps,
-            tax_bps,
-            quantity,
-            ticket_id,
-            line_no,
-            tax_waiver_reason,
-            discount_minor,
-            store_discount_minor
-        ) VALUES (
-            snap_key,
-            p_session_id,
-            business,
-            ticket_line.item_id,
-            ticket_line.price_minor,
-            line_tax,
-            0,
-            0,
-            0,
-            ticket_line.quantity,
-            p_ticket_id,
-            ticket_line.line_no,
-            waiver,
-            line_discount,
-            line_store
-        );
-        RETURN NEXT snap_key;
-    END LOOP;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-DECLARE
-    snap public.register_snaps%ROWTYPE;
-    on_hand integer;
-    vendor uuid;
-    vendor_exempt boolean;
-    cash_id uuid;
-    commission_id uuid;
-    payable_id uuid;
-    tax_id uuid;
-    promo_id uuid;
-    posted_id uuid;
-    payable bigint;
-    posted_no bigint;
-    book uuid;
-    period uuid;
-    commission_bps integer;
-    commission_minor bigint;
-    tax_expected bigint;
-    mall_tax integer;
-    net bigint;
-    line_no integer := 1;
-BEGIN
-    SELECT * INTO snap
-    FROM public.register_snaps AS row
-    WHERE row.posting_key = snap_key
-    FOR UPDATE;
-
-    IF snap.id IS NULL THEN
-        RAISE EXCEPTION 'that snap is not on this register'
-            USING ERRCODE = '23514';
-    END IF;
-
-    IF snap.status = 'posted' AND snap.journal_no IS NOT NULL THEN
-        RETURN snap.journal_no;
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.register_sessions AS session
-        WHERE session.id = snap.session_id
-          AND session.closed_at IS NULL
-    ) THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a register session is required'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1 FROM public.journals AS journal WHERE journal.posting_key = snap.posting_key
-    ) THEN
-        SELECT journal.id, journal.journal_no
-        INTO posted_id, posted_no
-        FROM public.journals AS journal
-        WHERE journal.posting_key = snap.posting_key;
-        UPDATE public.register_snaps
-        SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-        WHERE id = snap.id;
-        RETURN posted_no;
-    END IF;
-
-    SELECT role.account_id INTO cash_id FROM public.chart_roles AS role WHERE role.role = 'cash';
-    SELECT role.account_id INTO commission_id FROM public.chart_roles AS role WHERE role.role = 'commission_revenue';
-    SELECT role.account_id INTO payable_id FROM public.chart_roles AS role WHERE role.role = 'vendor_payable';
-    SELECT role.account_id INTO tax_id FROM public.chart_roles AS role WHERE role.role = 'sales_tax_payable';
-    SELECT role.account_id INTO promo_id FROM public.chart_roles AS role WHERE role.role = 'promotion_expense';
-    SELECT id INTO book FROM public.ledger_books WHERE is_default;
-    SELECT open_period.id INTO period
-    FROM public.accounting_periods AS open_period
-    WHERE open_period.book_id = book
-      AND open_period.starts_on <= snap.business_date
-      AND open_period.ends_on >= snap.business_date
-      AND open_period.status = 'open';
-
-    IF period IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a closed period refuses a new journal'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    SELECT item.quantity, item.vendor_id, public.stall_item_tax_exempt(item.id)
-    INTO on_hand, vendor, vendor_exempt
-    FROM public.items AS item
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE item.id = snap.item_id
-      AND item.placement = 'consigned'
-    FOR UPDATE OF item;
-
-    IF vendor IS NULL THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'a sale line needs an item'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    IF on_hand < snap.quantity THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = 'there are not enough on hand'
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    net := snap.price_minor * snap.quantity - snap.discount_minor - snap.store_discount_minor;
-    commission_bps := public.stall_commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.stall_half_up(
-        snap.price_minor * snap.quantity - snap.discount_minor,
-        commission_bps
-    );
-    SELECT mall.tax_bps INTO mall_tax FROM public.mall AS mall;
-    IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
-        tax_expected := 0;
-    ELSE
-        tax_expected := public.stall_tax_minor(net, mall_tax);
-    END IF;
-
-    IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
-        UPDATE public.register_snaps
-        SET status = 'refused',
-            refusal = 'a sale tax does not match the mall rate',
-            tax_expected_minor = tax_expected,
-            tax_variance_minor = snap.tax_minor - tax_expected
-        WHERE id = snap.id;
-        RETURN NULL;
-    END IF;
-
-    UPDATE public.register_snaps
-    SET tax_expected_minor = tax_expected,
-        tax_variance_minor = 0
-    WHERE id = snap.id;
-
-    payable := snap.price_minor * snap.quantity - snap.discount_minor - commission_minor;
-    posted_id := uuidv7();
-
-    BEGIN
-        INSERT INTO public.journals (
-            id, book_id, posting_key, posting_date, occurred_at, period_id,
-            currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-        ) VALUES (
-            posted_id, book, snap.posting_key, snap.business_date, clock_timestamp(), period,
-            'USD', 'sale', snap.posting_key, 'Snapped sale',
-            net + snap.tax_minor + snap.store_discount_minor,
-            net + snap.tax_minor + snap.store_discount_minor
-        );
-        INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-        VALUES (posted_id, book, line_no, cash_id, net + snap.tax_minor, 0);
-        line_no := line_no + 1;
-        IF snap.store_discount_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, promo_id, snap.store_discount_minor, 0);
-            line_no := line_no + 1;
-        END IF;
-        IF commission_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, commission_id, 0, commission_minor);
-            line_no := line_no + 1;
-        END IF;
-        IF payable > 0 THEN
-            INSERT INTO public.journal_lines (
-                journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-            ) VALUES (
-                posted_id, book, line_no, payable_id, 0, payable, 'vendor', vendor::text
-            );
-            line_no := line_no + 1;
-        END IF;
-        IF snap.tax_minor > 0 THEN
-            INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-            VALUES (posted_id, book, line_no, tax_id, 0, snap.tax_minor);
-        END IF;
-        INSERT INTO public.sale_lines (
-            journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor,
-            discount_minor, store_discount_minor
-        ) VALUES (
-            posted_id, 1, snap.item_id, snap.price_minor, snap.quantity, commission_minor, snap.tax_minor,
-            snap.discount_minor, snap.store_discount_minor
-        );
-        INSERT INTO public.register_session_posts (session_id, journal_id)
-        VALUES (snap.session_id, posted_id);
-        IF snap.ticket_id IS NOT NULL THEN
-            DELETE FROM public.ticket_lines AS tl
-            WHERE tl.ticket_id = snap.ticket_id
-              AND tl.item_id = snap.item_id
-              AND (snap.line_no IS NULL OR tl.line_no = snap.line_no);
-            DELETE FROM public.tickets AS ticket
-            WHERE ticket.id = snap.ticket_id
-              AND ticket.status = 'open'
-              AND NOT EXISTS (
-                  SELECT 1 FROM public.ticket_lines AS left_line WHERE left_line.ticket_id = ticket.id
-              );
-        END IF;
-        SET CONSTRAINTS ALL IMMEDIATE;
-        SELECT journal.journal_no INTO posted_no FROM public.journals AS journal WHERE journal.id = posted_id;
-    EXCEPTION WHEN OTHERS THEN
-        UPDATE public.register_snaps
-        SET status = 'refused', refusal = SQLERRM
-        WHERE id = snap.id;
-        RETURN NULL;
-    END;
-
-    SET CONSTRAINTS ALL DEFERRED;
-
-    UPDATE public.register_snaps
-    SET status = 'posted', journal_id = posted_id, journal_no = posted_no, refusal = NULL
-    WHERE id = snap.id;
-
-    RETURN posted_no;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    WITH sale AS (
-        SELECT
-            journal.id,
-            sale_line.quantity,
-            sale_line.price_minor * sale_line.quantity AS gross_minor,
-            sale_line.discount_minor + sale_line.store_discount_minor AS discount_minor,
-            sale_line.tax_minor,
-            CASE
-                WHEN ticket.tax_waiver_reason IS NOT NULL THEN ticket.tax_waiver_reason
-                WHEN vendor.tax_exempt THEN 'vendor resale'
-                WHEN item.tax_exempt THEN 'item exempt'
-                ELSE ''
-            END AS exempt_reason,
-            CASE
-                WHEN (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) > 0
-                    THEN (
-                        (sale_line.tax_minor * 100000)
-                        + ((sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) / 2)
-                    ) / (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor)
-                ELSE 0
-            END AS rate_bps
-        FROM public.journals AS journal
-        JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-        JOIN public.items AS item ON item.id = sale_line.item_id
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        LEFT JOIN public.tickets AS ticket ON ticket.posted_journal_id = journal.id
-        WHERE journal.source_type = 'sale'
-          AND NOT journal.is_reversal
-          AND journal.posting_date >= starts_on
-          AND journal.posting_date <= ends_on
-    ),
-    returned AS (
-        SELECT
-            item_return.quantity,
-            item_return.price_minor * item_return.quantity AS gross_minor,
-            item_return.discount_minor + item_return.store_discount_minor AS discount_minor,
-            item_return.tax_minor
-        FROM public.item_returns AS item_return
-        JOIN public.journals AS journal ON journal.id = item_return.journal_id
-        WHERE journal.source_type = 'item_return'
-          AND journal.posting_date >= starts_on
-          AND journal.posting_date <= ends_on
-    )
-    SELECT 'taxable', 'Taxable sales', count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor), 0)::bigint, COALESCE(sum(sale.discount_minor), 0)::bigint,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason = ''
-    UNION ALL
-    SELECT 'exempt', sale.exempt_reason, count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor), 0)::bigint, COALESCE(sum(sale.discount_minor), 0)::bigint,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason <> ''
-    GROUP BY sale.exempt_reason
-    UNION ALL
-    SELECT 'return', 'Returns', count(*)::bigint, COALESCE(sum(returned.quantity), 0)::bigint,
-           (-COALESCE(sum(returned.gross_minor), 0))::bigint, (-COALESCE(sum(returned.discount_minor), 0))::bigint,
-           (-COALESCE(sum(returned.tax_minor), 0))::bigint,
-           (-COALESCE(sum(returned.gross_minor - returned.discount_minor + returned.tax_minor), 0))::bigint
-    FROM returned
-    UNION ALL
-    SELECT 'void', 'Voids', count(DISTINCT journal.id)::bigint, 0,
-           0, 0,
-           (-COALESCE(sum(line.debit_minor - line.credit_minor), 0))::bigint,
-           (-COALESCE(sum(line.debit_minor - line.credit_minor), 0))::bigint
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.source_type = 'sale'
-      AND journal.is_reversal
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    UNION ALL
-    SELECT 'rate', sale.rate_bps::text, count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor), 0)::bigint, 0,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason = ''
-    GROUP BY sale.rate_bps
-    UNION ALL
-    SELECT 'nontaxable', 'Booth rent collected', count(DISTINCT journal.id)::bigint, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    WHERE journal.source_type = 'rent_payment'
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    UNION ALL
-    SELECT 'nontaxable', kind.label, count(DISTINCT journal.id)::bigint, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
-    FROM (VALUES
-        ('gift_certificate_issue', 'gift_certificate', 'Gift certificates issued'),
-        ('gift_card_issue', 'gift_card', 'Gift cards issued'),
-        ('store_credit_issue', 'store_credit', 'Store credit issued')
-    ) AS kind(source_type, role_name, label)
-    JOIN public.journals AS journal ON journal.source_type = kind.source_type
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = kind.role_name
-    WHERE journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-      AND NOT journal.is_reversal
-    GROUP BY kind.label
-    UNION ALL
-    SELECT 'liability', 'Opening', 0, 0, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0
-    FROM public.journal_lines AS line
-    JOIN public.journals AS journal ON journal.id = line.journal_id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.posting_date < starts_on
-    UNION ALL
-    SELECT 'liability', 'Collected', 0, 0, 0, 0, public.stall_sales_tax_collected(starts_on, ends_on), 0
-    UNION ALL
-    SELECT 'liability', 'Paid', 0, 0, 0, 0,
-           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint, 0
-    FROM public.journal_lines AS line
-    JOIN public.journals AS journal ON journal.id = line.journal_id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.source_type = 'tax_payment'
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    UNION ALL
-    SELECT 'liability', 'Closing', 0, 0, 0, 0,
-           (
-               COALESCE((
-                   SELECT sum(line.credit_minor - line.debit_minor)
-                   FROM public.journal_lines AS line
-                   JOIN public.journals AS journal ON journal.id = line.journal_id
-                   JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-                   WHERE journal.posting_date <= ends_on
-               ), 0)
-           )::bigint,
-           0;
-$$;
-
-
--- >>> folded from 091_item_duplicate_sqlstate.sql
--- Duplicate tag, barcode, and certificate refusals keep the cashier sentence
--- and use a dedicated SQLSTATE so the app retries on the code, not the text.
--- P1001 tag, P1002 barcode, P1003 stored-value number.
-
-CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_item_code() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM public.items AS other
-        WHERE lower(other.code) = lower(NEW.code) AND other.id IS DISTINCT FROM NEW.id
-    ) THEN
-        RAISE EXCEPTION 'That tag is already used.'
-            USING ERRCODE = 'P1001';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_item_barcode() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF NEW.barcode IS NULL OR btrim(NEW.barcode) = '' THEN
-        RETURN NEW;
-    END IF;
-    IF EXISTS (
-        SELECT 1 FROM public.items AS other
-        WHERE lower(other.barcode) = lower(NEW.barcode) AND other.id IS DISTINCT FROM NEW.id
-    ) THEN
-        RAISE EXCEPTION 'That barcode is already used.'
-            USING ERRCODE = 'P1002';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_refuse_duplicate_stored_value_number() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM public.stored_values AS other
-        WHERE other.kind = NEW.kind
-          AND lower(other.number) = lower(NEW.number)
-          AND other.id IS DISTINCT FROM NEW.id
-    ) THEN
-        RAISE EXCEPTION 'That certificate number is already used.'
-            USING ERRCODE = 'P1003';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-
--- >>> folded from 092_item_buy_expired.sql
--- A store purchase buys only a consigned piece whose expire date is already past
--- in the mall time zone. The typed amount stays the cost. A piece that expires
--- today is still on the floor. Return and donate already use the same day test.
-
-CREATE OR REPLACE FUNCTION public.stall_apply_item_buy() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
-    AS $$
-DECLARE
-    expense bigint;
-    payable bigint;
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM public.journals
-        WHERE id = NEW.journal_id AND source_type = 'store_purchase' AND is_reversal = false
-    ) THEN
-        RAISE EXCEPTION 'a buy belongs on a store purchase'
-            USING ERRCODE = '23514';
-    END IF;
-    SELECT COALESCE(sum(line.debit_minor), 0)
-    INTO expense
-    FROM public.journal_lines AS line
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id
-    WHERE line.journal_id = NEW.journal_id AND role.role = 'store_purchases' AND line.debit_minor > 0;
-    SELECT COALESCE(sum(line.credit_minor), 0)
-    INTO payable
-    FROM public.journal_lines AS line
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id
-    WHERE line.journal_id = NEW.journal_id
-      AND role.role = 'vendor_payable'
-      AND line.credit_minor > 0
-      AND line.subledger_type = 'vendor'
-      AND line.subledger_ref = NEW.vendor_id::text;
-    IF expense <> NEW.amount_minor OR payable <> NEW.amount_minor THEN
-        RAISE EXCEPTION 'a buy pays the consignor'
-            USING ERRCODE = '23514';
-    END IF;
-    IF EXISTS (SELECT 1 FROM public.sale_lines WHERE item_id = NEW.item_id) THEN
-        RAISE EXCEPTION 'a sold piece cannot be bought'
-            USING ERRCODE = '23514';
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM public.items
-        WHERE id = NEW.item_id
-          AND placement = 'consigned'
-          AND quantity > 0
-          AND expires_on IS NOT NULL
-          AND expires_on < (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall)
-    ) THEN
-        RAISE EXCEPTION 'only an expired consigned piece can be bought'
-            USING ERRCODE = '23514';
-    END IF;
-    UPDATE public.items
-    SET placement = 'store',
-        vendor_id = NULL,
-        expires_on = NULL,
-        commission_bps = NULL,
-        cost_minor = NEW.amount_minor
-    WHERE id = NEW.item_id
-      AND placement = 'consigned'
-      AND vendor_id = NEW.vendor_id
-      AND quantity > 0;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'a buy takes a consigned piece'
-            USING ERRCODE = '23514';
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
 
 -- >>> folded from 093_backup_readonly.sql
 -- stall_backup reads tenant tables. It does not execute tenant functions.
@@ -15891,7 +13825,6 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO stall_poster;
 
 GRANT EXECUTE ON FUNCTION public.stall_vendor_prefer(text) TO stall_vendor;
 
-GRANT EXECUTE ON FUNCTION public.stall_vendor_open(text) TO stall_vendor_entry;
 
 GRANT EXECUTE ON FUNCTION public.stall_party_primary_email(uuid) TO stall_vendor_entry;
 
@@ -16284,70 +14217,6 @@ ALTER TABLE public.item_dispositions
     ADD CONSTRAINT item_dispositions_quantity_chk CHECK ((quantity IS NULL) OR (quantity > 0)),
     ADD CONSTRAINT item_dispositions_vendor_name_chk CHECK ((vendor_name IS NULL) OR ((vendor_name = btrim(vendor_name)) AND (vendor_name <> '') AND (char_length(vendor_name) <= 240)));
 
-CREATE OR REPLACE FUNCTION public.stall_apply_disposition() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
-    AS $$
-DECLARE
-    today date;
-    piece_placement text;
-    piece_vendor uuid;
-    piece_quantity integer;
-    piece_code text;
-    piece_description text;
-    piece_expires date;
-    piece_vendor_name text;
-BEGIN
-    SELECT item.placement, item.vendor_id, item.quantity, item.code, item.description, item.expires_on, vendor.name
-    INTO piece_placement, piece_vendor, piece_quantity, piece_code, piece_description, piece_expires, piece_vendor_name
-    FROM public.items AS item
-    LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE item.id = NEW.item_id;
-
-    IF NOT FOUND OR piece_vendor IS NULL OR piece_vendor_name IS NULL OR btrim(piece_vendor_name) = '' THEN
-        RAISE EXCEPTION 'a disposition must name the vendor'
-            USING ERRCODE = '23514';
-    END IF;
-
-    IF piece_quantity IS NULL OR piece_quantity < 1 THEN
-        RAISE EXCEPTION 'a disposition must name the quantity'
-            USING ERRCODE = '23514';
-    END IF;
-
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
-    IF NEW.kind = 'abandoned' THEN
-        PERFORM public.stall_refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
-    ELSIF piece_placement IS DISTINCT FROM 'consigned'
-       OR piece_expires IS NULL
-       OR piece_expires >= today THEN
-        RAISE EXCEPTION 'only an expired consigned piece can leave the floor'
-            USING ERRCODE = '23514';
-    END IF;
-
-    NEW.code := piece_code;
-    NEW.description := piece_description;
-    NEW.vendor_id := piece_vendor;
-    NEW.vendor_name := piece_vendor_name;
-    NEW.quantity := piece_quantity;
-
-    IF NEW.kind = 'return' THEN
-        PERFORM public.stall_count_item(NEW.item_id, -piece_quantity, 'returned_to_consignor', NULL);
-    ELSIF NEW.kind IN ('donate', 'abandoned') THEN
-        UPDATE public.items
-        SET placement = 'store', vendor_id = NULL, expires_on = NULL, commission_bps = NULL, cost_minor = NULL
-        WHERE id = NEW.item_id;
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-DROP FUNCTION IF EXISTS public.stall_report_sales(date, date, text);
-DROP FUNCTION IF EXISTS public.stall_report_payouts(date, date);
-DROP FUNCTION IF EXISTS public.stall_report_rent();
-DROP FUNCTION IF EXISTS public.stall_report_stored_value();
-DROP FUNCTION IF EXISTS public.stall_report_expiring();
-DROP FUNCTION IF EXISTS public.stall_report_donated(date, date);
-DROP FUNCTION IF EXISTS public.stall_report_sell_through(date, date);
 
 CREATE FUNCTION public.stall_report_sales(starts_on date, ends_on date, grouped text)
 RETURNS TABLE(label text, merchandise_minor bigint, tax_minor bigint, receipt_count bigint, taken_minor bigint)
@@ -16742,212 +14611,6 @@ RETURNS TABLE(category text, sold_qty bigint, on_hand_qty bigint, sales_minor bi
     ORDER BY lower(joined.category), joined.category;
 $$;
 
-CREATE OR REPLACE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date)
-RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
-    LANGUAGE sql STABLE
-    SET search_path TO 'pg_catalog'
-    AS $$
-    WITH sale AS (
-        SELECT
-            journal.id,
-            sale_line.quantity,
-            sale_line.price_minor * sale_line.quantity AS gross_minor,
-            sale_line.discount_minor + sale_line.store_discount_minor AS discount_minor,
-            sale_line.tax_minor,
-            CASE
-                WHEN ticket.tax_waiver_reason IS NOT NULL THEN ticket.tax_waiver_reason
-                WHEN vendor.tax_exempt THEN 'vendor resale'
-                WHEN item.tax_exempt THEN 'item exempt'
-                ELSE ''
-            END AS exempt_reason,
-            CASE
-                WHEN (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) > 0
-                    THEN (
-                        (sale_line.tax_minor * 100000)
-                        + ((sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) / 2)
-                    ) / (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor)
-                ELSE 0
-            END AS rate_bps
-        FROM public.journals AS journal
-        JOIN public.sale_lines AS sale_line ON sale_line.journal_id = journal.id
-        JOIN public.items AS item ON item.id = sale_line.item_id
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        LEFT JOIN public.tickets AS ticket ON ticket.posted_journal_id = journal.id
-        WHERE journal.source_type = 'sale'
-          AND NOT journal.is_reversal
-          AND journal.posting_date >= starts_on
-          AND journal.posting_date <= ends_on
-    ),
-    returned AS (
-        SELECT
-            item_return.quantity,
-            item_return.price_minor AS gross_minor,
-            item_return.discount_minor + item_return.store_discount_minor AS discount_minor,
-            item_return.tax_minor
-        FROM public.item_returns AS item_return
-        JOIN public.journals AS journal ON journal.id = item_return.journal_id
-        WHERE journal.source_type = 'item_return'
-          AND journal.posting_date >= starts_on
-          AND journal.posting_date <= ends_on
-    ),
-    voided AS (
-        SELECT
-            reversal.id,
-            sale_line.quantity,
-            sale_line.price_minor * sale_line.quantity AS gross_minor,
-            sale_line.discount_minor + sale_line.store_discount_minor AS discount_minor,
-            sale_line.tax_minor,
-            CASE
-                WHEN ticket.tax_waiver_reason IS NOT NULL THEN ticket.tax_waiver_reason
-                WHEN vendor.tax_exempt THEN 'vendor resale'
-                WHEN item.tax_exempt THEN 'item exempt'
-                ELSE ''
-            END AS exempt_reason,
-            CASE
-                WHEN (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) > 0
-                    THEN (
-                        (sale_line.tax_minor * 100000)
-                        + ((sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor) / 2)
-                    ) / (sale_line.price_minor * sale_line.quantity - sale_line.discount_minor - sale_line.store_discount_minor)
-                ELSE 0
-            END AS rate_bps
-        FROM public.journals AS reversal
-        JOIN public.journals AS original ON original.id = reversal.reverses_journal_id
-        JOIN public.sale_lines AS sale_line ON sale_line.journal_id = original.id
-        JOIN public.items AS item ON item.id = sale_line.item_id
-        LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-        LEFT JOIN public.tickets AS ticket ON ticket.posted_journal_id = original.id
-        WHERE reversal.source_type = 'sale'
-          AND reversal.is_reversal
-          AND reversal.posting_date >= starts_on
-          AND reversal.posting_date <= ends_on
-    )
-    SELECT 'taxable', 'Taxable sales', count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor), 0)::bigint, COALESCE(sum(sale.discount_minor), 0)::bigint,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason = ''
-    UNION ALL
-    SELECT 'exempt', sale.exempt_reason, count(DISTINCT sale.id)::bigint, COALESCE(sum(sale.quantity), 0)::bigint,
-           COALESCE(sum(sale.gross_minor), 0)::bigint, COALESCE(sum(sale.discount_minor), 0)::bigint,
-           COALESCE(sum(sale.tax_minor), 0)::bigint,
-           COALESCE(sum(sale.gross_minor - sale.discount_minor + sale.tax_minor), 0)::bigint
-    FROM sale
-    WHERE sale.exempt_reason <> ''
-    GROUP BY sale.exempt_reason
-    UNION ALL
-    SELECT 'return', 'Returns', count(*)::bigint, COALESCE(sum(returned.quantity), 0)::bigint,
-           (-COALESCE(sum(returned.gross_minor), 0))::bigint, (-COALESCE(sum(returned.discount_minor), 0))::bigint,
-           (-COALESCE(sum(returned.tax_minor), 0))::bigint,
-           (-COALESCE(sum(returned.gross_minor - returned.discount_minor + returned.tax_minor), 0))::bigint
-    FROM returned
-    UNION ALL
-    SELECT 'void', 'Voids', count(DISTINCT voided.id)::bigint,
-           (-COALESCE(sum(voided.quantity), 0))::bigint,
-           (-COALESCE(sum(voided.gross_minor), 0))::bigint,
-           (-COALESCE(sum(voided.discount_minor), 0))::bigint,
-           (-COALESCE(sum(voided.tax_minor), 0))::bigint,
-           (-COALESCE(sum(voided.gross_minor - voided.discount_minor + voided.tax_minor), 0))::bigint
-    FROM voided
-    WHERE voided.exempt_reason = ''
-    UNION ALL
-    SELECT 'void_exempt', 'Exempt voids', count(DISTINCT voided.id)::bigint,
-           (-COALESCE(sum(voided.quantity), 0))::bigint,
-           (-COALESCE(sum(voided.gross_minor), 0))::bigint,
-           (-COALESCE(sum(voided.discount_minor), 0))::bigint,
-           (-COALESCE(sum(voided.tax_minor), 0))::bigint,
-           (-COALESCE(sum(voided.gross_minor - voided.discount_minor + voided.tax_minor), 0))::bigint
-    FROM voided
-    WHERE voided.exempt_reason <> ''
-    UNION ALL
-    SELECT 'rate', rated.rate_bps::text, count(DISTINCT rated.id)::bigint, COALESCE(sum(rated.quantity), 0)::bigint,
-           COALESCE(sum(rated.gross_minor - rated.discount_minor), 0)::bigint, 0,
-           COALESCE(sum(rated.tax_minor), 0)::bigint,
-           COALESCE(sum(rated.gross_minor - rated.discount_minor + rated.tax_minor), 0)::bigint
-    FROM (
-        SELECT sale.id, sale.quantity::bigint AS quantity, sale.gross_minor, sale.discount_minor, sale.tax_minor, sale.rate_bps
-        FROM sale
-        WHERE sale.exempt_reason = ''
-        UNION ALL
-        SELECT voided.id, (-voided.quantity)::bigint, -voided.gross_minor, -voided.discount_minor, -voided.tax_minor, voided.rate_bps
-        FROM voided
-        WHERE voided.exempt_reason = ''
-    ) AS rated
-    GROUP BY rated.rate_bps
-    HAVING COALESCE(sum(rated.gross_minor - rated.discount_minor), 0) <> 0
-    UNION ALL
-    SELECT 'nontaxable', 'Booth rent collected', count(DISTINCT journal.id)::bigint, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
-    FROM public.journals AS journal
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable'
-    WHERE journal.source_type = 'rent_payment'
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    UNION ALL
-    SELECT 'nontaxable', kind.label, count(DISTINCT journal.id)::bigint, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
-    FROM (VALUES
-        ('gift_certificate_issue', 'gift_certificate', 'Gift certificates issued'),
-        ('gift_card_issue', 'gift_card', 'Gift cards issued'),
-        ('store_credit_issue', 'store_credit', 'Store credit issued')
-    ) AS kind(source_type, role_name, label)
-    JOIN public.journals AS journal ON journal.source_type = kind.source_type
-    JOIN public.journal_lines AS line ON line.journal_id = journal.id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = kind.role_name
-    WHERE journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-      AND NOT journal.is_reversal
-    GROUP BY kind.label
-    UNION ALL
-    SELECT 'liability', 'Opening', 0, 0, 0, 0, 0,
-           COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
-    FROM public.journal_lines AS line
-    JOIN public.journals AS journal ON journal.id = line.journal_id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.posting_date < starts_on
-    UNION ALL
-    SELECT 'liability', 'Collected', 0, 0, 0, 0, 0, public.stall_sales_tax_collected(starts_on, ends_on)
-    UNION ALL
-    SELECT 'liability', 'Paid', 0, 0, 0, 0, 0,
-           COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
-    FROM public.journal_lines AS line
-    JOIN public.journals AS journal ON journal.id = line.journal_id
-    JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-    WHERE journal.source_type = 'tax_payment'
-      AND journal.posting_date >= starts_on
-      AND journal.posting_date <= ends_on
-    UNION ALL
-    SELECT 'liability', 'Closing', 0, 0, 0, 0, 0,
-           (
-               COALESCE((
-                   SELECT sum(line.credit_minor - line.debit_minor)
-                   FROM public.journal_lines AS line
-                   JOIN public.journals AS journal ON journal.id = line.journal_id
-                   JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
-                   WHERE journal.posting_date <= ends_on
-               ), 0)
-           )::bigint;
-$$;
-
-CREATE OR REPLACE FUNCTION public.stall_refuse_tax_drift(starts_on date, ends_on date) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
-    AS $$
-DECLARE
-    sheet_minor bigint;
-    books_minor bigint;
-BEGIN
-    SELECT COALESCE(sum(row.tax_minor), 0) INTO sheet_minor
-    FROM public.stall_sales_tax_sheet(starts_on, ends_on) AS row
-    WHERE row.section IN ('taxable', 'exempt', 'return', 'void', 'void_exempt');
-    books_minor := public.stall_sales_tax_collected(starts_on, ends_on);
-    PERFORM public.stall_refuse_tax_pair(sheet_minor, books_minor);
-END;
-$$;
 
 ALTER TABLE public.saved_reports ADD COLUMN sheet text;
 ALTER TABLE public.saved_reports ADD COLUMN range_key text;

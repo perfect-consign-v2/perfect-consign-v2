@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailProgress;
@@ -51,6 +51,6 @@ final class DigestJob
             throw new \RuntimeException('the mall has no clock');
         }
 
-        return MallGuard::flag($row['vendor_weekly_mail_enabled'] ?? null);
+        return PgBool::read($row['vendor_weekly_mail_enabled'] ?? null);
     }
 }

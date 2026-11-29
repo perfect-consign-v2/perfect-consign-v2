@@ -53,7 +53,7 @@ final class ItemPageQuery
 
         return new self(
             new ItemPageFilter(
-                self::clip(strtolower(trim($request->query('q')))),
+                self::clip(strtolower($request->query('q'))),
                 $stock,
                 $vendorId,
                 self::columns($request, $keys),

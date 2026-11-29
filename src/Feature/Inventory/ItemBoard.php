@@ -69,7 +69,7 @@ final class ItemBoard
             $slug,
             $csrf,
             $stock,
-            trim($request->query('q')),
+            $request->query('q'),
             $this->confirm($marked, $request->query('confirm')),
             $this->mall->isConsignmentOnly() ? 'consignors' : 'vendors',
             $preview,

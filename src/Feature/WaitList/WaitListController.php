@@ -181,7 +181,7 @@ final class WaitListController
     private function list(string $slug, ?string $error): void
     {
         $tenant = $this->app->open($slug, true);
-        $query = trim($this->app->request()->query('q'));
+        $query = $this->app->request()->query('q');
         $status = $this->standing($this->app->request()->query('status'));
         $entries = $this->waitList->entries($query, $status);
         $this->app->show('Feature/WaitList/wait-list', [

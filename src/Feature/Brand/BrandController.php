@@ -30,7 +30,7 @@ final class BrandController
     private function list(string $slug, ?string $error, ?string $modal = null, string $draft = ''): void
     {
         $tenant = $this->requireBrand($slug);
-        $query = trim($this->app->request()->query('q'));
+        $query = $this->app->request()->query('q');
         $standing = NameStanding::chosen($this->app->request()->query('status'));
         $held = $this->brands->referenced();
         $counts = $this->brands->itemCounts();

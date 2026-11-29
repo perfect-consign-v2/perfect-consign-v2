@@ -28,7 +28,7 @@ final class IntakeController
     public function findVendors(string $slug): void
     {
         $this->app->open($slug, true);
-        $code = trim($this->app->request()->query('code'));
+        $code = $this->app->request()->query('code');
         $match = $code === '' ? null : $this->catalog->vendorByCode($code);
         $found = $code === '' ? $this->catalog->searchVendors($this->app->request()->query('q')) : ($match === null ? [] : [$match]);
         $rows = [];
