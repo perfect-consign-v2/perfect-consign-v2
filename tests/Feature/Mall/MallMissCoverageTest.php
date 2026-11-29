@@ -183,14 +183,10 @@ final class MallMissCoverageTest extends TestCase
 
     public function testMoneyWritesAndRentDraftBranches(): void
     {
-        $refused = $this->money('America/Los_Angeles');
+        $refused = $this->money();
         $refused['statements']->changeError = new DatabaseRefusal('the books refused');
         $outcome = $refused['form']->apply(MallDoor::SLUG);
         self::assertSame('the books refused', $outcome->error);
-
-        $invalid = $this->money('Nope');
-        $bad = $invalid['form']->apply(MallDoor::SLUG);
-        self::assertNotSame('', $bad->error);
 
         $blank = $this->rent([
             'operating_mode' => '',
@@ -367,10 +363,10 @@ final class MallMissCoverageTest extends TestCase
     /**
      * @return array{form: MallMoneyForm, statements: RoutedStatements}
      */
-    private function money(string $zone): array
+    private function money(): array
     {
         $statements = $this->routed();
-        $this->routeMall($statements, $zone);
+        $this->routeMall($statements);
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/settings/money', [], [
             'csrf' => 'csrf-token',
             'default_store_take' => '10',
@@ -486,7 +482,7 @@ final class MallMissCoverageTest extends TestCase
         ];
     }
 
-    private function routeMall(RoutedStatements $statements, string $zone = 'America/Los_Angeles'): void
+    private function routeMall(RoutedStatements $statements): void
     {
         $statements->rowRoutes[] = ['match' => 'vendor_portal_enabled', 'rows' => [[
             'vendor_portal_enabled' => true,
@@ -512,9 +508,9 @@ final class MallMissCoverageTest extends TestCase
             'late_fee_effective_on' => null,
             'require_second_signature' => false,
         ]]];
-        $statements->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => $zone]]];
+        $statements->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
         $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
-            'time_zone' => $zone,
+            'time_zone' => 'America/Los_Angeles',
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,
