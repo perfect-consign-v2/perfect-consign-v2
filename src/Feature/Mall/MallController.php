@@ -182,7 +182,7 @@ final class MallController
         $floorDepth = MallMeasure::feet($this->app->request()->field('floor_depth_ft'));
         $floorRaw = $this->app->request()->field('floor_days');
         $days = MallMeasure::wholeDays($floorRaw);
-        $error = $this->buildingError($width, $depth, $floorWidth, $floorDepth, $days);
+        $error = $this->buildingError($timeZone, $width, $depth, $floorWidth, $floorDepth, $days);
         if ($error === null && is_int($width) && is_int($depth) && is_int($floorWidth) && is_int($floorDepth) && $days !== false) {
             $failed = $this->rentDraft->keep(function () use ($timeZone, $width, $depth, $floorWidth, $floorDepth, $days): void {
                 $this->writeBuilding($timeZone, $width, $depth, $floorWidth, $floorDepth, $days);
@@ -244,8 +244,11 @@ final class MallController
         ];
     }
 
-    private function buildingError(?int $width, ?int $depth, ?int $floorWidth, ?int $floorDepth, int|false|null $days): ?string
+    private function buildingError(string $timeZone, ?int $width, ?int $depth, ?int $floorWidth, ?int $floorDepth, int|false|null $days): ?string
     {
+        if (!MallMeasure::isZone($timeZone)) {
+            return 'that time zone is not an IANA name';
+        }
         if ($width === null || $depth === null) {
             return 'booth size is whole feet';
         }

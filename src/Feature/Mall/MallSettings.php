@@ -261,7 +261,6 @@ final class MallSettings
         int $taxRate,
         bool $weeklyMail,
     ): void {
-        MallGuard::requireZone($timeZone);
         $step = CashRound::parse($cashRound);
         $this->statements->change(
             'UPDATE mall SET time_zone = ?, booth_width_ft = ?, booth_depth_ft = ?, floor_width_ft = ?, floor_depth_ft = ?, commission_bps = ?, floor_days = ?, cash_round_minor = ?, tax_bps = ?, use_color = ?::boolean, use_category = ?::boolean, use_size = ?::boolean, use_condition = ?::boolean, use_department = ?::boolean, use_brand = ?::boolean, vendor_portal_enabled = ?::boolean, vendor_inventory_enabled = ?::boolean, vendor_weekly_mail_enabled = ?::boolean',
