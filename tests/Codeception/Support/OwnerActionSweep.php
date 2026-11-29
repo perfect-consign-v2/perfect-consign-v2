@@ -6,6 +6,7 @@ namespace PerfectConsign\Tests\Codeception\Support;
 
 use PerfectConsign\Bootstrap\RegisterFeatures;
 use PerfectConsign\Bootstrap\RouteInventory;
+use PerfectConsign\Feature\Password\EmailChanges;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Feature\Vendor\VendorEntry;
 use PerfectConsign\Feature\Vendor\VendorPreview;
@@ -1063,6 +1064,7 @@ final class OwnerActionSweep
             $this->http->post('/registers/' . $this->registerId . '/drop', [
                 'amount' => '1.00',
                 'posting_date' => $this->today,
+                'form_token' => bin2hex(random_bytes(16)),
             ], ['Cash dropped.']);
             $this->http->post('/registers/' . $this->registerId . '/close', [
                 'counted_cash' => '0.00',
@@ -1298,6 +1300,10 @@ final class OwnerActionSweep
             'email' => 'nobody-' . $this->tag() . '@example.test',
             'current_password' => 'not-the-password',
         ], ['That password is wrong.']);
+        // A mailed email-change link that was never sent shows the button page and changes nothing.
+        $unsent = '/email-change/' . rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $this->http->get($unsent, [EmailChanges::EXPIRED]);
+        $this->http->post($unsent, [], [EmailChanges::EXPIRED]);
         $temporary = 'sweep-temp-pass';
         $changed = $this->http->post('/password', [
             'current_password' => ProbeMall::PASSWORD,
@@ -1342,7 +1348,7 @@ final class OwnerActionSweep
         $this->http->post('/settings/counts/wait', ['abandon_wait_days' => '1'], ['Saved.']);
 
         $tag = $this->tag();
-        $created = $this->http->post('/vendors', ['code' => 'c' . $tag, 'first_name' => 'Cleo', 'last_name' => $tag, 'store_take' => '50'], ['Vendor created.', 'Consignor created.']);
+        $created = $this->http->post('/vendors', ['code' => 'c' . $tag, 'first_name' => 'Cleo', 'last_name' => $tag, 'store_take' => '50', 'payout_mode' => 'pay'], ['Vendor created.', 'Consignor created.']);
         $leaver = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'leaving vendor');
         $booth = 'k' . $tag;
         $this->http->post('/booths', ['code' => $booth, 'name' => $booth, 'amount' => '25.00'], ['Booth created.']);
@@ -1383,7 +1389,7 @@ final class OwnerActionSweep
         $this->http->get('/settings/bad-debts', ['Days past due before a debt can be written off']);
         $this->http->post('/settings/bad-debts', ['write_off_wait_days' => '90', 'unclaimed_dormancy_days' => '1095'], ['Saved.']);
         $tag = $this->tag();
-        $created = $this->http->post('/vendors', ['code' => 'd' . $tag, 'first_name' => 'Dora', 'last_name' => $tag, 'store_take' => '50'], ['Vendor created.', 'Consignor created.']);
+        $created = $this->http->post('/vendors', ['code' => 'd' . $tag, 'first_name' => 'Dora', 'last_name' => $tag, 'store_take' => '50', 'payout_mode' => 'pay'], ['Vendor created.', 'Consignor created.']);
         $debtor = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'debtor');
         $booth = 'd' . $tag;
         $this->http->post('/booths', ['code' => $booth, 'name' => $booth, 'amount' => '30.00'], ['Booth created.']);
@@ -1417,7 +1423,7 @@ final class OwnerActionSweep
     private function unclaimed(): void
     {
         $tag = $this->tag();
-        $created = $this->http->post('/vendors', ['code' => 'q' . $tag, 'first_name' => 'Quin', 'last_name' => $tag, 'store_take' => '0'], ['Vendor created.', 'Consignor created.']);
+        $created = $this->http->post('/vendors', ['code' => 'q' . $tag, 'first_name' => 'Quin', 'last_name' => $tag, 'store_take' => '0', 'payout_mode' => 'pay'], ['Vendor created.', 'Consignor created.']);
         $quin = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'unclaimed vendor');
         $code = $this->item($quin, '40.00', '1', '');
         if ($quin === '' || $code === '') {

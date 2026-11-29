@@ -200,11 +200,13 @@ class PartyStore
         return $row;
     }
 
-    /** The vendor's facts and how they get paid save together, under one audit row. */
+    /**
+     * The vendor's facts and how they get paid save together, under one audit row.
+     * How they get paid is checked last, as it is the last field on the form.
+     */
     public function saveVendor(string $id, VendorDraft $vendor, string $mode): void
     {
-        $chosen = PayoutMode::parse($mode);
-        $this->statements->transaction(function () use ($id, $vendor, $chosen): void {
+        $this->statements->transaction(function () use ($id, $vendor, $mode): void {
             $current = $this->findVendor($id);
             if ($current === null) {
                 throw new \InvalidArgumentException('that vendor is not in this mall');
@@ -236,7 +238,7 @@ class PartyStore
             if ($count === 0) {
                 throw new \InvalidArgumentException('that vendor is not in this mall');
             }
-            $this->setPayoutMode($id, $chosen);
+            $this->setPayoutMode($id, $mode);
             $this->audit->record('vendor.edit', 'vendor', $id);
         });
     }
@@ -383,13 +385,13 @@ class PartyStore
         }
     }
 
+    /** How they get paid is checked after the vendor's facts, in form order. */
     public function addPricedVendor(VendorDraft $vendor, string $mode): string
     {
-        $chosen = PayoutMode::parse($mode);
         $id = '';
-        $this->audit->within(function () use ($vendor, $chosen, &$id): void {
+        $this->audit->within(function () use ($vendor, $mode, &$id): void {
             $id = $this->addVendor($vendor);
-            $this->setPayoutMode($id, $chosen);
+            $this->setPayoutMode($id, $mode);
             $this->audit->record('vendor.create', 'vendor', $id);
         });
 
