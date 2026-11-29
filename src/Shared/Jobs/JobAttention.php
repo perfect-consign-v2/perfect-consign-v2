@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Mail\MailOutbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
@@ -211,7 +211,7 @@ final class JobAttention
             'subject' => $subject,
             'recipients' => RowValue::string($row['recipients'] ?? null),
             'transport' => $this->label($kind, $mailbox, $mailVia),
-            'due' => MallGuard::flag($row['due'] ?? false),
+            'due' => PgBool::read($row['due'] ?? false),
         ];
     }
 

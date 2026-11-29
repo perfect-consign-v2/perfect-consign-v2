@@ -31,7 +31,7 @@ final class BoothFields
 
     public function location(): ?string
     {
-        $value = trim($this->app->request()->field('location'));
+        $value = $this->app->request()->field('location');
         if ($value === '') {
             return null;
         }

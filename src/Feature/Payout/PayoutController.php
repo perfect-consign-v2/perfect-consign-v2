@@ -36,7 +36,7 @@ final class PayoutController
         $this->app->open($slug, true);
         $vendorId = $this->app->request()->field('vendor_id');
         $runId = $this->app->request()->field('run_id');
-        $reason = trim($this->app->request()->field('reason'));
+        $reason = $this->app->request()->field('reason');
         try {
             $this->single->undo($runId, $this->mall->today(), $reason);
         } catch (DatabaseRefusal $refusal) {

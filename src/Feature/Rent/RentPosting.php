@@ -8,20 +8,20 @@ use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\Money;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Shared\Http\FormToken;
 
 final class RentPosting
 {
     public function __construct(
         private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly PayoutStore $payouts,
         private readonly PayoutSettler $settler,
         private readonly MallPayoutSettings $settings,
-        private readonly RentMoves $moves,
     ) {
     }
 
@@ -56,7 +56,6 @@ final class RentPosting
         array $debits,
         string $token = '',
     ): string {
-        $postingKey = 'rent-payment:' . ($token === '' ? $this->ledger->newId() : $token);
         if ($this->settings->isRentPrepaid()) {
             $quote = $this->payouts->quotedRun($vendorId, $today);
             if ($quote === null) {
@@ -65,44 +64,23 @@ final class RentPosting
             $this->settler->chargeMissing($quote['run_id'], $vendorId);
         }
         $check = $this->minor($tender['checks']) > 0 ? trim($tender['check']) : null;
-        $lines = $debits;
-        foreach ($this->credits($vendorId, $amount) as $credit) {
-            $lines[] = $credit;
+        $cash = $this->minor($tender['cash']);
+        $card = $this->minor($tender['card']);
+        $checks = $this->minor($tender['checks']);
+        if ($cash + $card + $checks !== $amount || $debits === []) {
+            throw new DatabaseRefusal('a rent receipt needs a tender');
         }
 
-        return $this->ledger->post(new JournalDraft(
-            postingKey: $postingKey,
-            postingDate: $today,
-            source: new JournalSource('rent_payment', $vendorId, 'Rent receipt'),
-            lines: $lines,
-            sessionId: $sessionId,
-            checkNumber: $check,
-            tenderedMinor: $this->tenderedMinor($tender),
-        ));
-    }
-
-    /**
-     * @return list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>
-     */
-    private function credits(string $vendorId, int $amount): array
-    {
-        $placed = 0;
-        $lines = [];
-        foreach ((new RentBill())->share($this->moves->charges($vendorId), $amount) as $share) {
-            $placed += $share['amount'];
-            $lines[] = PostedLines::entry(
-                $this->ledger->roleAccount('booth_rent_receivable'),
-                0,
-                $share['amount'],
-                'stay',
-                $share['stay_id'],
-            );
-        }
-        if ($placed !== $amount || $lines === []) {
-            throw new DatabaseRefusal('a rent receipt cannot exceed the open rent');
-        }
-
-        return $lines;
+        // The database splits the receipt over the vendor's stays, the stay
+        // with the oldest unpaid charge first, and refuses more than is owed.
+        return $this->postings->post(
+            $today,
+            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?)',
+            [$vendorId, $cash, $card, $checks, $today, $token === '' ? null : FormToken::required($token)],
+            $sessionId,
+            $check,
+            $this->tenderedMinor($tender),
+        );
     }
 
     private function requireCheck(int $checks, string $number): void

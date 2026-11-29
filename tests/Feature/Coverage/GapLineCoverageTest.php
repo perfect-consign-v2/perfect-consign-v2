@@ -384,6 +384,9 @@ final class GapLineCoverageTest extends TestCase
             static fn (): mixed => $placement->forEdit('store'),
             'Choose where this piece sits.',
         );
+        $draft = (new ReflectionClass(VendorItemDraft::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(VendorItemDraft::class, 'placement'))->setValue($draft, $placement);
+        self::assertSame([], $draft->placementChoices());
     }
 
     public function testASoldVendorItemAndABlankDescriptionAreRefused(): void
@@ -608,6 +611,8 @@ final class GapLineCoverageTest extends TestCase
             (new ReflectionClass(DashboardStore::class))->newInstanceWithoutConstructor(),
             $door->mall,
             (new ReflectionClass(RentDue::class))->newInstanceWithoutConstructor(),
+            (new ReflectionClass(\PerfectConsign\Feature\Dashboard\LeftWithMoney::class))->newInstanceWithoutConstructor(),
+            new \PerfectConsign\Feature\Party\VendorMoveOut($door->statements),
             new JobQueue(),
             $door->pdo,
         );

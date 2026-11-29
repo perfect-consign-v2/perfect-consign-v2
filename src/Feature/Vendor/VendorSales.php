@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Vendor;
 
 use DateTimeImmutable;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -208,7 +208,7 @@ final class VendorSales
             'take' => $sign * $take,
             'share' => $share,
             'item_id' => RowValue::string($row['item_id'] ?? null),
-            'has_photo' => MallGuard::flag($row['has_photo'] ?? null),
+            'has_photo' => PgBool::read($row['has_photo'] ?? null),
         ];
     }
 

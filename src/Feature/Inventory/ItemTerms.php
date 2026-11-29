@@ -6,7 +6,7 @@ namespace PerfectConsign\Feature\Inventory;
 
 use PerfectConsign\Bootstrap\Actor;
 use PerfectConsign\Bootstrap\Permission;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Scalar\RowValue;
 
 /**
@@ -44,7 +44,7 @@ final class ItemTerms
 
         return [
             'store_take' => $stored === null ? '' : $this->take->format(RowValue::integer($stored)),
-            'tax_exempt' => $current !== null && MallGuard::flag($current['tax_exempt'] ?? null) ? '1' : '',
+            'tax_exempt' => $current !== null && PgBool::read($current['tax_exempt'] ?? null) ? '1' : '',
         ];
     }
 }

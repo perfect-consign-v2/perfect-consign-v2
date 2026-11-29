@@ -8,6 +8,7 @@ final class RentBill
 {
     /**
      * Open charges, the payments already applied to them, and a last line when sales cover part of the balance.
+     * Each payment pays its own stay, rent before late fees, as the database does.
      * A late fee can be waived only while nothing has been paid against it.
      *
      * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int}> $moves
@@ -29,46 +30,6 @@ final class RentBill
         ];
 
         return $lines;
-    }
-
-    /**
-     * Oldest rent first, across the vendor's stays, then late fees. Each share names the stay it pays.
-     *
-     * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int}> $moves
-     * @return list<array{stay_id: string, amount: int}>
-     */
-    public function share(array $moves, int $amount): array
-    {
-        $settled = $this->settle($moves);
-        $charges = $settled['charges'];
-        $left = $amount;
-        $totals = [];
-        $order = [];
-        foreach (['rent', 'late'] as $kind) {
-            foreach ($charges as $index => $charge) {
-                if ($left < 1) {
-                    break 2;
-                }
-                if ($charge['stay_id'] === '' || $charge['left'] < 1 || !$this->accepts($charge['source'], $kind)) {
-                    continue;
-                }
-                $used = min($charge['left'], $left);
-                $charges[$index]['left'] -= $used;
-                $stay = $charge['stay_id'];
-                if (!isset($totals[$stay])) {
-                    $order[] = $stay;
-                    $totals[$stay] = 0;
-                }
-                $totals[$stay] += $used;
-                $left -= $used;
-            }
-        }
-        $shares = [];
-        foreach ($order as $stay) {
-            $shares[] = ['stay_id' => $stay, 'amount' => $totals[$stay]];
-        }
-
-        return $shares;
     }
 
     /**
@@ -127,8 +88,7 @@ final class RentBill
     }
 
     /**
-     * Payments come off rent first, then late fees. Only charges already on the bill can take a payment,
-     * and a payment only ever pays the stay it was credited to.
+     * Payments come off rent first, then late fees. Only charges already on the bill can take a payment.
      *
      * @param list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, left: int, credits: list<array{source: string, date: string, amount: int}>}> $charges
      * @param array{journal_id: string, source: string, date: string, booth: string, booth_id?: string, stay_id?: string, debit: int, credit: int} $move
@@ -140,7 +100,11 @@ final class RentBill
             if ($left < 1) {
                 return 0;
             }
-            if (!$this->accepts($charge['source'], $kind) || $charge['left'] < 1 || $charge['stay_id'] !== ($move['stay_id'] ?? '')) {
+            if (!$this->accepts($charge['source'], $kind) || $charge['left'] < 1) {
+                continue;
+            }
+            // A credit pays only the stay it was posted on, as the books record it.
+            if (($move['stay_id'] ?? '') !== '' && $charge['stay_id'] !== '' && $charge['stay_id'] !== $move['stay_id']) {
                 continue;
             }
             $used = min($charge['left'], $left);

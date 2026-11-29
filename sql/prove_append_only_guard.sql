@@ -320,6 +320,7 @@ BEGIN
     ALTER TABLE pickups DROP CONSTRAINT pickups_item_id_fkey;
     ALTER TABLE item_dispositions DROP CONSTRAINT item_dispositions_item_id_fkey;
     ALTER TABLE item_price_events DROP CONSTRAINT item_price_events_item_id_fkey;
+    ALTER TABLE item_quantity_changes DROP CONSTRAINT item_quantity_changes_item_id_fkey;
     TRUNCATE items;
     RAISE EXCEPTION 'replica item truncate was accepted';
 EXCEPTION
@@ -390,6 +391,7 @@ BEGIN
     ALTER TABLE pickups DROP CONSTRAINT pickups_item_id_fkey;
     ALTER TABLE item_dispositions DROP CONSTRAINT item_dispositions_item_id_fkey;
     ALTER TABLE item_price_events DROP CONSTRAINT item_price_events_item_id_fkey;
+    ALTER TABLE item_quantity_changes DROP CONSTRAINT item_quantity_changes_item_id_fkey;
     TRUNCATE items;
     RAISE EXCEPTION 'item truncate was accepted after the guard held';
 EXCEPTION
@@ -481,6 +483,18 @@ BEGIN
             NULL;
     END;
     RESET ROLE;
+END $$;
+
+-- Dropping a guard's function with CASCADE would drop its trigger with it.
+DO $$
+BEGIN
+    DROP FUNCTION stall_refuse_booth_deposit_overdraw() CASCADE;
+    RAISE EXCEPTION 'a guard function was dropped with its trigger';
+EXCEPTION
+    WHEN SQLSTATE '25006' THEN
+        IF SQLERRM NOT LIKE '%append-only triggers cannot be dropped%' THEN
+            RAISE;
+        END IF;
 END $$;
 
 ROLLBACK;

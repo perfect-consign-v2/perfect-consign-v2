@@ -21,7 +21,6 @@ use PerfectConsign\Feature\Inventory\ItemRowsController;
 use PerfectConsign\Feature\Inventory\ItemWriter;
 use PerfectConsign\Feature\Inventory\StoreTake;
 use PerfectConsign\Feature\Party\AssignmentBook;
-use PerfectConsign\Feature\Party\AssignmentOffer;
 use PerfectConsign\Feature\Party\BoothController;
 use PerfectConsign\Feature\Party\BoothWrite;
 use PerfectConsign\Feature\Party\BoothFields;
@@ -377,8 +376,9 @@ final class ControllerLineCoverageTest extends TestCase
         $runs = new PayoutRunStore($door->statements, new OccupiedPack($door->statements));
         $balances = new VendorBalances(
             new PayoutStore($door->pdo, $door->statements, $runs, new PayoutWindow()),
-            new VendorClawback($door->ledger, $door->statements),
+            new VendorClawback($door->postings, $door->statements),
             new VendorYearPaid($door->statements),
+            new \PerfectConsign\Feature\Party\RentHistory($door->statements),
         );
         $forms = new VendorForm($door->app, $door->mall, new \PerfectConsign\Feature\Party\SellerPaths($door->mall));
         $staff = new StaffStore($door->statements, new RecoveryAddress(), new PasswordChoice());
@@ -389,9 +389,8 @@ final class ControllerLineCoverageTest extends TestCase
             $stays,
             $door->mall,
             $roster,
-            $balances,
             $forms,
-            new VendorPage($door->app, $store, $stays, $door->mall, $roster, $balances, new AssignmentOffer($store, $stays), $forms, $staff),
+            new VendorPage($door->app, $store, $stays, $door->mall, $roster, $balances, new \PerfectConsign\Feature\Party\VendorMoveOut($door->statements), $forms, $staff),
         );
     }
 
@@ -445,8 +444,8 @@ final class ControllerLineCoverageTest extends TestCase
             $store,
             new VendorAccount($rows, new ItemQueries($rows), $form, new StoreTake()),
             new VendorItemCatalog($door->mall, new \PerfectConsign\Feature\Inventory\LabelCatalog()),
-            new VendorItemPlacement($rows, $door->mall),
             $form,
+            new \PerfectConsign\Feature\Vendor\VendorItemCount(new \PerfectConsign\Feature\Inventory\ItemCount($rows), $door->actor),
         );
     }
 

@@ -101,6 +101,8 @@ final class OwnerActionSweep
         $this->catalogs();
         $this->boothsAndRent();
         $this->inventory();
+        $this->countsAndCloseOut();
+        $this->badDebts();
         $this->registerDesk();
         $this->books();
         $this->storefront();
@@ -391,12 +393,9 @@ final class OwnerActionSweep
         if ($this->boothId === '' || $this->otherVendorId === '' || $this->otherBoothId === '') {
             return;
         }
-        $this->http->post('/assignments', [
-            'booth_id' => $this->boothId,
-            'vendor_id' => $this->otherVendorId,
-            'starts_on' => self::STAY_START,
-            'rent' => '100.00',
-        ], ['Booth assigned.']);
+        // History before this rent period is planted, as an import would load it;
+        // the desk assigns a booth below, with its first rent.
+        ProbeMall::plantStay($this->boothId, $this->otherVendorId, self::STAY_START, '', 10000);
         $vendor = $this->http->get('/vendors/' . $this->otherVendorId, [$code]);
         $assignment = $this->http->id($vendor->body, '#/assignments/([0-9a-fA-F-]{36})/#', 'assignment');
         if ($assignment === '') {
@@ -406,22 +405,25 @@ final class OwnerActionSweep
             'starts_on' => '2026-11-03',
             'rent' => '90.00',
         ], ['Rent rate saved.']);
-        $this->http->post('/assignments/' . $assignment . '/end', ['ends_on' => self::FIRST_STAY_END], ['Booth assignment ended.']);
-        $this->http->post('/assignments', [
-            'booth_id' => $this->otherBoothId,
-            'vendor_id' => $this->otherVendorId,
-            'starts_on' => self::NEXT_STAY_START,
-            'rent' => '90.00',
-        ], ['Booth assigned.']);
-        $this->http->post('/rent/charge', [
-            'booth_id' => $this->otherBoothId,
-            'posting_date' => self::RENT_ON,
-        ], ['Rent charged.', 'a rent charge requires an assignment that covers the charge date']);
+        $this->http->post('/assignments/' . $assignment . '/end', ['ends_on' => self::FIRST_STAY_END], ['Booth ended.']);
+        ProbeMall::plantStay($this->otherBoothId, $this->otherVendorId, self::NEXT_STAY_START, '', 9000);
+        $book = $this->http->get('/rent?month=' . substr(self::RENT_ON, 0, 7), [$other]);
+        $pattern = '/data-charge-stay="([0-9a-f-]{36})"\s+data-charge-period="(\d{4}-\d{2}-\d{2})"[^>]*data-charge-code="'
+            . preg_quote($other, '/') . '"/';
+        if (preg_match($pattern, $book->body, $button) === 1) {
+            $this->http->post('/rent/charge', [
+                'assignment_id' => $button[1],
+                'period_start' => $button[2],
+            ], ['Rent charged.']);
+        } else {
+            $this->http->failures[] = 'the rent page had no charge button for booth ' . $other;
+        }
         $moved = $this->http->get('/vendors/' . $this->otherVendorId);
         $current = $this->http->id($moved->body, '#/assignments/([0-9a-fA-F-]{36})/#', 'moved assignment');
         if ($current !== '') {
-            $this->http->post('/assignments/' . $current . '/end', ['ends_on' => self::STAY_END], ['Booth assignment ended.']);
+            $this->http->post('/assignments/' . $current . '/end', ['ends_on' => self::STAY_END], ['Booth ended.']);
         }
+        $this->deskAssignment();
         $this->http->get('/rent/collect?booth=' . $this->otherBoothId);
         $paid = $this->http->post('/rent/payment', [
             'booth_id' => $this->otherBoothId,
@@ -438,24 +440,55 @@ final class OwnerActionSweep
         }
         $this->http->post('/rent/waive', [], ['Choose a late fee.', 'Late fee waived.']);
         $reference = 'bx' . $this->tag();
+        if ($current === '') {
+            return;
+        }
+        $this->http->get('/booth-extras', ['Booth ' . $other . ', ']);
         $this->http->post('/booth-extras', [
-            'booth_id' => $this->boothId,
+            'assignment_id' => $current,
             'source_reference' => $reference,
             'amount' => '5.00',
-            'posting_date' => self::DATE,
         ], ['Booth charge posted.']);
+        $this->money(true);
         $this->http->post('/booth-deposit', [
-            'booth_id' => $this->boothId,
+            'assignment_id' => $current,
             'source_reference' => $reference . 'd',
             'amount' => '5.00',
-            'posting_date' => self::DATE,
         ], ['Booth deposit posted.']);
         $this->http->post('/booth-deposit/release', [
-            'booth_id' => $this->boothId,
+            'assignment_id' => $current,
             'source_reference' => $reference . 'r',
             'amount' => '5.00',
-            'posting_date' => self::DATE,
         ], ['Booth deposit returned posted.']);
+        $this->money();
+    }
+
+    /**
+     * A booth assigned at the desk from the first of this rent period: see what
+     * is due, then take it by card.
+     */
+    private function deskAssignment(): void
+    {
+        $desk = 'b' . $this->tag();
+        $this->http->post('/booths', ['code' => $desk, 'name' => $desk, 'amount' => '25.00'], ['Booth created.']);
+        $deskId = $this->safeId($this->http->get('/booths', [$desk])->body, 'tr', 'booth', $desk, 'desk booth');
+        $rent = $this->http->get('/rent');
+        if ($deskId === '' || preg_match('/<time datetime="(\d{4}-\d{2})-\d{2}">/', $rent->body, $month) !== 1) {
+            $this->http->failures[] = 'the desk booth could not be set up';
+
+            return;
+        }
+        $stay = ['booth_id' => $deskId, 'vendor_id' => $this->otherVendorId, 'starts_on' => $month[1] . '-01'];
+        $this->http->post('/assignments', $stay, ['Due now: $25.00']);
+        $this->http->post('/assignments', $stay + ['pay_with' => 'card'], ['Booth assigned.']);
+        $later = 'b' . $this->tag();
+        $this->http->post('/booths', ['code' => $later, 'name' => $later, 'amount' => '25.00'], ['Booth created.']);
+        $laterId = $this->safeId($this->http->get('/booths', [$later])->body, 'tr', 'booth', $later, 'reserved booth');
+        $next = (new \DateTimeImmutable($month[1] . '-01'))->modify('+2 months')->format('Y-m-d');
+        $reserve = ['booth_id' => $laterId, 'vendor_id' => $this->otherVendorId, 'starts_on' => $next, 'pay_with' => 'card'];
+        $reserved = $this->http->post('/assignments', $reserve, ['Booth assigned.']);
+        $held = $this->http->id($reserved->body, '#/assignments/([0-9a-fA-F-]{36})/cancel#', 'reservation');
+        $this->http->post('/assignments/' . $held . '/cancel', ['outcome' => 'keep', 'reason' => 'Changed their mind'], ['Reservation cancelled. The store kept the payment.']);
     }
 
     private function inventory(): void
@@ -679,6 +712,7 @@ final class OwnerActionSweep
         if ($giftId !== '') {
             $this->http->get('/pos/gift/' . $giftId, ['Balance left']);
         }
+        $this->bounceACheck();
         $this->http->get('/pos/suggest.json?q=' . rawurlencode($this->payoutCode), ['[', '{']);
         $this->http->get('/pos/gift-certificate.json?number=missing&kind=gift_certificate', ['"ok"']);
         $this->http->get('/pos/tender');
@@ -722,11 +756,7 @@ final class OwnerActionSweep
                 $this->http->post('/journals/' . $journal . '/void', [], ['Journal voided.']);
             }
         }
-        $this->http->post('/checks/nsf', [
-            'source_reference' => 'nsf' . $this->tag(),
-            'amount' => '1.00',
-            'posting_date' => self::DATE,
-        ], ['Bounced check posted.']);
+        $this->http->get('/checks/nsf?number=nsf' . $this->tag(), ['Bounced check', 'No check numbered']);
         $this->http->post('/opening', [
             'source_reference' => 'open' . $this->tag(),
             'posting_date' => self::DATE,
@@ -734,15 +764,13 @@ final class OwnerActionSweep
         if ($this->vendorId !== '' && $this->missedCode !== '') {
             $token = bin2hex(random_bytes(16));
             $this->http->post('/missed-sale', [
-                'vendor_id' => $this->vendorId,
                 'item_code' => $this->missedCode,
-                'description' => 'Missed hat',
-                'memo' => 'Sweep',
+                'memo' => 'Sweep: paid cash, not scanned',
                 'price' => '5.00',
                 'posting_date' => self::DATE,
                 'post' => '1',
                 'form_token' => $token,
-            ], ['Missed sale posted.']);
+            ], ['Posted: the vendor is paid for the piece that was not rung up.']);
             $this->http->post('/vendor-memo', [
                 'vendor_id' => $this->vendorId,
                 'direction' => 'credit',
@@ -1297,6 +1325,123 @@ final class OwnerActionSweep
         $this->http->post('/logout/confirm', [], ['Signed out.']);
     }
 
+    /**
+     * Settings → Item counts, a lower count with its reason, and a vendor who
+     * leaves: Close out, Make inactive, the stray held and picked up, and the
+     * store keeping what was left after the waiting days.
+     */
+    private function countsAndCloseOut(): void
+    {
+        $this->http->get('/settings/counts', ['Why are there fewer?']);
+        $label = 'Sweep reason ' . $this->tag();
+        $added = $this->http->post('/settings/counts/reasons', ['label' => $label, 'kind' => 'leaving', 'who' => 'staff'], ['Reason added.']);
+        $reason = $this->http->id($added->body, '#value="' . preg_quote(htmlspecialchars($label), '#') . '"(?:(?!</tr>).)*/settings/counts/reasons/([0-9a-fA-F-]{36})"#s', 'new reason');
+        $this->http->post('/settings/counts/reasons/' . $reason, ['label' => $label . ' saved', 'kind' => 'correction', 'who' => 'both'], ['Reason saved.']);
+        $this->http->post('/settings/counts/reasons/' . $reason . '/active', ['active' => '0'], ['Reason switched off.']);
+        $this->http->post('/settings/counts/reasons/' . $reason . '/delete', [], ['Reason deleted.']);
+        $this->http->post('/settings/counts/wait', ['abandon_wait_days' => '1'], ['Saved.']);
+
+        $tag = $this->tag();
+        $created = $this->http->post('/vendors', ['code' => 'c' . $tag, 'first_name' => 'Cleo', 'last_name' => $tag, 'store_take' => '50'], ['Vendor created.', 'Consignor created.']);
+        $leaver = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'leaving vendor');
+        $booth = 'k' . $tag;
+        $this->http->post('/booths', ['code' => $booth, 'name' => $booth, 'amount' => '25.00'], ['Booth created.']);
+        $boothId = $this->safeId($this->http->get('/booths', [$booth])->body, 'tr', 'booth', $booth, 'close-out booth');
+        if ($leaver === '' || $boothId === '') {
+            return;
+        }
+        ProbeMall::plantStay($boothId, $leaver, '2026-01-01', '2026-02-28', 2500);
+        $vaseCode = $this->item($leaver, '9.00', '3', '');
+        $vase = $this->itemId($vaseCode);
+        $lampCode = $this->item($leaver, '7.00', '1', '');
+        $lamp = $this->itemId($lampCode);
+        $keepCode = $this->item($leaver, '5.00', '1', '');
+        $keep = $this->itemId($keepCode);
+        $lower = $this->itemFields($leaver, $vaseCode, '9.00', '2', '', 'Probe ' . $vaseCode);
+        $asked = $this->http->post('/inventory/' . $vase, $lower, ['Why are there fewer?']);
+        $damaged = $this->http->id($asked->body, '#name="quantity_reason" value="([0-9a-f-]{36})">Damaged<#', 'Damaged reason');
+        $this->http->post('/inventory/' . $vase, $lower + ['quantity_reason' => $damaged], ['Item saved.', 'Count history']);
+
+        $base = '/vendors/' . $leaver . '/close-out';
+        $page = $this->http->get($base, ['Close out Cleo', 'Mark all as Took it home']);
+        $lost = $this->http->id($page->body, '#name="item_id" value="' . preg_quote($lamp, '#') . '">(?:(?!</form>).)*?name="quantity_reason" value="([0-9a-f-]{36})">Lost or stolen<#s', 'Lost or stolen reason');
+        $this->http->post($base . '/count', ['item_id' => $lamp, 'quantity_reason' => $lost], ['Item counted out.']);
+        $this->http->post($base . '/keep', ['item_id' => $keep], ['The store keeps that piece. It is now store stock.']);
+        $this->http->post($base . '/all', [], ['Every item is marked Took it home.']);
+        $this->http->post('/vendors/' . $leaver . '/standing', ['standing' => 'inactive'], ['Vendor is inactive.', 'Consignor is inactive.']);
+        $this->http->post('/inventory/' . $vase . '/hold', [], ['Held for Cleo']);
+        $this->http->post($base . '/picked-up', ['item_id' => $vase], ['Pickup saved.']);
+        $this->http->post('/settings/counts/wait', ['abandon_wait_days' => ''], ['Saved.']);
+    }
+
+    /**
+     * Settings → Bad debts, then a vendor who left owing July: write it off,
+     * take some back, and the Bad debts report and its download.
+     */
+    private function badDebts(): void
+    {
+        $this->http->get('/settings/bad-debts', ['Days past due before a debt can be written off']);
+        $this->http->post('/settings/bad-debts', ['write_off_wait_days' => '90', 'unclaimed_dormancy_days' => '1095'], ['Saved.']);
+        $tag = $this->tag();
+        $created = $this->http->post('/vendors', ['code' => 'd' . $tag, 'first_name' => 'Dora', 'last_name' => $tag, 'store_take' => '50'], ['Vendor created.', 'Consignor created.']);
+        $debtor = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'debtor');
+        $booth = 'd' . $tag;
+        $this->http->post('/booths', ['code' => $booth, 'name' => $booth, 'amount' => '30.00'], ['Booth created.']);
+        $boothId = $this->safeId($this->http->get('/booths', [$booth])->body, 'tr', 'booth', $booth, 'bad debt booth');
+        if ($debtor === '' || $boothId === '') {
+            return;
+        }
+        ProbeMall::plantStay($boothId, $debtor, '2026-06-01', '2026-07-31', 3000);
+        $july = $this->http->get('/rent?month=2026-07', [$booth]);
+        $pattern = '/data-charge-stay="([0-9a-f-]{36})"\s+data-charge-period="(\d{4}-\d{2}-\d{2})"[^>]*data-charge-code="'
+            . preg_quote($booth, '/') . '"/';
+        if (preg_match($pattern, $july->body, $button) !== 1) {
+            $this->http->failures[] = 'the rent page had no charge button for booth ' . $booth;
+
+            return;
+        }
+        $this->http->post('/rent/charge', ['assignment_id' => $button[1], 'period_start' => $button[2]], ['Rent charged.']);
+        $this->http->get('/vendors/' . $debtor . '/write-off', ['Writing it off records it as a loss.']);
+        $written = $this->http->post('/vendors/' . $debtor . '/write-off', ['reason' => 'Moved away'], ['$30.00 written off.']);
+        $journal = $this->http->id($written->body, '#/write-offs/([0-9a-f-]{36})/recover#', 'write-off');
+        $this->http->post('/vendors/' . $debtor . '/write-offs/' . $journal . '/recover', ['amount' => '10.00'], ['$10.00 taken back.']);
+        $this->http->get('/reports/bad-debts', ['Moved away']);
+        $this->http->get('/reports/bad-debts.csv', ['Moved away']);
+        $this->unclaimed();
+    }
+
+    /**
+     * Money the store cannot pay a vendor: with no waiting days, the sale's
+     * money moves to unclaimed, is paid out in part, and the rest is sent.
+     */
+    private function unclaimed(): void
+    {
+        $tag = $this->tag();
+        $created = $this->http->post('/vendors', ['code' => 'q' . $tag, 'first_name' => 'Quin', 'last_name' => $tag, 'store_take' => '0'], ['Vendor created.', 'Consignor created.']);
+        $quin = $this->http->id($created->body, '#/(?:vendors|consignors)/([0-9a-fA-F-]{36})/edit#', 'unclaimed vendor');
+        $code = $this->item($quin, '40.00', '1', '');
+        if ($quin === '' || $code === '') {
+            return;
+        }
+        $this->http->post('/pos/new', []);
+        $this->http->post('/pos/discard', []);
+        $cart = $this->http->post('/pos/scan', ['scan' => $code], [$code]);
+        if (preg_match('/class="register-due">\$([0-9.]+)</', $cart->body, $due) !== 1) {
+            $this->http->failures[] = 'the unclaimed sale shows no amount due';
+
+            return;
+        }
+        $this->http->post('/pos/pay', ['tender_cash' => $due[1], 'cash_received' => $due[1]], ['Sale posted.']);
+        $this->http->post('/pos/new', []);
+        $this->http->post('/settings/bad-debts', ['write_off_wait_days' => '90', 'unclaimed_dormancy_days' => '0'], ['Saved.']);
+        $this->http->post('/vendors/' . $quin . '/unclaimed', ['reason' => 'No reply'], ['Moved to unclaimed money.']);
+        $this->http->post('/vendors/' . $quin . '/unclaimed/pay', ['amount' => '15.00', 'pay_with' => 'check', 'check_number' => 'S' . $tag], ['Paid from unclaimed money.']);
+        $this->http->post('/vendors/' . $quin . '/unclaimed/remit', ['amount' => '25.00', 'state_reference' => 'ST-' . $tag], ['Recorded as sent to the state.']);
+        $this->http->post('/settings/bad-debts', ['write_off_wait_days' => '90', 'unclaimed_dormancy_days' => '1095'], ['Saved.']);
+        $this->http->get('/reports/unclaimed', ['ST-' . $tag]);
+        $this->http->get('/reports/unclaimed.csv', ['ST-' . $tag]);
+    }
+
     private function item(string $vendorId, string $price, string $quantity, string $expires): string
     {
         if ($vendorId === '') {
@@ -1475,9 +1620,9 @@ final class OwnerActionSweep
         return array_values($ids);
     }
 
-    private function money(): void
+    private function money(bool $deposits = false): void
     {
-        $this->http->post('/settings/money', [
+        $fields = [
             'settings_part' => 'money',
             'default_store_take' => '10',
             'tax_rate' => '8.5',
@@ -1488,7 +1633,11 @@ final class OwnerActionSweep
             'booth_rentals_enabled' => '1',
             'rent_cycle_day' => '1',
             'late_fee_grace_days' => '0',
-        ], ['Money saved.']);
+        ];
+        if ($deposits) {
+            $fields['booth_deposits_enabled'] = '1';
+        }
+        $this->http->post('/settings/money', $fields, ['Money saved.']);
     }
 
     private function freshSale(): void
@@ -1633,6 +1782,32 @@ final class OwnerActionSweep
         }
 
         return str_contains($path, '/vendor/') || str_ends_with($path, '/vendor');
+    }
+
+    /**
+     * Takes a check for a gift certificate, then marks it bounced through the
+     * Bounced check page, which finds it by its number.
+     */
+    private function bounceACheck(): void
+    {
+        $number = 'NSF' . $this->tag();
+        $this->http->post('/pos/gift', [
+            'gift_amount' => '2.00',
+            'gift_tender' => 'checks',
+            'check_number' => $number,
+            'gift_kind' => 'gift_certificate',
+            'gift_custom' => '0',
+            'form_token' => bin2hex(random_bytes(16)),
+        ], ['Balance left']);
+        $found = $this->http->get('/checks/nsf?number=' . $number, ['Check ' . $number]);
+        $journal = $this->locatedId($found, '#name="journal_id" value="([0-9a-fA-F-]{36})"#', 'check to bounce');
+        if ($journal !== '') {
+            $this->http->post('/checks/nsf', [
+                'journal_id' => $journal,
+                'number' => $number,
+                'posting_date' => '',
+            ], ['Bounced check posted.']);
+        }
     }
 
     private function tag(): string

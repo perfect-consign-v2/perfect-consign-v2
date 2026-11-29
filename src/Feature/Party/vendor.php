@@ -15,16 +15,29 @@ use PerfectConsign\Shared\Web\ListTable;
 /** @var list<array{id: string, code: string, rent: string, available_on: string}> $booths */
 /** @var array{username: string, display_name: string, email: string}|null $signIn */
 /** @var array<string, list<array{starts_on: string, amount_minor: int}>> $rentHistories */
+/** @var array<string, int> $paidAhead */
+/** @var array{vendor_id: string, name: string, ends_on: string, items: int}|null $leaving */
+/** @var list<array{code: string, said: string}> $countHistory */
+/** @var list<array{kind: string, booth: string, open: int, since: string, eligible_on: string}> $debts */
+/** @var list<array{journal_id: string, said: string, left: int}> $writeOffs */
+/** @var array{owed: int, since: string, movable_on: string, held: int} $unpaid */
+/** @var array{months: list<array{month: string, charges: list<array{booth: string, kind: string, what: string, date: string, journal_id: string, charged: int, waived: bool, paid: int, owed: int, payments: list<array{number: string, date: string, amount: int, how: string, register: string, cashier: string, run_id: string, run_date: string, journal_id: string, paid_by: string}>}>}>, more: bool}|null $rentPaid */
 
 $rentHistories ??= [];
-// A manager reads this page. Seller terms, booth stays, and the portal sign-in are the owner's (terms.edit).
-$ownerTerms = Permission::allows(is_string($actorRole ?? null) ? $actorRole : '', 'terms.edit');
+$paidAhead ??= [];
+$leaving ??= null;
+$countHistory ??= [];
+$debts ??= [];
+$writeOffs ??= [];
+$unpaid ??= ['owed' => 0, 'since' => '', 'movable_on' => '', 'held' => 0];
 $sections = [
     'Current Booths' => $vendor['current'],
     'Upcoming Booths' => $vendor['upcoming'],
     'Past Booths' => $vendor['past'],
 ];
 $blank = '—';
+$actorRole = is_string($actorRole ?? null) ? $actorRole : '';
+$readsReports = Permission::allows($actorRole, 'report.read') || Permission::allows($actorRole, 'settings.edit');
 $consignmentOnly = ($consignmentOnly ?? false) === true;
 $partyLabel = $consignmentOnly ? 'Consignors' : 'Vendors';
 $partyOne = $consignmentOnly ? 'consignor' : 'vendor';
@@ -63,11 +76,21 @@ $boothLine = match (count($boothCodes)) {
         <div class="row gap-2">
             <a class="btn" href="<?= View::text(VendorPreview::with('/' . $slug . '/vendor', $vendor['id'])) ?>" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-vendor"></use></svg> Open as <?= View::text($partyOne) ?></a>
             <a class="btn" href="/<?= View::text($slug) ?>/letters?vendor=<?= View::text($vendor['id']) ?>">Email</a>
-            <?php if ($ownerTerms): ?>
-            <a class="btn" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/edit"><svg aria-hidden="true"><use href="#i-edit"></use></svg> Edit</a>
+            <?php if ($readsReports): ?>
+                <a class="btn" href="/<?= View::text($slug) ?>/reports/vendor-register?<?= View::text(http_build_query(['vendor' => $vendor['id']])) ?>">Register</a>
             <?php endif; ?>
+            <a class="btn" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/close-out">Close out</a>
+            <a class="btn" href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/edit"><svg aria-hidden="true"><use href="#i-edit"></use></svg> Edit</a>
         </div>
     </div>
+    <?php if ($leaving !== null): ?>
+        <div class="alert alert-warning mt-4" role="status">
+            <?= View::text($vendor['name']) ?>'s booth ends <?= View::date($leaving['ends_on']) ?>.
+            <?= View::text((string) $leaving['items']) ?> <?= $leaving['items'] === 1 ? 'item is' : 'items are' ?> still in the system.
+            Rent for the month they leave is the full month.
+            <a href="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/close-out">Close out</a>
+        </div>
+    <?php endif; ?>
 
     <div class="vendor-layout">
     <div class="vendor-figures">
@@ -226,17 +249,23 @@ $boothLine = match (count($boothCodes)) {
                             <tbody>
                             <?php foreach ($assignments as $assignment): ?>
                                 <tr>
-                                    <td><a href="/<?= View::text($slug) ?>/booths#booth-<?= View::text($assignment['booth_id']) ?>"><?= View::text($assignment['booth_code']) ?></a></td>
+                                    <td>
+                                        <a href="/<?= View::text($slug) ?>/booths#booth-<?= View::text($assignment['booth_id']) ?>"><?= View::text($assignment['booth_code']) ?></a>
+                                        <?php if (isset($paidAhead[$assignment['id']])) {
+                                            $held = $paidAhead[$assignment['id']];
+                                            $isOwner = $actorRole === 'owner';
+                                            require __DIR__ . '/vendor-reservation.php';
+                                        } ?>
+                                    </td>
                                     <td><?= View::date($assignment['starts_on']) ?></td>
                                     <td>
-                                        <?php if ($assignment['ends_on'] === '' && !$ownerTerms): ?>
-                                            <?= $blank ?>
-                                        <?php elseif ($assignment['ends_on'] === ''): ?>
+                                        <?php if ($assignment['ends_on'] === ''): ?>
                                             <form class="row-form" method="post" action="/<?= View::text($slug) ?>/assignments/<?= View::text($assignment['id']) ?>/end">
                                                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                                                 <label class="sr-only" for="ends-<?= View::text($assignment['id']) ?>">End date</label>
                                                 <input class="input" id="ends-<?= View::text($assignment['id']) ?>" name="ends_on" type="date" required min="<?= View::text($assignment['starts_on']) ?>">
-                                                <button class="btn btn-sm" type="submit">End</button>
+                                                <button class="btn btn-sm" type="submit">End booth</button>
+                                                <span class="muted text-sm">The month it ends stays full rent.</span>
                                             </form>
                                         <?php else: ?>
                                             <?= View::date($assignment['ends_on']) ?>
@@ -252,7 +281,7 @@ $boothLine = match (count($boothCodes)) {
                                         <?php else: ?>
                                             <div><?= View::text(View::money($assignment['rent_minor'])) ?></div>
                                         <?php endif; ?>
-                                        <?php if ($openStay && $ownerTerms): ?>
+                                        <?php if ($openStay): ?>
                                             <form class="row-form stack" method="post" action="/<?= View::text($slug) ?>/assignments/<?= View::text($assignment['id']) ?>/rent">
                                                 <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
                                                 <label class="sr-only" for="rent-amount-<?= View::text($assignment['id']) ?>">New rent</label>
@@ -280,47 +309,35 @@ $boothLine = match (count($boothCodes)) {
             <?php endif; ?>
         </div>
 
-        <?php if (!$consignmentOnly && $ownerTerms): ?>
+        <?php if (!$consignmentOnly): ?>
         <div class="vendor-work">
-            <div class="card">
-                <div class="card-head"><div class="h3">Assign a booth</div></div>
-                <form method="post" action="/<?= View::text($slug) ?>/assignments" data-today="<?= View::text($today) ?>">
-                    <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
-                    <input type="hidden" name="vendor_id" value="<?= View::text($vendor['id']) ?>">
-                    <div class="card-body stack">
-                        <div class="field">
-                            <label for="assign_booth">Booth</label>
-                            <select class="select" id="assign_booth" name="booth_id" required>
-                                <option value="">Choose a booth</option>
-                                <?php foreach ($booths as $booth): ?>
-                                    <option value="<?= View::text($booth['id']) ?>" data-rent="<?= View::text($booth['rent']) ?>" data-available="<?= View::text($booth['available_on']) ?>"><?= View::text($booth['code']) ?><?php if ($booth['available_on'] !== ''): ?> — available <?= View::date($booth['available_on']) ?><?php endif; ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="field">
-                            <label for="assign_rent">Rent <span class="badge badge-warning" id="assign_rent_badge" hidden></span></label>
-                            <input class="input" id="assign_rent" name="rent" inputmode="decimal">
-                            <p class="muted text-sm">Default booth rent. You can change it.</p>
-                        </div>
-                        <div class="field">
-                            <label for="starts_on">Start</label>
-                            <input class="input" id="starts_on" name="starts_on" type="date" value="<?= View::text($today) ?>" required>
-                        </div>
-                        <div class="field">
-                            <label for="ends_on">End</label>
-                            <input class="input" id="ends_on" name="ends_on" type="date">
-                        </div>
-                    </div>
-                    <div class="card-foot">
-                        <button class="btn btn-primary" type="submit">Add assignment</button>
-                    </div>
-                </form>
-                <script src="/assets/js/vendor-assign.js"></script>
-            </div>
+            <?php
+            $booking = $booking ?? null;
+            $earliestStart = is_string($earliestStart ?? null) ? $earliestStart : $today;
+            require __DIR__ . '/vendor-booking.php';
+            ?>
         </div>
         <?php endif; ?>
     </div>
     </div>
+    <?php if (!$consignmentOnly && isset($rentPaid)) {
+        $rentPaidAll = ($rentPaidAll ?? false) === true;
+        require __DIR__ . '/vendor-rent-history.php';
+    } ?>
+    <?php $isOwner = $actorRole === 'owner'; require __DIR__ . '/vendor-debts.php'; ?>
+    <?php require __DIR__ . '/vendor-unclaimed.php'; ?>
+    <?php if ($countHistory !== []): ?>
+        <section class="card mt-6" aria-labelledby="vendor-count-history">
+            <div class="card-head"><div class="h3" id="vendor-count-history">Item count history</div></div>
+            <div class="card-body">
+                <ul class="stack text-sm">
+                    <?php foreach ($countHistory as $line): ?>
+                        <li><strong><?= View::text($line['code']) ?></strong> · <?= View::text($line['said']) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        </section>
+    <?php endif; ?>
     <form class="card mt-6" method="post" action="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/customer-role">
         <div class="card-head"><div class="h3">Also a customer</div></div>
         <div class="card-body stack">
@@ -329,7 +346,6 @@ $boothLine = match (count($boothCodes)) {
             <p><button class="btn" type="submit">Add customer role</button></p>
         </div>
     </form>
-    <?php if ($ownerTerms): ?>
     <form class="card mt-6" method="post" action="<?= View::text($sellerBase) ?>/<?= View::text($vendor['id']) ?>/sign-in" autocomplete="off">
         <div class="card-head"><div class="h3"><?= $consignmentOnly ? 'Consignor sign-in' : 'Vendor sign-in' ?></div></div>
         <div class="card-body stack">
@@ -358,6 +374,5 @@ $boothLine = match (count($boothCodes)) {
             <p><button class="btn" type="submit"><?= $signIn === null ? 'Add sign-in' : 'Save sign-in' ?></button></p>
         </div>
     </form>
-    <?php endif; ?>
 </article>
 <?php ListTable::assets(); ?>

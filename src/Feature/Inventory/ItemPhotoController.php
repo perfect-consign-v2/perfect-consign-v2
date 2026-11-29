@@ -7,7 +7,7 @@ namespace PerfectConsign\Feature\Inventory;
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\Actor;
 use PerfectConsign\Bootstrap\MallApp;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\ResponseSent;
 use Psr\Log\LoggerInterface;
@@ -121,7 +121,7 @@ final class ItemPhotoController
             [$id]
         );
 
-        return MallGuard::flag($rows[0]['has_photo'] ?? null);
+        return PgBool::read($rows[0]['has_photo'] ?? null);
     }
 
     /**

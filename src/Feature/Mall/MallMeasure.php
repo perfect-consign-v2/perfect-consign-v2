@@ -26,6 +26,11 @@ final class MallMeasure
         return $zones;
     }
 
+    public static function isZone(string $value): bool
+    {
+        return in_array($value, timezone_identifiers_list(DateTimeZone::ALL_WITH_BC), true);
+    }
+
     public static function feet(string $value): ?int
     {
         if (preg_match('/^[1-9][0-9]{0,3}$/', $value) !== 1) {

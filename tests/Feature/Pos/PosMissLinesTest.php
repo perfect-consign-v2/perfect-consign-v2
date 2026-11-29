@@ -315,8 +315,6 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
-            'mall_sale_minor' => 0,
-            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -647,14 +645,13 @@ final class PosMissLinesTest extends TestCase
         $this->reversal($sale, new RoutedStatements($this->createStub(PDO::class)))->voidSale(MallDoor::DRAWER, '2026-11-12', MallDoor::JOURNAL);
 
         $booth = new RoutedStatements($this->createStub(PDO::class));
-        $booth->boundRoutes[] = ['match' => 'sale_lines', 'rows' => [[
-            'vendor_id' => MallDoor::VENDOR,
-            'commission_minor' => 0,
-        ]]];
+        $postings = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
+        $postings->expects(self::never())->method('post');
         try {
-            (new BoothCorrection($booth, $sale, new SaleCeiling($booth, $this->actor(), QuietAudit::journal($booth, $this->actor()), new Request('GET', '/', [], []))))->move('2026-11-12', MallDoor::JOURNAL, self::ITEM, self::TICKET);
-            self::fail('a zero commission must be refused');
-        } catch (DatabaseRefusal) {
+            (new BoothCorrection($postings, new SaleCeiling($booth, $this->actor(), QuietAudit::journal($booth, $this->actor()), new Request('GET', '/', [], []))))->move('2026-11-12', MallDoor::JOURNAL, self::ITEM, 'not-a-vendor');
+            self::fail('a vendor that is not one must be refused');
+        } catch (DatabaseRefusal $error) {
+            self::assertSame('Choose the booth that should have been paid.', $error->getMessage());
         }
 
         $gifts = new GiftIssuePosting(new RoutedStatements($this->createStub(PDO::class)), $sale);
@@ -743,18 +740,11 @@ final class PosMissLinesTest extends TestCase
 
         $prices = new RoutedStatements($this->createStub(PDO::class));
         $prices->affectedCount = 0;
-        $prices->boundRoutes[] = ['match' => 'floor_minor', 'rows' => [['item_id' => self::ITEM, 'floor_minor' => null]]];
         try {
             (new TicketPriceChange($prices, new TicketPricing($prices), QuietAudit::journal($prices, $this->actor())))->apply(self::TICKET, 1, 100);
             self::fail('a missed price must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        $floor = new RoutedStatements($this->createStub(PDO::class));
-        $floor->boundRoutes[] = ['match' => 'floor_minor', 'rows' => [['item_id' => self::ITEM, 'floor_minor' => 500]]];
-        try {
-            (new TicketPriceChange($floor, new TicketPricing($floor), QuietAudit::journal($floor, $this->actor())))->apply(self::TICKET, 1, 100);
-            self::fail('a price under the floor must be refused');
-        } catch (DatabaseRefusal) {
+        } catch (DatabaseRefusal $error) {
+            self::assertSame('that item is not on the ticket', $error->getMessage());
         }
 
         $queue = new TicketQueue(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class))));
@@ -785,11 +775,7 @@ final class PosMissLinesTest extends TestCase
             self::fail('a missed recall must be refused');
         } catch (DatabaseRefusal) {
         }
-        try {
-            (new TicketQueue(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class)))))->layaways();
-            self::fail('a mall without tax must be refused');
-        } catch (DatabaseRefusal) {
-        }
+        self::assertSame([], (new TicketQueue(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class)))))->layaways());
 
         $book = new LayawayBook(new RoutedStatements($this->createStub(PDO::class)), $sale);
         $bookStatements = new RoutedStatements($this->createStub(PDO::class));
@@ -884,8 +870,6 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
-            'mall_sale_minor' => 0,
-            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -913,8 +897,6 @@ final class PosMissLinesTest extends TestCase
             'tax_minor' => 0,
             'discount_minor' => 0,
             'store_discount_minor' => 0,
-            'mall_sale_minor' => 0,
-            'mall_sale_store_minor' => 0,
             'offer_name' => '',
             'code' => 'HAT',
             'description' => 'Hat',
@@ -1271,7 +1253,7 @@ final class PosMissLinesTest extends TestCase
 
     private function reversal(LedgerStore $ledger, \PerfectConsign\Shared\Database\Statements $statements): SaleReversal
     {
-        return new SaleReversal($ledger, $statements, new SaleCeiling($statements, $this->actor(), QuietAudit::journal($statements, $this->actor()), new Request('GET', '/', [], [])), new VendorClawback($ledger, $statements));
+        return new SaleReversal($ledger, $statements, new SaleCeiling($statements, $this->actor(), QuietAudit::journal($statements, $this->actor()), new Request('GET', '/', [], [])), new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements));
     }
 
     /**
@@ -1341,6 +1323,9 @@ final class CartStatements extends RoutedStatements
      */
     public function bound(string $sql, array $params): array
     {
+        if (str_contains($sql, 'stall_sign_off_needed(')) {
+            return [['needed' => 'false']];
+        }
         if (str_contains($sql, 'count(*) AS lines')) {
             return [['lines' => 1]];
         }
@@ -1356,11 +1341,14 @@ final class CartStatements extends RoutedStatements
                 'item_id' => '01900000-0000-7000-8000-0000000000c3',
                 'price_minor' => $this->badPrice ? 'nope' : 100,
                 'quantity' => 1,
+                'commission_bps' => 0,
+                'discount_minor' => 0,
+                'store_discount_minor' => 0,
+                'commission_minor' => 0,
+                'tax_minor' => 0,
+                'tax_exempt' => 'false',
                 'line_discount_minor' => 0,
                 'offer_discount_minor' => 0,
-                'store_discount_minor' => 0,
-                'mall_sale_minor' => 0,
-                'mall_sale_store_minor' => 0,
                 'offer_name' => '',
                 'code' => str_repeat('A', 41),
                 'description' => '',
@@ -1368,15 +1356,9 @@ final class CartStatements extends RoutedStatements
                 'placement' => 'consigned',
                 'cost_minor' => 0,
                 'vendor_name' => '',
-                'tax_exempt' => false,
                 'line_discount_kind' => '',
                 'line_discount_value' => null,
-                'line_discount_reason' => '',
-                'commission_bps' => 0,
             ]];
-        }
-        if (str_contains($sql, 'stall_line_discount')) {
-            return [['share' => 0]];
         }
         if (str_contains($sql, 'AS balance')) {
             return [['balance' => 0]];

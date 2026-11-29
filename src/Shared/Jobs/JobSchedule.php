@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\MallGuard;
+use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -162,7 +162,7 @@ final class JobSchedule
             'date' => $day,
             'sunday' => $dow === 0 || $dow === '0' || $dow === '0.0',
             'cycle' => self::sameNumber($row['month_day'] ?? null, $row['rent_cycle_day'] ?? null),
-            'weekly' => MallGuard::flag($row['vendor_weekly_mail_enabled'] ?? null),
+            'weekly' => PgBool::read($row['vendor_weekly_mail_enabled'] ?? null),
         ];
     }
 

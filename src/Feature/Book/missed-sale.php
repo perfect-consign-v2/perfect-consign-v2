@@ -6,51 +6,38 @@ use PerfectConsign\Shared\Http\View;
 
 /** @var string $slug */
 /** @var string $csrf */
-/** @var list<array{id: string, name: string}> $vendors */
 /** @var string|null $error */
-/** @var string|null $share */
-/** @var string $vendorId */
+/** @var array{piece: string, vendor: string, share: string}|null $quote */
 /** @var string $itemCode */
-/** @var string $description */
 /** @var string $price */
 /** @var string $memo */
 /** @var string $postingDate */
 /** @var string $today */
-$memoValue = $memo !== '' ? $memo : 'The sale was never rung';
+$seller = !empty($consignmentOnly) ? 'consignor' : 'vendor';
 $dateValue = $postingDate !== '' ? $postingDate : $today;
 ?>
-<h1>Missed sale</h1>
-<p class="muted"><?= !empty($consignmentOnly)
-    ? 'The customer took a piece that was never rung up. The consignor is paid their usual share. The store records that share as a loss. No money goes in the drawer.'
-    : 'The customer took a piece that was never rung up. The vendor is paid their usual share. The store records that share as a loss. No money goes in the drawer.' ?></p>
+<h1>Sold but not rung up</h1>
+<p>Use this only when the store made the mistake: the customer paid for a tagged piece, and it was never rung up. The store has the money, so the <?= $seller ?> is paid their usual share.</p>
+<p class="muted">Lost, stolen or damaged pieces are the <?= $seller ?>'s loss, not the store's. For those, open the item and lower its count with "Lost or stolen" or "Damaged". No money moves.</p>
 <?php if ($error !== null && $error !== '') { ?>
     <p class="error"><?= View::text($error) ?></p>
 <?php } ?>
 <form method="post" action="/<?= View::text($slug) ?>/missed-sale">
     <input type="hidden" name="form_token" value="<?= View::text($formToken ?? '') ?>">
     <input type="hidden" name="csrf" value="<?= View::text($csrf) ?>">
-    <label for="vendor_id"><?= !empty($consignmentOnly) ? 'Consignor' : 'Vendor' ?></label>
-    <select id="vendor_id" name="vendor_id" required>
-        <option value="">Choose</option>
-        <?php foreach ($vendors as $vendor) { ?>
-            <option value="<?= View::text($vendor['id']) ?>"<?= $vendor['id'] === $vendorId ? ' selected' : '' ?>><?= View::text($vendor['name']) ?></option>
-        <?php } ?>
-    </select>
-    <label for="item_code">Item code, if it was tagged</label>
-    <input id="item_code" name="item_code" value="<?= View::text($itemCode) ?>">
-    <label for="description">Piece</label>
-    <input id="description" name="description" required maxlength="200" value="<?= View::text($description) ?>">
-    <label for="price">Price the customer would have paid</label>
+    <label for="item_code">Tag of the piece</label>
+    <input id="item_code" name="item_code" required maxlength="40" value="<?= View::text($itemCode) ?>">
+    <label for="price">Price the customer paid</label>
     <input id="price" name="price" inputmode="decimal" required value="<?= View::text($price) ?>">
     <label for="memo">What happened</label>
-    <input id="memo" name="memo" required maxlength="200" value="<?= View::text($memoValue) ?>">
-    <label for="posting_date">Posting date</label>
+    <input id="memo" name="memo" required maxlength="200" placeholder="For example: paid cash at the counter, the piece was not scanned" value="<?= View::text($memo) ?>">
+    <label for="posting_date">Day it was sold</label>
     <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" required>
-    <?php if ($share !== null) { ?>
-        <p><?= !empty($consignmentOnly) ? 'Consignor' : 'Vendor' ?> share <?= View::text($share) ?>. The store expenses this amount.</p>
+    <?php if ($quote !== null) { ?>
+        <p><strong><?= View::text($quote['piece']) ?></strong> belongs to <?= View::text($quote['vendor']) ?>. Their share is <?= View::text($quote['share']) ?>. The piece leaves the count.</p>
         <input type="hidden" name="post" value="1">
-        <p><button type="submit">Post missed sale</button></p>
+        <p><button type="submit">Pay the <?= $seller ?> for this piece</button></p>
     <?php } else { ?>
-        <p><button type="submit">Show the <?= !empty($consignmentOnly) ? 'consignor' : 'vendor' ?> share</button></p>
+        <p><button type="submit">Find the piece</button></p>
     <?php } ?>
 </form>

@@ -36,7 +36,7 @@ final class RentMoves
     }
 
     /**
-     * Posted rent and late fees on every stay this vendor has had, whenever each line was posted.
+     * Posted rent and late fees for every booth this vendor has had.
      *
      * @return list<array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, credit: int}>
      */
@@ -67,14 +67,14 @@ final class RentMoves
                 JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
                 JOIN booths AS booth ON booth.id = stay.booth_id
                 WHERE role.role = 'booth_rent_receivable'
-                  AND line.subledger_type = 'stay'
-                  AND stay.vendor_id = ?::uuid
+                  AND line.subledger_type = 'assignment'
                   AND (line.debit_minor > 0 OR line.credit_minor > 0)
                   AND journal.is_reversal = false
                   AND NOT EXISTS (
                       SELECT 1 FROM journals AS reversal
                       WHERE reversal.reverses_journal_id = journal.id
-                  )";
+                  )
+                  AND stay.vendor_id = ?::uuid";
         $params = [$vendorId];
         $sql .= ' ORDER BY journal.posting_date, journal.journal_no, line.line_no';
         $moves = [];
@@ -106,81 +106,37 @@ final class RentMoves
         if (!$this->settings->isRentPrepaid() || preg_match('/^\d{4}-\d{2}-\d{2}$/', $today) !== 1) {
             return [];
         }
-        $sql = "SELECT booth.code AS booth, assignment.booth_id::text AS booth_id, assignment.id::text AS stay_id,
-                       to_char(assignment.starts_on, 'YYYY-MM-DD') AS starts_on,
-                       rate.amount_minor,
-                       to_char(series.period_start::date, 'YYYY-MM-DD') AS period_start
-                FROM booth_assignments AS assignment
-                JOIN booths AS booth ON booth.id = assignment.booth_id
-                JOIN LATERAL generate_series(
-                    stall_rent_period_start(assignment.starts_on)::timestamp,
-                    stall_rent_period_start(?::date)::timestamp,
-                    interval '1 month'
-                ) AS series(period_start)
-                  ON assignment.starts_on <= stall_rent_period_end(series.period_start::date)
-                 AND (assignment.ends_on IS NULL OR assignment.ends_on >= series.period_start::date)
-                JOIN LATERAL (
-                    SELECT history.amount_minor
-                    FROM assignment_rent_rates AS history
-                    WHERE history.assignment_id = assignment.id
-                      AND history.starts_on <= GREATEST(series.period_start::date, assignment.starts_on)
-                    ORDER BY history.starts_on DESC
-                    LIMIT 1
-                ) AS rate ON true
-                WHERE assignment.vendor_id = ?::uuid
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM journals AS posted
-                      WHERE posted.source_type = 'rent_charge'
-                        AND posted.posting_key = 'rent-charge:' || assignment.id::text || ':' || stall_rent_charge_suffix(series.period_start::date)
-                        AND NOT posted.is_reversal
-                        AND NOT EXISTS (
-                            SELECT 1 FROM journals AS reversal
-                            WHERE reversal.reverses_journal_id = posted.id
-                        )
-                  )";
-        $params = [$today, $vendorId];
-        $sql .= ' ORDER BY series.period_start, booth.code';
-        $cycle = new RentCycle($this->settings->getCycleDay());
+        $sql = "SELECT book.booth_code AS booth, book.booth_id::text AS booth_id,
+                       book.assignment_id::text AS stay_id,
+                       to_char(book.starts_on, 'YYYY-MM-DD') AS starts_on,
+                       to_char(book.period_start, 'YYYY-MM-DD') AS period_start,
+                       book.quote_minor
+                FROM stall_rent_book(
+                    COALESCE((SELECT min(starts_on) FROM booth_assignments WHERE vendor_id = ?::uuid), ?::date),
+                    ?::date
+                ) AS book
+                WHERE book.vendor_id = ?::uuid
+                  AND book.chargeable
+                ORDER BY book.period_start, book.booth_code";
+        $cycleDay = $this->settings->getCycleDay();
         $moves = [];
-        foreach ($this->statements->bound($sql, $params) as $row) {
-            $move = $this->unposted($row, $cycle);
-            if ($move !== null) {
-                $moves[] = $move;
-            }
+        foreach ($this->statements->bound($sql, [$vendorId, $today, $today, $vendorId]) as $row) {
+            $startsOn = RowValue::string($row['starts_on'] ?? null);
+            $period = RowValue::string($row['period_start'] ?? null);
+            $partial = RentCover::partial($cycleDay, $startsOn > $period ? $startsOn : $period, $startsOn);
+            $moves[] = [
+                'journal_id' => '',
+                'source' => 'rent_charge',
+                'date' => $partial !== '' ? $partial : $period,
+                'booth' => RowValue::string($row['booth'] ?? null),
+                'booth_id' => RowValue::string($row['booth_id'] ?? null),
+                'stay_id' => RowValue::string($row['stay_id'] ?? null),
+                'debit' => RowValue::integer($row['quote_minor'] ?? null),
+                'credit' => 0,
+            ];
         }
 
         return $moves;
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     * @return array{journal_id: string, source: string, date: string, booth: string, booth_id: string, stay_id: string, debit: int, credit: int}|null
-     */
-    private function unposted(array $row, RentCycle $cycle): ?array
-    {
-        $startsOn = RowValue::string($row['starts_on'] ?? null);
-        $period = RowValue::string($row['period_start'] ?? null);
-        $posting = $startsOn > $period ? $startsOn : $period;
-        if ($startsOn > $cycle->end($period)) {
-            return null;
-        }
-        $amount = $cycle->amount(RowValue::integer($row['amount_minor'] ?? null), $startsOn, $posting);
-        if ($amount < 1) {
-            return null;
-        }
-        $partial = RentCover::partial($cycle->day(), $posting, $startsOn);
-
-        return [
-            'journal_id' => '',
-            'source' => 'rent_charge',
-            'date' => $partial !== '' ? $partial : $period,
-            'booth' => RowValue::string($row['booth'] ?? null),
-            'booth_id' => RowValue::string($row['booth_id'] ?? null),
-            'stay_id' => RowValue::string($row['stay_id'] ?? null),
-            'debit' => $amount,
-            'credit' => 0,
-        ];
     }
 
     private function covered(string $source, string $postedOn, ?string $startsOn, int $cycleDay): string

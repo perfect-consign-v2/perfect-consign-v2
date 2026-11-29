@@ -165,7 +165,7 @@ final class NameListController
     private function page(string $slug, NameList $list, ?string $error, ?string $modal = null, string $draft = ''): void
     {
         $tenant = $this->app->open($slug, true);
-        $query = trim($this->app->request()->query('q'));
+        $query = $this->app->request()->query('q');
         $standing = NameStanding::chosen($this->app->request()->query('status'));
         $held = $this->lists->referenced($list);
         $counts = $this->lists->itemCounts($list);

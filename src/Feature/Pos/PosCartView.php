@@ -34,7 +34,7 @@ final class PosCartView
         int $applied,
         string $held
     ): array {
-        $giftNumber = trim($this->app->request()->query('gift'));
+        $giftNumber = $this->app->request()->query('gift');
         $shopper = $this->register->shopper($cart['ticket_id']);
 
         return [

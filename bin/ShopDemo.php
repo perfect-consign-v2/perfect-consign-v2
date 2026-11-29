@@ -37,6 +37,7 @@ use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Shared\Tenant\TenantRecord;
@@ -93,6 +94,8 @@ final class ShopDemo
 
     private readonly LedgerStore $ledger;
 
+    private readonly PostingFunctions $postings;
+
     private readonly PartyStore $parties;
 
     private readonly TicketStore $tickets;
@@ -138,6 +141,7 @@ final class ShopDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -190,7 +194,7 @@ final class ShopDemo
             $this->ledger,
             $this->statements,
             $ceiling,
-            new \PerfectConsign\Feature\Payout\VendorClawback($this->ledger, $this->statements),
+            new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
         );
         $this->poster = new SalePoster(
             $this->ledger,
@@ -205,11 +209,12 @@ final class ShopDemo
         $lines = new PayoutRunLines($this->statements);
         $this->settler = new PayoutSettler(
             $this->ledger,
+            $this->postings,
             $payouts,
             $this->runs,
             $lines,
             $journalAudit,
-            new \PerfectConsign\Feature\Payout\VendorClawback($this->ledger, $this->statements),
+            new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
         );
         $this->disburser = new PayoutDisburser(
             $this->ledger,
@@ -394,8 +399,10 @@ final class ShopDemo
 
     private function itemNotes(): void
     {
-        $this->statements->change(
-            'UPDATE items SET quantity = 3 WHERE vendor_id = ?::uuid AND code = ?',
+        // Three on hand: a count change goes through the database, with who made it.
+        $this->statements->bound(
+            "SELECT stall_change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
+             FROM items AS item WHERE item.vendor_id = ?::uuid AND item.code = ?",
             [$this->vendors['ADA'], 'ADA-011']
         );
         $this->statements->change(
@@ -511,8 +518,26 @@ final class ShopDemo
         $next = (new DateTimeImmutable($month . '-01'))->modify('first day of next month')->format('Y-m-d');
         $this->payout($next);
         if ($month === '2026-09') {
-            $this->parties->setActive($this->vendors['DAN'], false);
+            $this->leave('DAN');
         }
+    }
+
+    /**
+     * A vendor leaves: everything still counted is marked Took it home, the
+     * way the Close out page does it, and then they are made inactive.
+     */
+    private function leave(string $vendor): void
+    {
+        $this->statements->bound(
+            "SELECT stall_change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
+             FROM items AS item
+             CROSS JOIN quantity_reasons AS reason
+             WHERE item.vendor_id = ?::uuid
+               AND item.quantity > 0
+               AND reason.code = 'took_home'",
+            [$this->vendors[$vendor]]
+        );
+        $this->parties->setActive($this->vendors[$vendor], false);
     }
 
     private function october(): void

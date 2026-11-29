@@ -10,7 +10,6 @@ use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\LoginSession;
 use PerfectConsign\Bootstrap\SaleCeiling;
-use PerfectConsign\Bootstrap\SaleCeilingFlag;
 use PerfectConsign\Feature\Activity\ActivityController;
 use PerfectConsign\Feature\Activity\ActivityHref;
 use PerfectConsign\Feature\Activity\ActivityLog;
@@ -53,7 +52,6 @@ use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Rent\LateFee;
-use PerfectConsign\Feature\Rent\RentMoves;
 use PerfectConsign\Feature\Rent\RentPayment;
 use PerfectConsign\Feature\Rent\RentPosting;
 use PerfectConsign\Feature\Rent\RentReceipt;
@@ -61,6 +59,7 @@ use PerfectConsign\Feature\Rent\RentSlip;
 use PerfectConsign\Feature\Signup\SignupSlug;
 use PerfectConsign\Feature\Staff\MallOwners;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
@@ -103,7 +102,6 @@ final class SignedAccountObligationTest extends TestCase
         } catch (DatabaseRefusal $error) {
             self::assertSame('the signed-in account is missing', $error->getMessage());
         }
-        self::assertTrue((new SaleCeilingFlag($this->stopping()))->required());
     }
 
     public function testEnterAsRecordsTheOperatorOnTheStoreRow(): void
@@ -141,12 +139,6 @@ final class SignedAccountObligationTest extends TestCase
         $booths = new BoothWrite($parties, $book, $audit);
         $this->stopped(static function () use ($parties): void {
             $parties->addPricedVendor(new VendorDraft([], null), 'hold');
-        });
-        $this->stopped(static function () use ($stays): void {
-            $stays->addStay(self::ADMIN, self::ADMIN, '2026-01-01', '', null);
-        });
-        $this->stopped(static function () use ($stays): void {
-            $stays->setStayEnd(self::ADMIN, '2026-02-01');
         });
         $this->stopped(static function () use ($stays): void {
             $stays->setStayRent(self::ADMIN, '2026-01-01', 10000);
@@ -225,6 +217,7 @@ final class SignedAccountObligationTest extends TestCase
         $pdo->method('inTransaction')->willReturn(false);
         $pdo->method('beginTransaction')->willReturn(true);
         $ledger = $this->createStub(LedgerStore::class);
+        $postings = $this->createStub(PostingFunctions::class);
         $payouts = new PayoutStore($pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow());
         $receipts = new RentReceipt(
             $pdo,
@@ -233,21 +226,22 @@ final class SignedAccountObligationTest extends TestCase
             new \PerfectConsign\Feature\Mall\MallPayoutSettings($statements),
             new RentPosting(
                 $ledger,
+                $postings,
                 $payouts,
                 new PayoutSettler(
                     $ledger,
+                    $postings,
                     $payouts,
                     new PayoutRunStore($statements, new OccupiedPack($statements)),
                     new PayoutRunLines($statements),
                     QuietAudit::make($statements),
-                    new VendorClawback($ledger, $statements),
+                    new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
                 ),
                 new \PerfectConsign\Feature\Mall\MallPayoutSettings($statements),
-                new RentMoves($statements, new \PerfectConsign\Feature\Mall\MallPayoutSettings($statements)),
             ),
             new RentSlip($statements),
             new RentPayment(),
-            new LateFee($ledger, $statements),
+            new LateFee($postings),
             new SaleCeiling($statements, new Actor($session), QuietAudit::make($statements, $session), new Request('POST', '/', [], [])),
         );
         $this->expectException(DatabaseRefusal::class);

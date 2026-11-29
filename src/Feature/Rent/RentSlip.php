@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Rent;
 
 use PerfectConsign\Ledger\Money;
-use PerfectConsign\Shared\Http\FormToken;
 use PerfectConsign\Shared\Database\Statements;
+use PerfectConsign\Shared\Http\FormToken;
 use PerfectConsign\Shared\Scalar\RowValue;
 
 final class RentSlip
@@ -100,7 +100,7 @@ final class RentSlip
              JOIN booths AS booth ON booth.id = stay.booth_id
              JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              WHERE line.journal_id = ?::uuid
-               AND line.subledger_type = 'stay'
+               AND line.subledger_type = 'assignment'
                AND line.credit_minor > 0
              ORDER BY booth.code",
                 [$journalId]

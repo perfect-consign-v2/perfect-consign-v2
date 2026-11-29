@@ -62,7 +62,7 @@ final class PayoutRunController
             'displayName' => $tenant->displayName,
             'slug' => $tenant->slug,
             'runs' => $this->shown($this->runs->history()),
-            'excluded' => $this->runs->excluded(),
+            ...$this->runs->setAside(),
             'error' => null,
         ]);
     }
@@ -73,7 +73,7 @@ final class PayoutRunController
         $this->app->checkCsrf();
         $this->app->open($slug, true);
         $runId = $this->app->request()->field('run_id');
-        $reason = trim($this->app->request()->field('reason'));
+        $reason = $this->app->request()->field('reason');
         if ($reason === '') {
             $this->pastWith($slug, 'a payout reversal needs the operator and a reason');
 
@@ -118,7 +118,7 @@ final class PayoutRunController
             'displayName' => $tenant->displayName,
             'slug' => $tenant->slug,
             'runs' => $this->shown($this->runs->history()),
-            'excluded' => $this->runs->excluded(),
+            ...$this->runs->setAside(),
             'error' => $error,
         ]);
     }
@@ -217,7 +217,7 @@ final class PayoutRunController
             'savedRun' => $finished === null ? '' : $finished['id'],
             'savedTender' => $finished === null ? '' : $finished['tender'],
             'savedStatus' => $finished === null ? '' : $finished['status'],
-            'excluded' => $this->runs->excluded(),
+            ...$this->runs->setAside(),
             'error' => $error,
         ]);
     }

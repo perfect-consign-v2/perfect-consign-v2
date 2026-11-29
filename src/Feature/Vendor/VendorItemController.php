@@ -20,8 +20,8 @@ final class VendorItemController
         private readonly InventoryStore $items,
         private readonly VendorAccount $account,
         private readonly VendorItemCatalog $catalog,
-        private readonly VendorItemPlacement $placement,
         private readonly ItemForm $forms,
+        private readonly VendorItemCount $counts,
     ) {
     }
 
@@ -80,8 +80,15 @@ final class VendorItemController
         if ($this->draft->isSoldOut($row)) {
             $this->app->redirect($this->listPath($slug), null, 'That item is sold.');
         }
+        $reason = $this->app->request()->field('quantity_reason');
+        if ($this->counts->asks($row, $posted['quantity'], $reason)) {
+            $this->show($slug, $this->redisplay($row, $posted), '', null, $this->counts->was($row));
+
+            return;
+        }
         try {
-            $this->items->save($id, $this->draft->update($row, $posted, $vendorId), $this->catalog->today());
+            $recount = $this->counts->recount($reason);
+            $this->items->save($id, $this->draft->update($row, $posted, $vendorId), $this->catalog->today(), $recount->apply(...));
         } catch (DatabaseRefusal $refusal) {
             $this->show($slug, $this->redisplay($row, $posted), '', $this->app->catchRefusal($refusal));
 
@@ -154,10 +161,10 @@ final class VendorItemController
      *     attributes: array<string, array{id: string, label: string}>
      * } $posted
      */
-    private function show(string $slug, array $posted, string $printId, ?string $error): void
+    private function show(string $slug, array $posted, string $printId, ?string $error, string $countWas = ''): void
     {
         $tenant = $this->app->open($slug, true);
-        $choices = $this->placement->choices();
+        $choices = $this->draft->placementChoices();
         $days = $this->catalog->floorDayCount();
         $this->app->show('Feature/Vendor/vendor-item-form', [
             'title' => $posted['id'] !== '' ? 'Edit item' : 'New item',
@@ -170,6 +177,9 @@ final class VendorItemController
             'stocks' => $this->catalog->stocks(),
             'printId' => $printId,
             'sold' => $posted['id'] !== '' && $this->items->sold($posted['id']),
+            'countWas' => $countWas,
+            'countReasons' => $countWas === '' ? [] : $this->counts->reasons(),
+            'countHistory' => $posted['id'] === '' ? [] : $this->counts->history($posted['id']),
             'error' => $error,
             'closed' => $choices === [] && $posted['id'] === '',
         ]);
@@ -363,7 +373,7 @@ final class VendorItemController
 
     private function defaultPlacement(): string
     {
-        $choices = $this->placement->choices();
+        $choices = $this->draft->placementChoices();
         if (count($choices) === 1) {
             return $choices[0];
         }

@@ -13,7 +13,7 @@ final class FloorVerb
     public static function allows(string $role, string $rest, string $method): bool
     {
         if ($method === 'GET') {
-            return !RolePaths::termsForm($rest) || Permission::allows($role, 'terms.edit');
+            return !FloorPaths::termsForm($rest) || Permission::allows($role, 'terms.edit');
         }
         if ($method !== 'POST') {
             return false;
@@ -27,7 +27,7 @@ final class FloorVerb
         if (RolePaths::inventoryBuy($rest)) {
             return 'item.buy';
         }
-        if (RolePaths::floorWrite($rest)) {
+        if (FloorPaths::floorWrite($rest)) {
             return 'floor.edit';
         }
 

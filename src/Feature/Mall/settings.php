@@ -38,12 +38,6 @@ $settingsPart = is_string($settingsPart ?? null) ? $settingsPart : 'money';
 if (!in_array($settingsPart, ['money', 'building', 'receipt', 'backup'], true)) {
     $settingsPart = 'money';
 }
-$settingsTabs = [
-    'money' => 'Money',
-    'building' => 'Building',
-    'receipt' => 'Receipt',
-    'backup' => 'Backup',
-];
 ?>
 <div class="page-head">
     <div class="titles">
@@ -53,14 +47,7 @@ $settingsTabs = [
             : 'The mall clock, the default booth size, the floor the map draws, the store take, the sales tax rate, the stickers, how long items stay out, the receipt footer, and a copy of the mall.' ?></p>
     </div>
 </div>
-<div class="list-show mt-4">
-    <div class="segmented" role="navigation" aria-label="Settings">
-        <?php foreach ($settingsTabs as $tab => $label): ?>
-            <?php $selected = $settingsPart === $tab; ?>
-            <a class="seg-btn<?= $selected ? ' is-selected' : '' ?>" href="/<?= View::text($slug) ?>/settings/<?= View::text($tab) ?>"<?= $selected ? ' aria-current="page"' : '' ?>><?= View::text($label) ?></a>
-        <?php endforeach; ?>
-    </div>
-</div>
+<?php require __DIR__ . '/settings-tabs.php'; ?>
 
 <?php if ($settingsPart === 'backup'): ?>
 <div class="card mt-6">
@@ -126,6 +113,14 @@ $settingsTabs = [
                             <span class="switch-knob" aria-hidden="true"></span>
                         </span>
                         Take rent from prior sales
+                    </label>
+                    <label class="switch-row" for="booth_deposits_enabled">
+                        <span class="switch">
+                            <input id="booth_deposits_enabled" name="booth_deposits_enabled" type="checkbox" value="1"<?= !empty($boothDeposits) ? ' checked' : '' ?>>
+                            <span class="switch-track" aria-hidden="true"></span>
+                            <span class="switch-knob" aria-hidden="true"></span>
+                        </span>
+                        Booth deposits
                     </label>
                 <?php endif; ?>
             </div>

@@ -629,21 +629,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Party\\BoothMap.php' && $line === 58 && $from === '<=' && $to === '<') {
         return 'a stay that starts today is covering, so the incoming comparison is not used';
     }
-    if ($file === 'src\\Feature\\Party\\MoveInRent.php' && $line === 18 && $from === '<=' && $to === '<') {
-        return 'a move-in on the first still charges every day of that month, so the comparison and the proration agree';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentCycle.php' && $line === 78 && $from === '<=' && $to === '<') {
-        return 'a move-in on the period start is charged for every day, which is the full amount';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentFigure.php' && $line === 25 && $from === '>' && $to === '>=') {
-        return 'a stay that starts on the pinned day keeps that day';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentFigure.php' && $line === 46 && $from === '&&' && $to === '||') {
-        return 'a start outside this month cannot hold the booth, and a start on the first returns that same day';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentFigure.php' && $line === 46 && $from === '>' && $to === '>=') {
-        return 'a start on the first of the month returns that same day either way';
-    }
     if ($file === 'src\\Ledger\\Money.php' && $line === 19 && $from === '>' && $to === '>=') {
         return 'nine digits still fit in an integer, and the dollar cap is only reachable on a 32-bit build';
     }
@@ -695,17 +680,11 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Rent\\RentBill.php' && $line === 25 && $from === '>' && $to === '>=') {
         return 'an equal total already returned the lines, so this comparison is only reached when the totals differ';
     }
-    if ($file === 'src\\Feature\\Rent\\LateFee.php' && $line === 67 && $from === '<' && $to === '<=') {
-        return 'a waive on the fee date stores that same date';
-    }
     if ($file === 'src\\Feature\\Party\\AssignmentOffer.php' && $line === 105 && $from === '>' && $to === '>=') {
         return 'one pass per stay plus the day after the last end already finds the free day';
     }
     if ($file === 'src\\Shared\\Web\\layout.php' && $line === 192 && $from === '&&' && $to === '||') {
         return 'preview mode only lists vendor links, and an empty preview leaves the address unchanged';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentSpan.php' && $line === 30 && $from === '>=' && $to === '>') {
-        return 'day 1 is the fallback, so the strict comparison stores the same day';
     }
     if ($file === 'src\\Feature\\Payout\\PayoutWindow.php' && $line === 16 && $from === '>=' && $to === '>') {
         return 'day 1 is the fallback, so the strict comparison stores the same day';
@@ -728,13 +707,13 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Pos\\LayawayBook.php' && $line === 244 && $from === '||' && $to === '&&') {
         return 'hold already refused an empty ticket, a zero amount, and an unknown tender, so this guard is never true';
     }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 52 && $from === '<' && $to === '<=') {
+    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 66 && $from === '<' && $to === '<=') {
         return 'the third failed insert throws before the loop condition is tested again';
     }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 87 && $from === '>' && $to === '>=') {
+    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 101 && $from === '>' && $to === '>=') {
         return 'the day after the previous period is already the start, so assigning it changes nothing';
     }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 100 && $from === '<' && $to === '<=') {
+    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 114 && $from === '<' && $to === '<=') {
         return 'the day before the next period is already the end, so assigning it changes nothing';
     }
     if ($file === 'src\\Shared\\Web\\layout.php' && $line === 220 && $from === '&&' && $to === '||') {
@@ -746,7 +725,7 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Backup\\NightlyCopy.php' && $line === 73 && $from === '>' && $to === '>=') {
         return 'two backup names cannot be the same day, so the equal case does not exist';
     }
-    if ($file === 'src\\Feature\\Payout\\PayoutRunController.php' && $line === 107 && $from === '&&' && $to === '||') {
+    if ($file === 'src\\Feature\\Payout\\PayoutRunController.php' && $line === 106 && $from === '&&' && $to === '||') {
         return 'a missing or blank reversal time formats as an empty local time either way';
     }
     if ($file === 'src\\Feature\\Payout\\envelope.php' && $line === 27 && $from === '&&' && $to === '||') {
@@ -758,10 +737,10 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Vendor\\VendorCheck.php' && $line === 115 && $from === '>' && $to === '>=') {
         return 'nothing owed is already zero, so the equal case stores the same desk amount';
     }
-    if ($file === 'src\\Feature\\Payout\\PayoutStore.php' && $line === 251 && $from === '>=' && $to === '>') {
+    if ($file === 'src\\Feature\\Payout\\PayoutStore.php' && $line === 243 && $from === '>=' && $to === '>') {
         return 'day 1 is the fallback, and the payout window clamps that same day again';
     }
-    if ($file === 'src\\Feature\\Payout\\PayoutStore.php' && $line === 251 && $from === '&&' && $to === '||') {
+    if ($file === 'src\\Feature\\Payout\\PayoutStore.php' && $line === 243 && $from === '&&' && $to === '||') {
         return 'a day outside 1 through 28 is clamped to day 1 again by the payout window';
     }
     if ($file === 'src\\Feature\\Mall\\MallPayoutSettings.php' && $line === 82 && $from === '>=' && $to === '>') {
@@ -785,9 +764,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Pos\\SaleJournal.php' && ($line === 130 || $line === 147) && $from === '>' && $to === '>=') {
         return 'a zero cash difference posts a zero rounding line either way';
     }
-    if ($file === 'src\\Feature\\Rent\\LateFeeDue.php' && $line === 84 && $from === '<' && $to === '<=') {
-        return 'grace of one day already steps one day, so the equal case stores that same step';
-    }
     if ($file === 'src\\Feature\\Pos\\pos.php' && $line === 96 && $from === '>' && $to === '>=') {
         return 'a zero cash adjustment is not shown, and a positive one keeps the plus sign';
     }
@@ -796,12 +772,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     }
     if ($file === 'src\\Ledger\\CashRound.php' && $line === 31 && $from === '<' && $to === '<=') {
         return 'a one-cent step always has a zero remainder, so the equal case still returns zero';
-    }
-    if ($file === 'src\\Feature\\Pos\\TicketPricing.php' && $line === 182 && $from === '>' && $to === '>=') {
-        return 'zero basis points round to zero either way';
-    }
-    if ($file === 'src\\Feature\\Book\\MissedSaleQuote.php' && $line === 17 && $from === '>' && $to === '>=') {
-        return 'the full store take already leaves the vendor nothing, so the equal case throws too';
     }
     if ($file === 'src\\Shared\\Web\\layout.php' && ($line === 220 || $line === 244 || $line === 245) && $from === '&&' && $to === '||') {
         return 'a vendor preview only lists vendor links, and an empty preview leaves the address unchanged';

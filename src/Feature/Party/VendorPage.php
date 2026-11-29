@@ -12,6 +12,8 @@ final class VendorPage
 {
     private readonly SellerPaths $sellerPaths;
 
+    private readonly AssignmentOffer $offers;
+
     public function __construct(
         private readonly MallApp $app,
         private readonly PartyStore $parties,
@@ -19,14 +21,18 @@ final class VendorPage
         private readonly MallSettings $mall,
         private readonly VendorRoster $roster,
         private readonly VendorBalances $balances,
-        private readonly AssignmentOffer $offers,
+        private readonly VendorMoveOut $moveOut,
         private readonly VendorForm $forms,
         private readonly StaffStore $staff,
     ) {
         $this->sellerPaths = new SellerPaths($mall);
+        $this->offers = new AssignmentOffer($parties, $stays);
     }
 
-    public function show(string $slug, string $id, ?string $error): void
+    /**
+     * @param array<string, mixed>|null $booking a booth the person chose, waiting for its first rent
+     */
+    public function show(string $slug, string $id, ?string $error, ?array $booking = null): void
     {
         $today = $this->mall->today();
         $assembled = $this->roster->assemble($this->stays->vendorRowsFor($id, $today), $today);
@@ -41,6 +47,7 @@ final class VendorPage
         $vendor['clawback_minor'] = $this->balances->clawback($id);
         $vendor['year_paid_minor'] = $this->balances->yearPaid($id);
         $histories = $this->rentHistories($vendor);
+        $showAll = $this->app->request()->query('history') === 'all';
         $tenant = $this->app->open($slug, true);
         $this->app->show('Feature/Party/vendor', [
             'title' => $vendor['name'],
@@ -50,7 +57,17 @@ final class VendorPage
             'booths' => $this->offers->booths($this->mall->today()),
             'signIn' => $this->staff->vendorSignIn($id),
             'rentHistories' => $histories,
+            'rentPaid' => $this->balances->rentHistory($id, $showAll),
+            'rentPaidAll' => $showAll,
             'today' => $this->mall->today(),
+            'earliestStart' => $this->stays->earliestStart($this->mall->today()),
+            'paidAhead' => $this->stays->paidAhead($id),
+            'booking' => $booking,
+            'leaving' => $this->moveOut->leaving($id, $today),
+            'debts' => $this->moveOut->debts($id, $today),
+            'writeOffs' => $this->moveOut->writeOffs($id),
+            'unpaid' => $this->moveOut->unpaid($id),
+            'countHistory' => $this->moveOut->history($id),
             'error' => $error,
             'sellerPrefix' => $this->sellerPaths->prefix(),
             'sellerBase' => $this->sellerPaths->list($slug),

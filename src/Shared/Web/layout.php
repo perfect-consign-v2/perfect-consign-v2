@@ -99,7 +99,7 @@ if ($actorRole === 'owner') {
     $groups['Setup'][] = ['/settings', 'Settings', 'i-settings'];
     $groups['Books'] = [
         ['/adjustment', 'Fix a mistake', 'i-edit'],
-        ['/missed-sale', 'Missed sale', 'i-edit'],
+        ['/missed-sale', 'Sold but not rung up', 'i-edit'],
         ['/store-use', 'Buy for the store', 'i-edit'],
         ['/vendor-memo', $memoLabel, 'i-edit'],
         ['/tax', 'Sales tax', 'i-percent'],

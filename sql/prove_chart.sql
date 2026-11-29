@@ -30,7 +30,7 @@ BEGIN
             ('commission_revenue', '4000', 'revenue', 'credit', true, false, NULL),
             ('sales_tax_payable', '2100', 'liability', 'credit', true, false, NULL),
             ('vendor_payable', '2000', 'liability', 'credit', true, true, 'vendor'),
-            ('booth_rent_receivable', '1200', 'asset', 'debit', true, true, 'stay'),
+            ('booth_rent_receivable', '1200', 'asset', 'debit', true, true, 'assignment'),
             ('card', '1020', 'asset', 'debit', true, false, NULL),
             ('rent_revenue', '4100', 'revenue', 'credit', true, false, NULL),
             ('operating_expense', '6000', 'expense', 'debit', true, false, NULL),
@@ -54,8 +54,13 @@ BEGIN
             ('returned_checks', '1290', 'asset', 'debit', true, false, NULL),
             ('booth_other_revenue', '4220', 'revenue', 'credit', true, false, NULL),
             ('booth_deposits', '2150', 'liability', 'credit', true, false, NULL),
-            ('booth_deposit_held', '2151', 'liability', 'credit', true, true, 'booth'),
-            ('vendor_receivable', '1210', 'asset', 'debit', true, true, 'vendor')
+            ('booth_deposit_held', '2151', 'liability', 'credit', true, true, 'assignment'),
+            ('vendor_receivable', '1210', 'asset', 'debit', true, true, 'vendor'),
+            ('rent_paid_in_advance', '2160', 'liability', 'credit', true, true, 'assignment'),
+            ('forfeited_reservation_income', '4230', 'revenue', 'credit', true, false, NULL),
+            ('bad_debt_expense', '6300', 'expense', 'debit', true, false, NULL),
+            ('bad_debt_recovered', '4240', 'revenue', 'credit', true, false, NULL),
+            ('unclaimed_property_payable', '2400', 'liability', 'credit', true, true, 'vendor')
     ) AS expected (role, code, account_type, normal_balance, is_postable, is_control, subledger_type)
         ON expected.role = roles.role
         AND expected.code = account.code
@@ -65,7 +70,7 @@ BEGIN
         AND expected.is_control = account.is_control
         AND expected.subledger_type IS NOT DISTINCT FROM account.subledger_type;
 
-    IF role_count <> 31 OR (SELECT count(*) FROM chart_roles) <> 31 THEN
+    IF role_count <> 36 OR (SELECT count(*) FROM chart_roles) <> 36 THEN
         RAISE EXCEPTION 'chart roles do not match the mall chart';
     END IF;
 END $$;
@@ -147,7 +152,7 @@ DECLARE
     role_count integer;
 BEGIN
     SELECT count(*) INTO role_count FROM chart_roles;
-    IF role_count <> 31
+    IF role_count <> 36
         OR (
             SELECT count(*)
             FROM chart_roles

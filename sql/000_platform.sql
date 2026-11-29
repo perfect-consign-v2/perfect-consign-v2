@@ -491,7 +491,7 @@ BEGIN
                   tgenabled NOT IN ('O', 'A')
                   OR (
                       tgenabled <> 'A'
-                      AND tgname ~ '(_append_only|_no_truncate|_no_delete)$'
+                      AND tgname ~ '(_append_only|_no_truncate|_no_delete|_transition|_sealed)$'
                   )
               )
         ) THEN
@@ -1378,7 +1378,7 @@ CREATE FUNCTION platform.guarded_function(p_function oid) RETURNS boolean
             FROM pg_trigger
             WHERE tgfoid = p_function
               AND NOT tgisinternal
-              AND tgname ~ '(_append_only|_no_truncate|_no_delete|_transition)$'
+              AND tgname ~ '(_append_only|_no_truncate|_no_delete|_transition|_sealed)$'
         )
         OR EXISTS (
             SELECT 1
@@ -1524,7 +1524,7 @@ CREATE EVENT TRIGGER platform_reject_append_only_trigger_change ON ddl_command_e
 
 ALTER EVENT TRIGGER platform_reject_append_only_trigger_change ENABLE ALWAYS;
 
-CREATE EVENT TRIGGER platform_reject_append_only_trigger_drop ON sql_drop WHEN TAG IN ('DROP TRIGGER', 'DROP FUNCTION')
+CREATE EVENT TRIGGER platform_reject_append_only_trigger_drop ON sql_drop WHEN TAG IN ('DROP FUNCTION', 'DROP TRIGGER')
     EXECUTE FUNCTION platform.reject_append_only_trigger_change();
 
 ALTER EVENT TRIGGER platform_reject_append_only_trigger_drop ENABLE ALWAYS;
@@ -4220,9 +4220,23 @@ BEGIN
     END LOOP;
 
     EXECUTE format('REVOKE ALL ON SCHEMA %I FROM PUBLIC', p_schema);
+    -- The poster keeps exactly what the tenant script left open to everyone.
+    -- A function the script closed (an owner-only one such as the write-off
+    -- check) stays closed to the poster too.
+    FOR routine IN
+        SELECT proc.oid::regprocedure
+        FROM pg_proc AS proc
+        WHERE proc.pronamespace = namespace
+          AND EXISTS (
+              SELECT 1
+              FROM aclexplode(COALESCE(proc.proacl, acldefault('f', proc.proowner))) AS granted
+              WHERE granted.grantee = 0 AND granted.privilege_type = 'EXECUTE'
+          )
+    LOOP
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', routine, poster);
+    END LOOP;
     EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM PUBLIC', p_schema);
     EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM stall_backup', p_schema);
-    EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO %I', p_schema, poster);
     EXECUTE format('REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA %I FROM %I', p_schema, poster);
     EXECUTE format(
         'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA %I FROM stall_backup',

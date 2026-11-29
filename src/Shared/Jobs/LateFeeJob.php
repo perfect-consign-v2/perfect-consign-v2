@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
+use PerfectConsign\Feature\Rent\RentPaidAhead;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
-use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 
 final class LateFeeJob
@@ -22,10 +22,8 @@ final class LateFeeJob
     public function lateFees(string $date): void
     {
         $statements = new Statements($this->pdo);
-        $fees = new LateFee(
-            new LedgerStore($this->pdo, $statements, new LedgerPeriods($this->pdo), new JournalCash($this->pdo)),
-            $statements
-        );
-        (new LateFeeDue($statements, new MallPayoutSettings($statements), $fees))->apply($date);
+        $postings = new PostingFunctions($this->pdo, new LedgerPeriods($this->pdo), new JournalCash($this->pdo));
+        (new RentPaidAhead($statements, $postings))->apply($date);
+        (new LateFeeDue($statements, $postings, new LateFee($postings)))->apply($date);
     }
 }

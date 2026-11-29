@@ -148,7 +148,7 @@ class LedgerStore
 
     public function addPeriod(string $startsOn, string $endsOn): void
     {
-        $book = $this->bookId();
+        $book = $this->periods->defaultBookId();
         $this->statements->change(
             'INSERT INTO accounting_periods (book_id, starts_on, ends_on, status) VALUES (?::uuid, ?::date, ?::date, ?)',
             [$book, $startsOn, $endsOn, 'open']
@@ -192,7 +192,7 @@ class LedgerStore
             PgBool::literal($draft->reversesJournalId !== null),
             $draft->reversesJournalId,
         );
-        $this->linkSession($journalId, $draft->sessionId, $draft->checkNumber);
+        $this->cash->linkDrawer($journalId, $draft->sessionId, $draft->checkNumber);
         $this->cash->storeTendered($journalId, $draft->tenderedMinor);
         if ($draft->beforeCommit !== null) {
             $finished = $draft->beforeCommit;
@@ -363,41 +363,10 @@ class LedgerStore
         return $value;
     }
 
-    private function linkSession(string $journalId, ?string $sessionId, ?string $checkNumber): void
-    {
-        if ($sessionId !== null) {
-            $link = $this->pdo->prepare(
-                'INSERT INTO register_session_posts (session_id, journal_id) VALUES (?::uuid, ?::uuid)'
-            );
-            $link->execute([$sessionId, $journalId]);
-        }
-        if ($checkNumber === null) {
-            return;
-        }
-        $check = $this->pdo->prepare(
-            'INSERT INTO register_checks (journal_id, check_number) VALUES (?::uuid, ?)'
-        );
-        $check->execute([$journalId, $checkNumber]);
-    }
-
     private function rollBackOpen(): void
     {
         if ($this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
-    }
-
-    private function bookId(): string
-    {
-        $book = $this->pdo->query('SELECT id FROM ledger_books WHERE is_default');
-        if ($book === false) {
-            throw new DatabaseRefusal('the mall book is missing');
-        }
-        $id = $book->fetchColumn();
-        if (!is_string($id)) {
-            throw new DatabaseRefusal('the mall book is missing');
-        }
-
-        return $id;
     }
 }

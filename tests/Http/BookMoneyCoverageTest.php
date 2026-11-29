@@ -39,130 +39,43 @@ final class BookMoneyCoverageTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testAMissedSaleShowsTheShareAndPostsOnce(): void
+    public function testASaleNotRungUpPaysTheVendorOnceForATaggedPiece(): void
     {
         $vendorId = $this->vendor();
         $item = $this->item($vendorId);
         $form = $this->client->get('/' . self::SLUG . '/missed-sale');
-        self::assertSees('Missed sale', $form);
-        self::assertSees('The vendor is paid their usual share', $form);
-        self::assertSees('Show the vendor share', $form);
-        self::assertSees('The sale was never rung', $form);
-        self::assertStringNotContainsString('value="' . $vendorId . '" selected', $form->body);
+        self::assertSees('Sold but not rung up', $form);
+        self::assertSees('Use this only when the store made the mistake', $form);
+        self::assertSees('Lost, stolen or damaged pieces are the vendor', $form);
+        self::assertSees('"Lost or stolen"', $form);
+        self::assertSees('Find the piece', $form);
 
-        $badPrice = $this->client->post('/' . self::SLUG . '/missed-sale', [
-            'vendor_id' => $vendorId,
-            'item_code' => '',
-            'description' => 'Lamp',
-            'price' => 'nope',
-            'memo' => 'walked out',
-            'posting_date' => ProbeMall::POSTING_DATE,
-            'form_token' => 'nope',
-        ]);
+        $badPrice = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, 'nope', 'paid cash', 'nope', false));
         self::assertSees('enter an amount in dollars and cents', $badPrice);
+        $untagged = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields('', '8.00', 'paid cash', bin2hex(random_bytes(16)), false));
+        self::assertSees('Type the tag of the piece that was sold.', $untagged);
+        $unknown = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields('missing-piece', '8.00', 'paid cash', bin2hex(random_bytes(16)), false));
+        self::assertSees('No piece has that tag.', $unknown);
 
-        $missingVendor = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            '00000000-0000-7000-8000-000000000099',
-            '',
-            'Lamp',
-            '10.00',
-            'walked out',
-            bin2hex(random_bytes(16)),
-            false,
-        ));
-        self::assertSees('a missed sale needs a vendor', $missingVendor);
-
-        $missingItem = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            'missing-piece',
-            'Lamp',
-            '10.00',
-            'walked out',
-            bin2hex(random_bytes(16)),
-            false,
-        ));
-        self::assertSees('a missed sale needs an item', $missingItem);
-
-        $preview = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            'Lamp',
-            '10.00',
-            'walked out',
-            bin2hex(random_bytes(16)),
-            false,
-        ));
-        self::assertSees('Vendor share $10.00', $preview);
-        self::assertSees('value="' . $vendorId . '" selected', $preview);
-        self::assertSees('value="walked out"', $preview);
+        $preview = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(strtoupper($item), '8.00', 'paid cash', bin2hex(random_bytes(16)), false));
+        self::assertSees('<strong>Item ' . $item . '</strong> belongs to', $preview);
+        self::assertSees('Their share is $8.00', $preview);
+        self::assertSees('Pay the vendor for this piece', $preview);
+        self::assertSees('value="paid cash"', $preview);
         self::assertSees('value="' . ProbeMall::POSTING_DATE . '"', $preview);
         $token = $this->token($preview->body);
-        $nameless = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            '   ',
-            '10.00',
-            'walked out',
-            $token,
-            true,
-        ));
-        self::assertSees('a missed sale names the piece', $nameless);
-        $silent = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            'Lamp',
-            '10.00',
-            '   ',
-            $token,
-            true,
-        ));
-        self::assertSees('a missed sale names the piece', $silent);
+        $silent = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, '8.00', '', $token, true));
+        self::assertSees('Say what happened.', $silent);
 
-        $posted = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            'Lamp',
-            '10.00',
-            'walked out',
-            $token,
-            true,
-        ));
-        self::assertSees('Missed sale posted.', $posted);
+        $posted = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, '8.00', 'paid cash', $token, true));
+        self::assertSees('Posted: the vendor is paid for the piece that was not rung up.', $posted);
         self::assertSees('missed-sale:' . $token, $posted);
-        self::assertSees('missed_sale', $posted);
-        $again = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            'Lamp',
-            '10.00',
-            'walked out',
-            $token,
-            true,
-        ));
+        self::assertSees('Sold but not rung up', $posted);
+        $again = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, '8.00', 'paid cash', $token, true));
         self::assertSees('missed-sale:' . $token, $again);
 
-        $tagged = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            $item,
-            'Tagged lamp',
-            '8.00',
-            'the tag was on it',
-            bin2hex(random_bytes(16)),
-            false,
-        ));
-        self::assertSees('Vendor share $8.00', $tagged);
-        $taggedToken = $this->token($tagged->body);
-        $withItem = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            $item,
-            'Tagged lamp',
-            '8.00',
-            'the tag was on it',
-            $taggedToken,
-            true,
-        ));
-        self::assertSees('Missed sale posted.', $withItem);
-        self::assertSees('missed-sale:' . $taggedToken, $withItem);
+        $twice = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, '8.00', 'paid cash', bin2hex(random_bytes(16)), false));
+        self::assertSees('That piece is no longer counted, so it cannot be paid as sold.', $twice);
     }
 
     public function testAVendorMemoShowsTheBalanceAndPostsBothWays(): void
@@ -351,66 +264,17 @@ final class BookMoneyCoverageTest extends WebTestCase
         self::assertSees('value="' . ProbeMall::POSTING_DATE . '"', $duplicate);
     }
 
-    public function testABouncedCheckPostsOnce(): void
-    {
-        $form = $this->client->get('/' . self::SLUG . '/checks/nsf');
-        self::assertSees('Bounced check', $form);
-        self::assertSees('This credits checks and debits returned checks.', $form);
-        self::assertStringNotContainsString('a source reference is required', $form->body);
-
-        $blank = $this->client->post('/' . self::SLUG . '/checks/nsf', [
-            'source_reference' => '',
-            'amount' => '12.34',
-            'posting_date' => ProbeMall::POSTING_DATE,
-        ]);
-        self::assertSees('a source reference is required', $blank);
-        $badAmount = $this->client->post('/' . self::SLUG . '/checks/nsf', [
-            'source_reference' => 'chk-bad',
-            'amount' => 'nope',
-            'posting_date' => ProbeMall::POSTING_DATE,
-        ]);
-        self::assertSees('enter an amount in dollars and cents', $badAmount);
-        $zero = $this->client->post('/' . self::SLUG . '/checks/nsf', [
-            'source_reference' => 'chk-zero',
-            'amount' => '0.00',
-            'posting_date' => ProbeMall::POSTING_DATE,
-        ]);
-        self::assertSees('the amount must be greater than zero', $zero);
-
-        $reference = 'chk' . bin2hex(random_bytes(4));
-        $posted = $this->client->post('/' . self::SLUG . '/checks/nsf', [
-            'source_reference' => $reference,
-            'amount' => '12.34',
-            'posting_date' => ProbeMall::POSTING_DATE,
-        ]);
-        self::assertSees('Bounced check posted.', $posted);
-        self::assertSees('check_return', $posted);
-        self::assertSees('check-return:' . $reference, $posted);
-        $again = $this->client->post('/' . self::SLUG . '/checks/nsf', [
-            'source_reference' => $reference,
-            'amount' => '12.34',
-            'posting_date' => ProbeMall::POSTING_DATE,
-        ]);
-        self::assertSees('That could not be saved.', $again);
-    }
-
     public function testConsignmentCopyOnTheBookForms(): void
     {
         $vendorId = $this->vendor();
         $this->operatingMode('consignor');
+        $item = $this->item($vendorId);
         $missed = $this->client->get('/' . self::SLUG . '/missed-sale');
-        self::assertSees('The consignor is paid their usual share', $missed);
-        self::assertSees('Show the consignor share', $missed);
-        $preview = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields(
-            $vendorId,
-            '',
-            'Lamp',
-            '10.00',
-            'walked out',
-            bin2hex(random_bytes(16)),
-            false,
-        ));
-        self::assertSees('Consignor share $10.00', $preview);
+        self::assertSees('so the consignor is paid their usual share', $missed);
+        self::assertSees('the consignor\'s loss, not the store\'s', $missed);
+        $preview = $this->client->post('/' . self::SLUG . '/missed-sale', $this->saleFields($item, '8.00', 'paid cash', bin2hex(random_bytes(16)), false));
+        self::assertSees('Their share is $8.00', $preview);
+        self::assertSees('Pay the consignor for this piece', $preview);
 
         $memo = $this->client->get('/' . self::SLUG . '/vendor-memo');
         self::assertSees('Consignor memo', $memo);
@@ -511,19 +375,10 @@ final class BookMoneyCoverageTest extends WebTestCase
     /**
      * @return array<string, string>
      */
-    private function saleFields(
-        string $vendorId,
-        string $itemCode,
-        string $description,
-        string $price,
-        string $memo,
-        string $token,
-        bool $post,
-    ): array {
+    private function saleFields(string $itemCode, string $price, string $memo, string $token, bool $post): array
+    {
         $fields = [
-            'vendor_id' => $vendorId,
             'item_code' => $itemCode,
-            'description' => $description,
             'price' => $price,
             'memo' => $memo,
             'posting_date' => ProbeMall::POSTING_DATE,

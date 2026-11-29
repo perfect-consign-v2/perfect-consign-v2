@@ -34,7 +34,6 @@ use PerfectConsign\Feature\Pos\TicketStore;
 use PerfectConsign\Feature\Register\DenominationCount;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
-use PerfectConsign\Feature\Rent\RentLines;
 use PerfectConsign\Feature\Rent\RentStore;
 use PerfectConsign\Ledger\CashRound;
 use PerfectConsign\Ledger\JournalDraft;
@@ -43,6 +42,7 @@ use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Shared\Tenant\TenantRecord;
@@ -109,6 +109,8 @@ final class MallDemo
 
     private readonly LedgerStore $ledger;
 
+    private readonly PostingFunctions $postings;
+
     private readonly PartyStore $parties;
 
     private readonly \PerfectConsign\Feature\Party\AssignmentBook $stays;
@@ -161,6 +163,7 @@ final class MallDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -209,7 +212,7 @@ final class MallDemo
             $this->ledger,
             $this->statements,
             $ceiling,
-            new \PerfectConsign\Feature\Payout\VendorClawback($this->ledger, $this->statements),
+            new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
         );
         $this->poster = new SalePoster(
             $this->ledger,
@@ -222,19 +225,19 @@ final class MallDemo
         $this->rent = new RentStore(
             $this->statements,
             $mall,
-            new RentLines(),
-            $this->ledger,
+            $this->postings,
         );
         $this->runs = new PayoutRunStore($this->statements, new OccupiedPack($this->statements));
         $payouts = new PayoutStore($pdo, $this->statements, $this->runs, new PayoutWindow());
         $lines = new PayoutRunLines($this->statements);
         $this->settler = new PayoutSettler(
             $this->ledger,
+            $this->postings,
             $payouts,
             $this->runs,
             $lines,
             $journalAudit,
-            new \PerfectConsign\Feature\Payout\VendorClawback($this->ledger, $this->statements),
+            new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
         );
         $this->disburser = new PayoutDisburser(
             $this->ledger,
@@ -396,8 +399,8 @@ final class MallDemo
         );
         (new LateFeeDue(
             $this->statements,
-            new MallPayoutSettings($this->statements),
-            new LateFee($this->ledger, $this->statements),
+            $this->postings,
+            new LateFee($this->postings),
         ))->apply('2026-10-05');
     }
 
@@ -505,7 +508,7 @@ final class MallDemo
         }
         if ($month === '2026-09') {
             $this->assign('C-1', 'GIN', '2026-09-20', '', 40000);
-            $this->rent->postCharge($this->booths['C-1'], '2026-09-20');
+            $this->ensureCharge('C-1', '2026-09-20');
             $this->collectRent($session, 'C-1', '2026-09-20', 5000, '8801');
         }
         $who = ['ADA', 'BEA'];
@@ -541,10 +544,10 @@ final class MallDemo
         }
         $this->closeDrawer($session, $month, $month === '2026-06' ? 200 : 0);
         if ($month === '2026-05') {
-            $this->stays->endAssignment($this->assignmentId('C-2', 'LEO'), '2026-05-31');
+            $this->endStay('C-2', 'LEO', '2026-05-31');
         }
         if ($month === '2026-07') {
-            $this->stays->endAssignment($this->assignmentId('B-2', 'DAN'), '2026-07-31');
+            $this->endStay('B-2', 'DAN', '2026-07-31');
             $this->stays->setAskingRent($this->booths['A-1'], 35000);
             $this->stays->setAskingRent($this->booths['B-2'], 27500);
             $this->assign('B-2', 'EVE', '2026-08-01', '', 27500);
@@ -561,14 +564,14 @@ final class MallDemo
             $this->note( "  October payout left unpaid\n");
         }
         if ($month === '2026-05') {
-            $this->parties->setActive($this->vendors['LEO'], false);
+            $this->leave('LEO');
         }
         if ($month === '2026-07') {
-            $this->parties->setActive($this->vendors['DAN'], false);
+            $this->leave('DAN');
         }
         if ($month === '2026-09') {
-            $this->stays->endAssignment($this->assignmentId('A-2', 'BEA'), '2026-10-31');
-            $this->stays->endAssignment($this->assignmentId('B-1', 'CAL'), '2026-10-18');
+            $this->endStay('A-2', 'BEA', '2026-10-31');
+            $this->endStay('B-1', 'CAL', '2026-10-18');
             $this->assign('A-2', 'IRI', '2026-11-01', '', 25000);
             $this->assign('B-1', 'JON', '2026-11-01', '', 15000);
         }
@@ -631,7 +634,42 @@ final class MallDemo
 
     private function assign(string $booth, string $vendor, string $starts, string $ends, int $rent): void
     {
-        $this->stays->addAssignment($this->booths[$booth], $this->vendors[$vendor], $starts, $ends, $rent);
+        // The demo loads history, as an import would; the desk assigns through stall_assign_booth.
+        $rows = $this->statements->bound(
+            'INSERT INTO booth_assignments (booth_id, vendor_id, starts_on, ends_on)
+             VALUES (?::uuid, ?::uuid, ?::date, NULLIF(?, \'\')::date) RETURNING id::text AS id',
+            [$this->booths[$booth], $this->vendors[$vendor], $starts, $ends]
+        );
+        $this->statements->change(
+            'INSERT INTO assignment_rent (assignment_id, amount_minor) VALUES (?::uuid, ?)',
+            [RowValue::string($rows[0]['id'] ?? null), $rent]
+        );
+    }
+
+    /**
+     * A vendor leaves: everything still counted is marked Took it home, the
+     * way the Close out page does it, and then they are made inactive.
+     */
+    private function leave(string $vendor): void
+    {
+        $this->statements->bound(
+            "SELECT stall_change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
+             FROM items AS item
+             CROSS JOIN quantity_reasons AS reason
+             WHERE item.vendor_id = ?::uuid
+               AND item.quantity > 0
+               AND reason.code = 'took_home'",
+            [$this->vendors[$vendor]]
+        );
+        $this->parties->setActive($this->vendors[$vendor], false);
+    }
+
+    private function endStay(string $booth, string $vendor, string $endsOn): void
+    {
+        $this->statements->change(
+            'UPDATE booth_assignments SET ends_on = ?::date WHERE id = ?::uuid',
+            [$endsOn, $this->assignmentId($booth, $vendor)]
+        );
     }
 
     private function assignmentId(string $booth, string $vendor): string
@@ -792,65 +830,58 @@ final class MallDemo
 
     private function ensureCharge(string $booth, string $date): void
     {
-        $rows = $this->statements->bound(
-            'SELECT id FROM journals WHERE posting_key = ?',
-            ['rent-charge:' . $this->stayOn($booth, $date)['id'] . ':' . substr($date, 0, 7)]
-        );
-        if ($rows !== []) {
-            return;
-        }
-        $this->rent->postCharge($this->booths[$booth], $date);
-    }
-
-    /**
-     * The stay that holds this demo booth on this day. Rent is posted to the stay.
-     *
-     * @return array{id: string, vendor_id: string}
-     */
-    private function stayOn(string $booth, string $date): array
-    {
-        $rows = $this->statements->bound(
-            'SELECT id::text AS id, vendor_id::text AS vendor_id FROM booth_assignments
-             WHERE booth_id = ?::uuid AND assignment_range @> ?::date',
-            [$this->booths[$booth], $date]
-        );
-        if ($rows === []) {
-            throw new RuntimeException('demo booth ' . $booth . ' has no stay on ' . $date);
-        }
-
-        return [
-            'id' => RowValue::string($rows[0]['id'] ?? null),
-            'vendor_id' => RowValue::string($rows[0]['vendor_id'] ?? null),
-        ];
+        $this->rent->chargeStay($this->stayOn($booth, $date), $this->periodOf($date));
     }
 
     private function payOpenRent(string $sessionId, string $booth, string $date): void
     {
         $stay = $this->stayOn($booth, $date);
         $rows = $this->statements->bound(
-            "SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) AS open_minor
-             FROM journal_lines AS line
-             JOIN chart_roles AS role ON role.account_id = line.account_id
-             WHERE role.role = 'booth_rent_receivable'
-               AND line.subledger_type = 'stay'
-               AND line.subledger_ref = ?",
-            [$stay['id']]
+            'SELECT stall_assignment_open_rent(?::uuid) AS open_minor, vendor_id::text AS vendor_id
+             FROM booth_assignments WHERE id = ?::uuid',
+            [$stay, $stay]
         );
         $open = RowValue::integer($rows[0]['open_minor'] ?? null);
         if ($open < 1) {
             return;
         }
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-payment:' . $this->ledger->newId(),
-            postingDate: $date,
-            source: new JournalSource('rent_payment', $stay['vendor_id'], 'Rent receipt'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('cash'), $open, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $open, 'stay', $stay['id']),
-            ],
-            sessionId: $sessionId,
-            tenderedMinor: $open,
-        ));
+        $this->postings->post(
+            $date,
+            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
+            [RowValue::string($rows[0]['vendor_id'] ?? null), $open, 0, 0, $date],
+            $sessionId,
+            null,
+            $open,
+        );
+    }
+
+    /**
+     * The stay that holds the booth on that day.
+     */
+    private function stayOn(string $booth, string $date): string
+    {
+        $rows = $this->statements->bound(
+            'SELECT id::text AS id
+             FROM booth_assignments
+             WHERE booth_id = ?::uuid
+               AND starts_on <= ?::date
+               AND (ends_on IS NULL OR ends_on >= ?::date)
+             ORDER BY starts_on DESC
+             LIMIT 1',
+            [$this->booths[$booth], $date, $date]
+        );
+
+        return RowValue::string($rows[0]['id'] ?? null);
+    }
+
+    private function periodOf(string $date): string
+    {
+        $rows = $this->statements->bound(
+            "SELECT to_char(stall_rent_period_start(?::date), 'YYYY-MM-DD') AS period_start",
+            [$date]
+        );
+
+        return RowValue::string($rows[0]['period_start'] ?? null);
     }
 
     private function payout(string $postingDate): void
@@ -905,24 +936,25 @@ final class MallDemo
 
     private function collectRent(string $sessionId, string $booth, string $date, int $amount, string $check): void
     {
-        $stay = $this->stayOn($booth, $date);
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'rent-payment:' . $this->ledger->newId(),
-            postingDate: $date,
-            source: new JournalSource('rent_payment', $stay['vendor_id'], 'Rent receipt'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('checks'), $amount, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), 0, $amount, 'stay', $stay['id']),
-            ],
-            sessionId: $sessionId,
-            checkNumber: $check,
-        ));
+        $vendor = $this->statements->bound(
+            'SELECT vendor_id::text AS vendor_id FROM booth_assignments WHERE id = ?::uuid',
+            [$this->stayOn($booth, $date)]
+        );
+        $this->postings->post(
+            $date,
+            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
+            [RowValue::string($vendor[0]['vendor_id'] ?? null), 0, 0, $amount, $date],
+            $sessionId,
+            $check,
+        );
     }
 
     private function itemNotes(): void
     {
-        $this->statements->change(
-            'UPDATE items SET quantity = 3 WHERE vendor_id = ?::uuid AND code = ?',
+        // Three on hand: a count change goes through the database, with who made it.
+        $this->statements->bound(
+            "SELECT stall_change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
+             FROM items AS item WHERE item.vendor_id = ?::uuid AND item.code = ?",
             [$this->vendors['ADA'], 'ADA-027']
         );
         $this->statements->change(

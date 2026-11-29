@@ -45,6 +45,7 @@ final class BoothListStore
                         vendor.code AS vendor_code, assignment.starts_on, assignment.ends_on
                  FROM booth_assignments AS assignment
                  JOIN vendors AS vendor ON vendor.id = assignment.vendor_id
+                 WHERE assignment.cancelled_on IS NULL
                  ORDER BY assignment.starts_on'
             ),
             'open_rent' => $this->statements->rows(
@@ -54,7 +55,7 @@ final class BoothListStore
                  JOIN chart_roles AS role ON role.account_id = line.account_id
                  JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
                  WHERE role.role = 'booth_rent_receivable'
-                   AND line.subledger_type = 'stay'
+                   AND line.subledger_type = 'assignment'
                  GROUP BY stay.booth_id
                  HAVING sum(line.debit_minor - line.credit_minor) > 0"
             ),
@@ -64,10 +65,6 @@ final class BoothListStore
                      SELECT 1 FROM booth_assignments WHERE booth_id = booths.id
                  ) OR EXISTS (
                      SELECT 1 FROM booth_rent_rates WHERE booth_id = booths.id
-                 ) OR EXISTS (
-                     SELECT 1 FROM journal_lines
-                     WHERE subledger_type = 'booth'
-                       AND subledger_ref = booths.id::text
                  )"
             ),
         ];
@@ -78,6 +75,7 @@ final class BoothListStore
         $rows = $this->statements->bound(
             'SELECT 1 FROM booth_assignments
              WHERE booth_id = ?::uuid
+               AND cancelled_on IS NULL
                AND (ends_on IS NULL OR ends_on >= ?::date)
              LIMIT 1',
             [$id, $today]

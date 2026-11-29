@@ -9,12 +9,14 @@ use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\PostedLines;
 
 final class PayoutSettler
 {
     public function __construct(
         private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly PayoutStore $payouts,
         private readonly PayoutRunStore $runs,
         private readonly PayoutRunLines $lines,
@@ -30,15 +32,11 @@ final class PayoutSettler
     {
         $posted = [];
         foreach ($this->payouts->missingCharges($runId, $vendorId) as $charge) {
-            $posted[] = $this->ledger->post(new JournalDraft(
-                postingKey: 'rent-charge:' . $charge['stay_id'] . ':' . $charge['month'],
-                postingDate: $charge['posting_date'],
-                source: new JournalSource('rent_charge', $charge['stay_id'] . ':' . $charge['month'], 'Rent charge'),
-                lines: [
-                    PostedLines::entry($this->ledger->roleAccount('booth_rent_receivable'), $charge['amount'], 0, 'stay', $charge['stay_id']),
-                    PostedLines::entry($this->ledger->roleAccount('rent_revenue'), 0, $charge['amount'], null, null),
-                ],
-            ));
+            $posted[] = $this->postings->post(
+                $charge['posting_date'],
+                'stall_post_rent_charge(?::uuid, ?::date, ?::date)',
+                [$charge['assignment_id'], $charge['month_start'], $charge['posting_date']],
+            );
         }
 
         return $posted;
@@ -79,23 +77,19 @@ final class PayoutSettler
         $lines = [
             PostedLines::entry($this->ledger->roleAccount('vendor_payable'), $applied, 0, 'vendor', $vendorId),
         ];
-        $left = $applied;
-        foreach ($this->payouts->stayRent($vendorId) as $stay) {
-            $take = min($left, $stay['open_minor']);
-            if ($take <= 0) {
-                continue;
-            }
+        $placed = 0;
+        foreach ($this->payouts->stayShares($vendorId, $applied) as $share) {
             $lines[] = PostedLines::entry(
                 $this->ledger->roleAccount('booth_rent_receivable'),
                 0,
-                $take,
-                'stay',
-                $stay['stay_id']
+                $share['amount_minor'],
+                'assignment',
+                $share['assignment_id']
             );
-            $left -= $take;
+            $placed += $share['amount_minor'];
         }
-        if ($left !== 0) {
-            throw new DatabaseRefusal('the settlement does not match the open stay rent');
+        if ($placed !== $applied) {
+            throw new DatabaseRefusal('the settlement does not match the open booth rent');
         }
 
         return $this->ledger->post(new JournalDraft(

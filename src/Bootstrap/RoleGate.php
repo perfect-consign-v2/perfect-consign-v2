@@ -38,6 +38,9 @@ final class RoleGate
 
     private static function manager(string $rest, string $method): bool
     {
+        if (FloorPaths::ownerOnly($rest, $method)) {
+            return false;
+        }
         if (self::cashier($rest, $method)) {
             return true;
         }

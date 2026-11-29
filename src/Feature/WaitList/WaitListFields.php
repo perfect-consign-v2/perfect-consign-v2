@@ -62,51 +62,48 @@ final class WaitListFields
 
     private function personName(string $value, string $part): string
     {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
+        if ($value === '') {
             throw new \InvalidArgumentException('a ' . $part . ' name is required');
         }
 
-        return $trimmed;
+        return $value;
     }
 
     private function email(string $value): string
     {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
+        if ($value === '') {
             throw new \InvalidArgumentException('an email is required');
         }
-        if (strlen($trimmed) > 200 || preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $trimmed) !== 1) {
+        if (strlen($value) > 200 || preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $value) !== 1) {
             throw new \InvalidArgumentException('that email is not an email address');
         }
 
-        return $trimmed;
+        return $value;
     }
 
     private function phone(string $value): string
     {
-        $trimmed = PhoneFormat::normalize(trim($value));
-        if ($trimmed === '') {
+        $value = PhoneFormat::normalize($value);
+        if ($value === '') {
             throw new \InvalidArgumentException('a phone number is required');
         }
-        if (strlen($trimmed) > 40) {
+        if (strlen($value) > 40) {
             throw new \InvalidArgumentException('that phone is too long');
         }
 
-        return $trimmed;
+        return $value;
     }
 
     private function notes(string $value): ?string
     {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
+        if ($value === '') {
             return null;
         }
-        if (strlen($trimmed) > 2000) {
+        if (strlen($value) > 2000) {
             throw new \InvalidArgumentException('those notes are too long');
         }
 
-        return $trimmed;
+        return $value;
     }
 
     /**
@@ -125,24 +122,22 @@ final class WaitListFields
 
     private function feet(string $value): ?int
     {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
+        if ($value === '') {
             return null;
         }
-        if (preg_match('/^[1-9][0-9]{0,3}$/', $trimmed) !== 1) {
+        if (preg_match('/^[1-9][0-9]{0,3}$/', $value) !== 1) {
             throw new \InvalidArgumentException('preferred size is whole feet');
         }
 
-        return (int) $trimmed;
+        return (int) $value;
     }
 
     private function status(string $value): string
     {
-        $status = trim($value);
-        if (!in_array($status, ['waiting', 'contacted', 'placed', 'declined'], true)) {
+        if (!in_array($value, ['waiting', 'contacted', 'placed', 'declined'], true)) {
             throw new \InvalidArgumentException('that status is not on the wait list');
         }
 
-        return $status;
+        return $value;
     }
 }

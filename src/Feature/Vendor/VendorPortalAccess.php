@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Vendor;
 
-use PerfectConsign\Feature\Mall\MallGuard;
-use PerfectConsign\Feature\Mall\MallSettings;
 use PDO;
+use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Shared\Database\PgBool;
 
 /** The only reader of the vendor portal and vendor inventory switches. */
 final class VendorPortalAccess
@@ -71,6 +71,6 @@ final class VendorPortalAccess
             throw new \RuntimeException('the mall has no clock');
         }
 
-        return MallGuard::flag($row['vendor_portal_enabled'] ?? null);
+        return PgBool::read($row['vendor_portal_enabled'] ?? null);
     }
 }

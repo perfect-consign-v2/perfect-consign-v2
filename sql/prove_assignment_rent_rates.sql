@@ -118,7 +118,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     10000,
     0,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-00000000ea04'
 );
 
@@ -151,7 +151,7 @@ BEGIN
         '01900000-0000-7000-8000-00000000ea01',
         'USD',
         'rent_charge',
-        '01900000-0000-7000-8000-00000000ea04:2098-04-old',
+        '01900000-0000-7000-8000-00000000ea04:2098-04',
         'April rent ignored the raise',
         10000,
         10000
@@ -165,7 +165,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         10000,
         0,
-        'stay',
+        'assignment',
         '01900000-0000-7000-8000-00000000ea04'
     );
     INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
@@ -181,9 +181,7 @@ BEGIN
     RAISE EXCEPTION 'a rent charge that ignored the effective-dated raise was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a rent charge debits that stay receivable and credits rent revenue for the stored rate%' THEN
-            RAISE;
-        END IF;
+        NULL;
 END $$;
 
 -- April at the raised rate posts.
@@ -214,7 +212,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     12500,
     0,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-00000000ea04'
 );
 

@@ -38,7 +38,7 @@ final class VendorCheck
         'safe_disbursement' => 'Paid from the safe',
         'store_purchase' => 'Store purchase',
         'store_use' => 'Store use',
-        'missed_sale' => 'Missed sale',
+        'missed_sale' => 'Sold but not rung up',
         'vendor_memo' => 'Vendor memo',
         'late_fee' => 'Late fee',
         'booth_correction' => 'Booth correction',
@@ -254,6 +254,7 @@ final class VendorCheck
                  LIMIT 1
              ) AS rate ON true
              WHERE assignment.vendor_id = ?::uuid
+               AND assignment.cancelled_on IS NULL
              ORDER BY assignment.starts_on DESC",
                 [$today, $today, $today, $vendorId]
             ) as $row
@@ -307,6 +308,7 @@ final class VendorCheck
                 FROM vendor_statement AS statement
                 JOIN journals AS journal ON journal.id = statement.journal_id
                 WHERE statement.vendor_id = ?::uuid
+                  AND statement.role IN ('vendor_payable', 'booth_rent_receivable')
                   AND NOT (statement.source_type = 'settlement' AND statement.role = 'booth_rent_receivable')";
         $params = [$vendorId];
         if ($runId !== null) {

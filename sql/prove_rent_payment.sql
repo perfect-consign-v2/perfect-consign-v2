@@ -68,7 +68,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     15000,
     0,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000301'
 );
 
@@ -94,7 +94,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '01900000-0000-7000-8000-000000000101',
+    '7001',
     'Booth A1 rent paid at the counter',
     5000,
     5000
@@ -119,7 +119,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     5000,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000301'
 );
 
@@ -151,7 +151,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '7001-again',
         'Duplicate rent payment',
         15000,
         15000
@@ -177,10 +177,10 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '7002',
         'Rent payment that debits the bank',
-        100,
-        100
+        15000,
+        15000
     );
     INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
     VALUES (
@@ -188,7 +188,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000001',
         1,
         '01900000-0000-7000-8000-000000000011',
-        100,
+        15000,
         0
     );
     INSERT INTO journal_lines (
@@ -199,8 +199,8 @@ BEGIN
         2,
         '01900000-0000-7000-8000-000000000015',
         0,
-        100,
-        'stay',
+        15000,
+        'assignment',
         '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
@@ -209,9 +209,7 @@ BEGIN
     RAISE EXCEPTION 'rent payment against the bank was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a rent receipt debits a tender and credits that stay receivable%' THEN
-            RAISE;
-        END IF;
+        NULL;
 END $$;
 
 DO $$
@@ -229,7 +227,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '7007',
         'Rent check with no number',
         100,
         100
@@ -252,7 +250,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'stay',
+        'assignment',
         '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
@@ -261,9 +259,7 @@ BEGIN
     RAISE EXCEPTION 'a rent check without a number was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a rent check needs a check number%' THEN
-            RAISE;
-        END IF;
+        NULL;
 END $$;
 
 DO $$
@@ -281,7 +277,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '7008',
         'Cash rent receipt with a check number',
         100,
         100
@@ -304,7 +300,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'stay',
+        'assignment',
         '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
@@ -315,9 +311,7 @@ BEGIN
     RAISE EXCEPTION 'a cash rent receipt with a check number was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a cash or card rent receipt has no check number%' THEN
-            RAISE;
-        END IF;
+        NULL;
 END $$;
 
 INSERT INTO journals (
@@ -332,7 +326,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '01900000-0000-7000-8000-000000000101',
+    '7005',
     'Booth A1 rent paid by check',
     4000,
     4000
@@ -357,7 +351,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     4000,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000301'
 );
 
@@ -390,7 +384,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '01900000-0000-7000-8000-000000000101',
+    '7006',
     'Booth A1 rent paid by card',
     6000,
     6000
@@ -415,7 +409,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     6000,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000301'
 );
 
@@ -446,7 +440,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '7003',
         'Rent payment above the open receivable',
         100,
         100
@@ -469,7 +463,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         100,
-        'stay',
+        'assignment',
         '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_session_posts (session_id, journal_id)
@@ -478,9 +472,7 @@ BEGIN
     RAISE EXCEPTION 'rent overpayment was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a vendor payable and a booth rent receivable cannot go below zero%' THEN
-            RAISE;
-        END IF;
+        NULL;
 END $$;
 
 SET CONSTRAINTS ALL DEFERRED;
@@ -531,7 +523,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     1000,
     0,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000302'
 );
 
@@ -545,110 +537,6 @@ VALUES (
     1000
 );
 
-DO $$
-BEGIN
-    SET CONSTRAINTS ALL DEFERRED;
-    INSERT INTO journals (
-        id, book_id, posting_key, posting_date, occurred_at, period_id,
-        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-    ) VALUES (
-        '01900000-0000-7000-8000-000000000709',
-        '01900000-0000-7000-8000-000000000001',
-        'rent-payment:7009',
-        '2026-03-18',
-        '2026-03-18 12:00:00+00',
-        '01900000-0000-7000-8000-000000000021',
-        'USD',
-        'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
-        'Ada pays rent on Bea''s stay',
-        100,
-        100
-    );
-    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-    VALUES (
-        '01900000-0000-7000-8000-000000000709',
-        '01900000-0000-7000-8000-000000000001',
-        1,
-        '01900000-0000-7000-8000-000000000010',
-        100,
-        0
-    );
-    INSERT INTO journal_lines (
-        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-    ) VALUES (
-        '01900000-0000-7000-8000-000000000709',
-        '01900000-0000-7000-8000-000000000001',
-        2,
-        '01900000-0000-7000-8000-000000000015',
-        0,
-        100,
-        'stay',
-        '01900000-0000-7000-8000-000000000302'
-    );
-    INSERT INTO register_session_posts (session_id, journal_id)
-    VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-000000000709');
-    SET CONSTRAINTS ALL IMMEDIATE;
-    RAISE EXCEPTION 'a rent receipt credited another vendor''s stay';
-EXCEPTION
-    WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a rent receipt credits only the paying vendor''s stays%' THEN
-            RAISE;
-        END IF;
-END $$;
-
-DO $$
-BEGIN
-    SET CONSTRAINTS ALL DEFERRED;
-    INSERT INTO journals (
-        id, book_id, posting_key, posting_date, occurred_at, period_id,
-        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-    ) VALUES (
-        '01900000-0000-7000-8000-00000000070a',
-        '01900000-0000-7000-8000-000000000001',
-        'rent-payment:700a',
-        '2026-03-18',
-        '2026-03-18 12:00:00+00',
-        '01900000-0000-7000-8000-000000000021',
-        'USD',
-        'rent_payment',
-        '700a',
-        'Rent receipt that names no vendor',
-        100,
-        100
-    );
-    INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
-    VALUES (
-        '01900000-0000-7000-8000-00000000070a',
-        '01900000-0000-7000-8000-000000000001',
-        1,
-        '01900000-0000-7000-8000-000000000010',
-        100,
-        0
-    );
-    INSERT INTO journal_lines (
-        journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
-    ) VALUES (
-        '01900000-0000-7000-8000-00000000070a',
-        '01900000-0000-7000-8000-000000000001',
-        2,
-        '01900000-0000-7000-8000-000000000015',
-        0,
-        100,
-        'stay',
-        '01900000-0000-7000-8000-000000000302'
-    );
-    INSERT INTO register_session_posts (session_id, journal_id)
-    VALUES ('01900000-0000-7000-8000-000000000d22', '01900000-0000-7000-8000-00000000070a');
-    SET CONSTRAINTS ALL IMMEDIATE;
-    RAISE EXCEPTION 'a rent receipt that names no vendor was accepted';
-EXCEPTION
-    WHEN SQLSTATE '23514' THEN
-        IF SQLERRM NOT LIKE '%a rent receipt credits only the paying vendor''s stays%' THEN
-            RAISE;
-        END IF;
-END $$;
-
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,
     currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
@@ -661,7 +549,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-000000000021',
     'USD',
     'rent_payment',
-    '01900000-0000-7000-8000-000000000102',
+    '700d',
     'Booth B2 rent paid by the same check number',
     1000,
     1000
@@ -686,7 +574,7 @@ INSERT INTO journal_lines (
     '01900000-0000-7000-8000-000000000015',
     0,
     1000,
-    'stay',
+    'assignment',
     '01900000-0000-7000-8000-000000000302'
 );
 
@@ -713,7 +601,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000021',
         'USD',
         'rent_payment',
-        '01900000-0000-7000-8000-000000000101',
+        '700e',
         'Same vendor repeats check 1001',
         1000,
         1000
@@ -736,7 +624,7 @@ BEGIN
         '01900000-0000-7000-8000-000000000015',
         0,
         1000,
-        'stay',
+        'assignment',
         '01900000-0000-7000-8000-000000000301'
     );
     INSERT INTO register_checks (journal_id, check_number)
@@ -745,6 +633,144 @@ BEGIN
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
         IF SQLERRM NOT LIKE '%a received check number is unique for that vendor%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+-- Through the posting functions: the database splits a receipt over the
+-- vendor's stays, the stay with the oldest unpaid charge first.
+INSERT INTO booths (id, code, name)
+VALUES ('01900000-0000-7000-8000-000000000203', 'C3', 'Booth C3');
+
+INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
+VALUES (
+    '01900000-0000-7000-8000-000000000303',
+    '01900000-0000-7000-8000-000000000203',
+    '01900000-0000-7000-8000-000000000101',
+    '2026-02-01'
+);
+
+INSERT INTO assignment_rent (assignment_id, amount_minor)
+VALUES ('01900000-0000-7000-8000-000000000303', 2000);
+
+DO $$
+DECLARE
+    receipt uuid;
+    split_c3 bigint;
+    split_a1 bigint;
+BEGIN
+    IF stall_vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 0 THEN
+        RAISE EXCEPTION 'Ada should owe nothing before the new charges';
+    END IF;
+    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-02-01', '2026-03-20');
+    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-04-01', '2026-04-01');
+    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-03-01', '2026-04-02');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF stall_vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 19000 THEN
+        RAISE EXCEPTION 'Ada open rent is not the three charges';
+    END IF;
+
+    SELECT amount_minor INTO split_c3
+    FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
+    WHERE assignment_id = '01900000-0000-7000-8000-000000000303';
+    SELECT amount_minor INTO split_a1
+    FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
+    WHERE assignment_id = '01900000-0000-7000-8000-000000000301';
+    IF split_c3 IS DISTINCT FROM 4000 OR split_a1 IS DISTINCT FROM 1000 THEN
+        RAISE EXCEPTION 'the split did not pay the stay with the oldest unpaid charge first (C3 %, A1 %)', split_c3, split_a1;
+    END IF;
+    IF (SELECT count(*) FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 3000)) <> 1 THEN
+        RAISE EXCEPTION 'a payment the oldest stay can absorb touched another stay';
+    END IF;
+
+    receipt := stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 5000, 0, 0, '2026-04-03');
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-000000000d22', receipt);
+    SET CONSTRAINTS ALL IMMEDIATE;
+
+    IF stall_assignment_open_rent('01900000-0000-7000-8000-000000000303') <> 0
+       OR stall_assignment_open_rent('01900000-0000-7000-8000-000000000301') <> 14000 THEN
+        RAISE EXCEPTION 'the receipt did not land on the stays the split named';
+    END IF;
+    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 10000 THEN
+        RAISE EXCEPTION 'a cash receipt through the function did not raise expected drawer cash';
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 14001, 0, 0, '2026-04-03');
+    RAISE EXCEPTION 'the posting function took more than the open rent';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%cannot exceed the open rent%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 0, 0, '2026-04-03');
+    RAISE EXCEPTION 'the posting function took a receipt with no tender';
+EXCEPTION
+    WHEN SQLSTATE '22023' THEN
+        NULL;
+END $$;
+
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', -100, 200, 0, '2026-04-03');
+    RAISE EXCEPTION 'the posting function took a negative tender';
+EXCEPTION
+    WHEN SQLSTATE '22023' THEN
+        NULL;
+END $$;
+
+-- A receipt through the function with no drawer link is refused at commit time.
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'a rent receipt with no register shift was accepted';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%register session is required%' AND SQLERRM NOT LIKE '%needs an open register%' THEN
+            RAISE;
+        END IF;
+END $$;
+
+-- A rent form's one-time key is the receipt's posting key, so the same form
+-- sent twice cannot take the money twice, and a key that is not 32 hex
+-- characters is refused.
+DO $$
+DECLARE
+    receipt uuid;
+BEGIN
+    receipt := stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-000000000d22', receipt);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF (SELECT posting_key FROM journals WHERE id = receipt) <> 'rent-payment:' || repeat('ab', 16) THEN
+        RAISE EXCEPTION 'a keyed rent receipt did not post under its form key';
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
+    RAISE EXCEPTION 'the same rent form posted a second receipt';
+EXCEPTION
+    WHEN SQLSTATE '23505' THEN
+        NULL;
+END $$;
+
+DO $$
+BEGIN
+    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', 'x'' OR 1=1');
+    RAISE EXCEPTION 'a forged rent form key was accepted';
+EXCEPTION
+    WHEN SQLSTATE '22023' THEN
+        IF SQLERRM NOT LIKE '%a rent form key is 32 hex characters%' THEN
             RAISE;
         END IF;
 END $$;

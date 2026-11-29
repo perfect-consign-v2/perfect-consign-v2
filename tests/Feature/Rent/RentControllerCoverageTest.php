@@ -39,11 +39,11 @@ use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Register\RegisterStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
 use PerfectConsign\Feature\Rent\RentBook;
 use PerfectConsign\Feature\Rent\RentController;
-use PerfectConsign\Feature\Rent\RentLines;
 use PerfectConsign\Feature\Rent\RentPayment;
 use PerfectConsign\Feature\Rent\RentPosting;
 use PerfectConsign\Feature\Rent\RentReceipt;
@@ -106,8 +106,8 @@ final class RentControllerCoverageTest extends TestCase
         $this->prepaid = true;
         $prepaid = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/charge', [], [
-                'booth_id' => self::BOOTH,
-                'posting_date' => '2026-06-15',
+                'assignment_id' => self::BOOTH,
+                'period_start' => '2026-06-01',
             ]))->charge(self::SLUG);
         });
         self::assertStringContainsString('this rent comes out of sales', $prepaid);
@@ -116,8 +116,8 @@ final class RentControllerCoverageTest extends TestCase
         $this->redirect(function (): void {
             $this->cover = true;
             $this->controller($this->request('POST', '/zcov/rent/charge', [], [
-                'booth_id' => self::BOOTH,
-                'posting_date' => '2026-06-15',
+                'assignment_id' => self::BOOTH,
+                'period_start' => '2026-06-01',
                 'month' => '2026-06',
             ]))->charge(self::SLUG);
         }, '/zcov/rent?month=2026-06');
@@ -125,16 +125,16 @@ final class RentControllerCoverageTest extends TestCase
         $this->redirect(function (): void {
             $this->cover = true;
             $this->controller($this->request('POST', '/zcov/rent/charge', [], [
-                'booth_id' => self::BOOTH,
-                'posting_date' => '2026-06-15',
+                'assignment_id' => self::BOOTH,
+                'period_start' => '2026-06-01',
             ]))->charge(self::SLUG);
         }, '/zcov/rent?month=2026-06');
 
         $this->cover = false;
         $refused = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/charge', [], [
-                'booth_id' => self::BOOTH,
-                'posting_date' => '2026-06-15',
+                'assignment_id' => self::BOOTH,
+                'period_start' => '2026-06-01',
             ]))->charge(self::SLUG);
         });
         self::assertNotSame('', $refused);
@@ -159,7 +159,6 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $bad = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', ['vendor' => self::VENDOR, 'booth' => self::BOOTH], [
-                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => 'nope',
@@ -171,7 +170,6 @@ final class RentControllerCoverageTest extends TestCase
         $waived = $this->redirect(function (): void {
             $this->fees = true;
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
-                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'waive' => [self::FEE],
@@ -185,7 +183,6 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $this->redirect(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
-                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => '50.00',
@@ -243,7 +240,6 @@ final class RentControllerCoverageTest extends TestCase
         $this->drawer = true;
         $paid = $this->capture(function (): void {
             $this->controller($this->request('POST', '/zcov/rent/payment', [], [
-                'form_token' => str_repeat('ab', 16),
                 'vendor_id' => self::VENDOR,
                 'booth_id' => self::BOOTH,
                 'amount' => '10.00',
@@ -334,8 +330,16 @@ final class RentControllerCoverageTest extends TestCase
         );
         $settings = new MallPayoutSettings($statements);
         $ledger = $this->createStub(LedgerStore::class);
+        $postings = $this->createStub(PostingFunctions::class);
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
         $ledger->method('post')->willReturnCallback(function (): string {
+            if ($this->refusePost) {
+                throw new DatabaseRefusal('That late fee is already waived.');
+            }
+
+            return self::FEE;
+        });
+        $postings->method('post')->willReturnCallback(function (): string {
             if ($this->refusePost) {
                 throw new DatabaseRefusal('That late fee is already waived.');
             }
@@ -346,7 +350,7 @@ final class RentControllerCoverageTest extends TestCase
         $ledger->method('reversed')->willReturn(false);
         $ledger->method('journal')->willReturn([
             'source_type' => 'late_fee',
-            'source_reference' => self::STAY . ':2026-06:1',
+            'source_reference' => self::BOOTH . ':2026-06',
             'is_reversal' => false,
             'posting_date' => '2026-06-01',
         ]);
@@ -355,8 +359,8 @@ final class RentControllerCoverageTest extends TestCase
                 'account_id' => self::ACCOUNT,
                 'debit_minor' => 5000,
                 'credit_minor' => 0,
-                'subledger_type' => 'stay',
-                'subledger_ref' => self::STAY,
+                'subledger_type' => 'booth',
+                'subledger_ref' => self::BOOTH,
             ],
             [
                 'account_id' => self::ACCOUNT,
@@ -366,10 +370,9 @@ final class RentControllerCoverageTest extends TestCase
                 'subledger_ref' => null,
             ],
         ]);
-        $lines = new RentLines();
         $clock = new MallClock($mall);
         $payouts = new PayoutStore($app['pdo'], $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow());
-        $fees = new LateFee($ledger, $statements);
+        $fees = new LateFee($postings);
         $receipts = new RentReceipt(
             $app['pdo'],
             $statements,
@@ -377,17 +380,18 @@ final class RentControllerCoverageTest extends TestCase
             $settings,
             new RentPosting(
                 $ledger,
+                $postings,
                 $payouts,
                 new PayoutSettler(
                     $ledger,
+                    $postings,
                     $payouts,
                     new PayoutRunStore($statements, new OccupiedPack($statements)),
                     new PayoutRunLines($statements),
                     QuietAudit::journal($statements, new Actor($app['session'])),
-                    new VendorClawback($ledger, $statements),
+                    new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
                 ),
                 $settings,
-                new \PerfectConsign\Feature\Rent\RentMoves($statements, $settings),
             ),
             new RentSlip($statements),
             new RentPayment(),
@@ -397,14 +401,14 @@ final class RentControllerCoverageTest extends TestCase
 
         return new RentController(
             $app['app'],
-            new RentStore($statements, $mall, $lines, $ledger),
-            new RentBook($lines),
+            new RentStore($statements, $mall, $postings),
+            new RentBook(),
             new RegisterStore($statements, $clock, new RegisterActivity($statements, $clock)),
             new ActiveRegister($app['pdo'], $app['session'], $mall, $clock),
             $settings,
             $receipts,
             new JournalCash($app['pdo']),
-            new LateFeeDue($statements, $settings, $fees),
+            new LateFeeDue($statements, $postings, $fees),
         );
     }
 
@@ -590,7 +594,10 @@ final class RentControllerCoverageTest extends TestCase
             return [];
         });
         $statements->method('bound')->willReturnCallback(function (string $sql): array {
-            if (str_contains($sql, 'AS open_minor') && str_contains($sql, 'booth_rent_receivable')) {
+            if (str_contains($sql, 'stall_sign_off_needed(')) {
+                return [['needed' => 'false']];
+            }
+            if (str_contains($sql, 'stall_vendor_open_rent')) {
                 if ($this->figuresLeft < 1) {
                     return [];
                 }
@@ -601,7 +608,7 @@ final class RentControllerCoverageTest extends TestCase
             if (str_contains($sql, 'vendor_name FROM vendors')) {
                 return [['vendor_name' => 'Ada']];
             }
-            if (str_contains($sql, 'AS open')) {
+            if (str_contains($sql, 'stall_assignment_open_rent(stay.id) > 0')) {
                 return [['id' => self::BOOTH, 'code' => 'A1']];
             }
             if (str_contains($sql, 'AS late_minor')) {
@@ -620,11 +627,8 @@ final class RentControllerCoverageTest extends TestCase
                     'credit_minor' => 0,
                 ]];
             }
-            if (str_contains($sql, 'amount_minor') && str_contains($sql, 'LIMIT 1')) {
-                return $this->cover ? [['amount_minor' => 10000]] : [];
-            }
-            if (str_contains($sql, 'assignment.id::text AS id')) {
-                return $this->cover ? [['id' => self::STAY, 'starts_on' => '2026-01-01']] : [];
+            if (str_contains($sql, 'stall_rent_charge_date')) {
+                return $this->cover ? [['on_date' => '2026-06-15']] : [];
             }
             if (str_contains($sql, "source_type = 'rent_payment'") && $this->slip) {
                 return [[
