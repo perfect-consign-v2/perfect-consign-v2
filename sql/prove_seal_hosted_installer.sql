@@ -9,13 +9,32 @@
 -- 3. The lent CREATE on the database is taken back, and a second seal (after a
 --    tenant migration) works the same way.
 -- 4. A member that can SET the owner, or any member but the creator, is refused.
+-- 5. platform.create_poster, owned by such an installer, leaves the installer
+--    able to SET the poster (to load the store's books as it), without
+--    inheriting it, and lets the web and worker logins switch to it.
 -- One transaction, then ROLLBACK.
 
 BEGIN;
 
 CREATE ROLE seal_proof_installer NOLOGIN CREATEROLE NOSUPERUSER;
 CREATE ROLE seal_proof_other NOLOGIN;
-CREATE ROLE poster_5ea100000000400080000000000beef1 NOLOGIN;
+ALTER FUNCTION platform.create_poster(text) OWNER TO seal_proof_installer;
+SELECT platform.create_poster('poster_5ea100000000400080000000000beef1');
+
+DO $$
+DECLARE
+    poster text := 'poster_5ea100000000400080000000000beef1';
+BEGIN
+    IF NOT pg_has_role('seal_proof_installer', poster, 'SET')
+        OR pg_has_role('seal_proof_installer', poster, 'USAGE') THEN
+        RAISE EXCEPTION 'a hosted installer cannot SET the poster it made, or inherits it';
+    END IF;
+    IF (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') AND NOT pg_has_role('stall_app', poster, 'SET'))
+        OR (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_worker') AND NOT pg_has_role('stall_worker', poster, 'SET')) THEN
+        RAISE EXCEPTION 'the web or worker login cannot switch to the poster';
+    END IF;
+END;
+$$;
 
 INSERT INTO platform.tenants (id, slug, schema_name, display_name)
 VALUES (

@@ -72,7 +72,10 @@ $$;
 
 -- Makes a store's poster role and lets the web and worker logins switch to
 -- it. It runs as the installer, so the store builder needs no CREATEROLE and
--- holds no admin option on any role.
+-- holds no admin option on any role. An installer that is not a superuser
+-- (such as a hosted database's owner) is left by Postgres 16+ as an ADMIN-only
+-- member of a role it creates, so it is given SET on the poster, as it had when
+-- it made the role itself, to load and check a store's books as its poster.
 CREATE FUNCTION platform.create_poster(poster text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
@@ -87,6 +90,9 @@ BEGIN
             'CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
             poster
         );
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper) THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT FALSE, SET TRUE', poster, current_user);
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') THEN
         EXECUTE format('GRANT %I TO stall_app', poster);
