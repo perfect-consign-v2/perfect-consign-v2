@@ -249,16 +249,54 @@ final class MallDemo
         );
     }
 
+    /**
+     * The store's books are written as its poster, as the app writes them, so a
+     * hosted installer that cannot use a sealed store still loads the demo.
+     */
     public function load(): void
     {
         \PerfectConsign\Feature\Dev\DemoSubject::stamp($this->pdo, $this->schema, $this->session);
+        $tenant = $this->tenant();
+        $roles = new DatabaseRole($this->pdo);
+        $roles->assume($tenant->role);
+        try {
+            $this->loadBooks($tenant);
+        } finally {
+            $roles->reset();
+        }
+    }
+
+    private function tenant(): TenantRecord
+    {
+        $rows = $this->statements->bound(
+            'SELECT id, slug, schema_name, display_name FROM platform.tenants WHERE schema_name = ?',
+            [$this->schema]
+        );
+        $row = $rows[0] ?? null;
+        if (!is_array($row)) {
+            throw new RuntimeException('the mall tenant is missing');
+        }
+        $slug = RowValue::string($row['slug'] ?? null);
+        $schema = RowValue::string($row['schema_name'] ?? null);
+
+        return new TenantRecord(
+            RowValue::string($row['id'] ?? null),
+            $slug,
+            $schema,
+            TenantRecord::roleFor($slug, $schema),
+            RowValue::string($row['display_name'] ?? null),
+        );
+    }
+
+    private function loadBooks(TenantRecord $tenant): void
+    {
         $this->useMall();
         if ($this->boothMallOnly()) {
-            $this->loadBoothMall();
+            $this->loadBoothMall($tenant);
 
             return;
         }
-        $this->companyProfile();
+        $this->companyProfile($tenant);
         $this->statements->change(
             'UPDATE mall SET commission_bps = ?, tax_bps = ?, floor_days = ?, rent_prepaid_from_prior_sales = true',
             [2000, 8750, 90]
@@ -320,9 +358,9 @@ final class MallDemo
             && ($row['consignment_on'] ?? null) === '0';
     }
 
-    private function loadBoothMall(): void
+    private function loadBoothMall(TenantRecord $tenant): void
     {
-        $this->companyProfile();
+        $this->companyProfile($tenant);
         $this->statements->change(
             'UPDATE mall SET commission_bps = ?, tax_bps = ?, floor_days = NULL, rent_prepaid_from_prior_sales = true',
             [2000, 8750]
@@ -354,25 +392,9 @@ final class MallDemo
         $this->pdo->exec('SET search_path TO ' . $this->schema . ', pg_catalog, extensions');
     }
 
-    private function companyProfile(): void
+    private function companyProfile(TenantRecord $tenant): void
     {
-        $rows = $this->statements->bound(
-            'SELECT id, slug, schema_name, display_name FROM platform.tenants WHERE schema_name = ?',
-            [$this->schema]
-        );
-        $row = $rows[0] ?? null;
-        if (!is_array($row)) {
-            throw new RuntimeException('the mall tenant is missing');
-        }
-        $slug = RowValue::string($row['slug'] ?? null);
-        $schema = RowValue::string($row['schema_name'] ?? null);
-        $this->company->save(new TenantRecord(
-            RowValue::string($row['id'] ?? null),
-            $slug,
-            $schema,
-            TenantRecord::roleFor($slug, $schema),
-            RowValue::string($row['display_name'] ?? null),
-        ), CompanyDraft::parse([
+        $this->company->save($tenant, CompanyDraft::parse([
             'name' => 'Harbor Antique Mall',
             'street' => '120 Wharf Street',
             'street2' => '',
@@ -382,9 +404,6 @@ final class MallDemo
             'phone' => '503-555-0140',
             'email' => 'desk@harbor-antique.test',
         ]));
-        if ($this->pdo->exec('RESET ROLE') === false) {
-            throw new RuntimeException('the database role could not be reset');
-        }
         $this->useMall();
     }
 

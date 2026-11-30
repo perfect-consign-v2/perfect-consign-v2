@@ -2706,8 +2706,13 @@ BEGIN
     DELETE FROM platform.password_reset_requests WHERE tenant_id = mall_id;
     DELETE FROM platform.owners WHERE tenant_id = mall_id;
     DELETE FROM platform.tenants WHERE slug = target_slug;
-    EXECUTE format('DROP SCHEMA %I CASCADE', schema_name);
     keeper := 'tenant_owner_' || substr(schema_name, length('tenant_') + 1);
+    -- A caller that is not a superuser drops a sealed store only as its owner;
+    -- the owner role is dropped below, in this same call.
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = keeper) THEN
+        EXECUTE format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE', keeper);
+    END IF;
+    EXECUTE format('DROP SCHEMA %I CASCADE', schema_name);
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = keeper) THEN
         EXECUTE format('DROP OWNED BY %I', keeper);
         EXECUTE format('DROP ROLE %I', keeper);
@@ -2724,7 +2729,7 @@ BEGIN
     ) THEN
         EXECUTE format('REVOKE %I FROM stall_app', poster);
     END IF;
-    EXECUTE format('GRANT %I TO CURRENT_USER', poster);
+    EXECUTE format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE', poster);
     EXECUTE format('DROP OWNED BY %I', poster);
     EXECUTE format('DROP ROLE %I', poster);
 END;
@@ -4146,6 +4151,7 @@ DECLARE
     kind record;
     creator text := current_user;
     lent boolean;
+    reading record;
 BEGIN
     IF p_schema IS NULL OR p_schema !~ '^tenant_[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'schema name is not a tenant schema'
@@ -4281,7 +4287,30 @@ BEGIN
         'platform.expire_password_resets(uuid, text, uuid) TO %I',
         keeper
     );
+    -- What the platform's own SECURITY DEFINER functions read in the store: a
+    -- staff sign-in name an owner may not take, a vendor letter's subject and
+    -- copies, and how the store sends mail; and what the migrator reads to see
+    -- that the store is current. A superuser creator needs no grant; any other
+    -- creator, which owns those functions, may read these columns and nothing
+    -- else in the store.
     IF lent THEN
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', p_schema, creator);
+        FOR reading IN
+            SELECT reads.table_name, reads.column_names
+            FROM (VALUES
+                ('staff', 'username'),
+                ('vendor_letters', 'id, subject'),
+                ('vendor_letter_copies', 'letter_id, email'),
+                ('mall', 'receipt_mail_via'),
+                ('schema_migrations', 'filename, checksum')
+            ) AS reads(table_name, column_names)
+            WHERE to_regclass(format('%I.%I', p_schema, reads.table_name)) IS NOT NULL
+        LOOP
+            EXECUTE format(
+                'GRANT SELECT (%s) ON TABLE %I.%I TO %I',
+                reading.column_names, p_schema, reading.table_name, creator
+            );
+        END LOOP;
         EXECUTE format('REVOKE %I FROM %I', keeper, creator);
     END IF;
 END;

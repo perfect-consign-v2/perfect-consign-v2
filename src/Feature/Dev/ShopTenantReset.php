@@ -131,7 +131,15 @@ final class ShopTenantReset
         if ($pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions') === false) {
             throw new RuntimeException('could not open the shop schema');
         }
-        $loaded = $pdo->exec($provisioner->rewrite($sql, $schema, $provisioner->roleName(self::SLUG, $schema)));
+        // The shop's own rows are written as its poster; the installer cannot use a sealed store.
+        $poster = $provisioner->roleName(self::SLUG, $schema);
+        $roles = new \PerfectConsign\Bootstrap\DatabaseRole($pdo);
+        $roles->assume($poster);
+        try {
+            $loaded = $pdo->exec($provisioner->rewrite($sql, $schema, $poster));
+        } finally {
+            $roles->reset();
+        }
         if ($loaded === false) {
             throw new RuntimeException('could not load shop_tenant.sql');
         }

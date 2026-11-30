@@ -226,11 +226,49 @@ final class ShopDemo
         );
     }
 
+    /**
+     * The store's books are written as its poster, as the app writes them, so a
+     * hosted installer that cannot use a sealed store still loads the demo.
+     */
     public function load(): void
     {
         \PerfectConsign\Feature\Dev\DemoSubject::stamp($this->pdo, $this->schema, $this->session);
+        $tenant = $this->tenant();
+        $roles = new DatabaseRole($this->pdo);
+        $roles->assume($tenant->role);
+        try {
+            $this->loadBooks($tenant);
+        } finally {
+            $roles->reset();
+        }
+    }
+
+    private function tenant(): TenantRecord
+    {
+        $rows = $this->statements->bound(
+            'SELECT id, slug, schema_name, display_name FROM platform.tenants WHERE schema_name = ?',
+            [$this->schema]
+        );
+        $row = $rows[0] ?? null;
+        if (!is_array($row)) {
+            throw new RuntimeException('the shop tenant is missing');
+        }
+        $slug = RowValue::string($row['slug'] ?? null);
+        $schema = RowValue::string($row['schema_name'] ?? null);
+
+        return new TenantRecord(
+            RowValue::string($row['id'] ?? null),
+            $slug,
+            $schema,
+            TenantRecord::roleFor($slug, $schema),
+            RowValue::string($row['display_name'] ?? null),
+        );
+    }
+
+    private function loadBooks(TenantRecord $tenant): void
+    {
         $this->useShop();
-        $this->companyProfile();
+        $this->companyProfile($tenant);
         $this->statements->change(
             'UPDATE mall SET commission_bps = ?, tax_bps = ?, floor_days = ?',
             [2500, 8750, 90]
@@ -268,25 +306,9 @@ final class ShopDemo
         $this->pdo->exec('SET search_path TO ' . $this->schema . ', pg_catalog, extensions');
     }
 
-    private function companyProfile(): void
+    private function companyProfile(TenantRecord $tenant): void
     {
-        $rows = $this->statements->bound(
-            'SELECT id, slug, schema_name, display_name FROM platform.tenants WHERE schema_name = ?',
-            [$this->schema]
-        );
-        $row = $rows[0] ?? null;
-        if (!is_array($row)) {
-            throw new RuntimeException('the shop tenant is missing');
-        }
-        $slug = RowValue::string($row['slug'] ?? null);
-        $schema = RowValue::string($row['schema_name'] ?? null);
-        $this->company->save(new TenantRecord(
-            RowValue::string($row['id'] ?? null),
-            $slug,
-            $schema,
-            TenantRecord::roleFor($slug, $schema),
-            RowValue::string($row['display_name'] ?? null),
-        ), CompanyDraft::parse([
+        $this->company->save($tenant, CompanyDraft::parse([
             'name' => 'Cedar Consignment',
             'street' => '88 Maple Avenue',
             'street2' => '',
@@ -296,9 +318,6 @@ final class ShopDemo
             'phone' => '541-555-0188',
             'email' => 'desk@cedar-consign.test',
         ]));
-        if ($this->pdo->exec('RESET ROLE') === false) {
-            throw new RuntimeException('the database role could not be reset');
-        }
         $this->useShop();
     }
 

@@ -61,10 +61,15 @@ if ($pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions') ===
     fwrite(STDERR, "could not open the mall schema\n");
     exit(1);
 }
-if ($pdo->exec($provisioner->rewrite($mallSql, $schema, $provisioner->roleName('mall', $schema))) === false) {
+// The mall's own rows are written as its poster; the installer cannot use a sealed store.
+$poster = $provisioner->roleName('mall', $schema);
+$roles = new PerfectConsign\Bootstrap\DatabaseRole($pdo);
+$roles->assume($poster);
+if ($pdo->exec($provisioner->rewrite($mallSql, $schema, $poster)) === false) {
     fwrite(STDERR, "could not load mall_tenant.sql\n");
     exit(1);
 }
+$roles->reset();
 $hash = password_hash($ownerPassword, PASSWORD_DEFAULT);
 $ownerEmail = getenv('STALL_OWNER_EMAIL');
 if (!is_string($ownerEmail) || trim($ownerEmail) === '') {

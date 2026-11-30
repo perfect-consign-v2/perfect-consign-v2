@@ -12,6 +12,10 @@
 -- 5. platform.create_poster, owned by such an installer, leaves the installer
 --    able to SET the poster (to load the store's books as it), without
 --    inheriting it, and lets the web and worker logins switch to it.
+-- 6. The installer reads only the store columns its own platform functions
+--    read (a staff sign-in name), not a password or the books.
+-- 7. platform.wipe_tenant, owned by such an installer, removes a sealed store,
+--    its owner role and its poster.
 -- One transaction, then ROLLBACK.
 
 BEGIN;
@@ -46,17 +50,19 @@ VALUES (
 
 CREATE SCHEMA tenant_5ea100000000400080000000000beef1;
 CREATE TABLE tenant_5ea100000000400080000000000beef1.ledger_rows (id integer PRIMARY KEY);
+CREATE TABLE tenant_5ea100000000400080000000000beef1.staff (username text, password_hash text);
 CREATE FUNCTION tenant_5ea100000000400080000000000beef1.row_count() RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
     AS 'SELECT count(*) FROM tenant_5ea100000000400080000000000beef1.ledger_rows';
 ALTER SCHEMA tenant_5ea100000000400080000000000beef1 OWNER TO seal_proof_installer;
 ALTER TABLE tenant_5ea100000000400080000000000beef1.ledger_rows OWNER TO seal_proof_installer;
+ALTER TABLE tenant_5ea100000000400080000000000beef1.staff OWNER TO seal_proof_installer;
 ALTER FUNCTION tenant_5ea100000000400080000000000beef1.row_count() OWNER TO seal_proof_installer;
 
 -- What a hosted database owner holds on the platform it installed.
 GRANT USAGE ON SCHEMA platform TO seal_proof_installer WITH GRANT OPTION;
-GRANT SELECT ON ALL TABLES IN SCHEMA platform TO seal_proof_installer WITH GRANT OPTION;
+GRANT SELECT, DELETE ON ALL TABLES IN SCHEMA platform TO seal_proof_installer WITH GRANT OPTION;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA platform TO seal_proof_installer WITH GRANT OPTION;
 DO $$
 BEGIN
@@ -64,6 +70,7 @@ BEGIN
 END;
 $$;
 ALTER FUNCTION platform.seal_tenant(text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.wipe_tenant(text) OWNER TO seal_proof_installer;
 
 DO $$
 DECLARE
@@ -98,6 +105,10 @@ BEGIN
         OR pg_has_role('seal_proof_installer', keeper, 'USAGE') THEN
         RAISE EXCEPTION 'the installer can still act as the store owner';
     END IF;
+    IF NOT has_column_privilege('seal_proof_installer', store || '.staff', 'username', 'SELECT')
+        OR has_column_privilege('seal_proof_installer', store || '.staff', 'password_hash', 'SELECT') THEN
+        RAISE EXCEPTION 'the installer does not read just the store columns the platform checks';
+    END IF;
 
     -- A tenant migration seals again.
     PERFORM platform.seal_tenant(store);
@@ -128,6 +139,14 @@ BEGIN
                 RAISE;
             END IF;
     END;
+
+    -- A hosted installer removes the sealed store.
+    PERFORM platform.wipe_tenant('seal-proof');
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = store)
+        OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN (keeper, 'poster_5ea100000000400080000000000beef1'))
+        OR EXISTS (SELECT 1 FROM platform.tenants WHERE slug = 'seal-proof') THEN
+        RAISE EXCEPTION 'a hosted installer could not remove a sealed store';
+    END IF;
 END;
 $$;
 

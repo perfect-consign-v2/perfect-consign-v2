@@ -333,6 +333,12 @@ final class TenantResetBranchCoverageTest extends TestCase
             self::assertSame('could not open the shop schema', $error->getMessage());
         }
         try {
+            $this->invoke($shop, 'loadSql', $this->execPdo('role'), $provisioner, self::SCHEMA);
+            self::fail('a shop load went on without its poster role');
+        } catch (RuntimeException $error) {
+            self::assertSame('the mall role could not be used', $error->getMessage());
+        }
+        try {
             $this->invoke($shop, 'loadSql', $this->execPdo('load'), $provisioner, self::SCHEMA);
             self::fail('a failed shop load was accepted');
         } catch (RuntimeException $error) {
@@ -617,7 +623,10 @@ final class TenantResetBranchCoverageTest extends TestCase
             if ($failOn === 'search' && str_contains($sql, 'search_path')) {
                 return false;
             }
-            if ($failOn === 'load' && !str_contains($sql, 'search_path')) {
+            if ($failOn === 'role' && str_starts_with($sql, 'SET ROLE')) {
+                return false;
+            }
+            if ($failOn === 'load' && !str_contains($sql, 'search_path') && !str_contains($sql, ' ROLE')) {
                 return false;
             }
 
