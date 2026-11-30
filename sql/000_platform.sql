@@ -4111,14 +4111,21 @@ GRANT UPDATE (status, tenant_id, slug, provisioned_at, password_hash)
 --
 -- Every store's schema, tables, views, sequences, types and functions belong
 -- to tenant_owner_<hex>: a role that cannot log in and that no login, the
--- store builder included, is a member of. So no product login can ALTER,
+-- store builder included, can become or act as. Its only allowed member is the
+-- role that created it, and only as the ADMIN member Postgres 16+ adds when a
+-- role that is not a superuser (such as a hosted database's owner) creates a
+-- role, with SET and INHERIT off. So no product login can ALTER,
 -- DROP, rename or replace anything in a store's books, and a store's SECURITY
 -- DEFINER functions run as that store's owner, never as the superuser that
 -- installed it or the worker that built it. platform.seal_tenant hands a
 -- freshly built or migrated schema to its owner and puts its grants in their
 -- final shape: functions are executable by the store's poster only, the
 -- backup login only reads tables, and nobody but the owner may TRUNCATE,
--- add triggers, or reference a store table.
+-- add triggers, or reference a store table. A creator that is not a
+-- superuser cannot hand objects to a role it cannot act as, so for the length
+-- of this call it lends itself SET and INHERIT on the owner (and the owner
+-- CREATE on the database, for the schema move) and takes both back before it
+-- returns.
 CREATE FUNCTION platform.seal_tenant(p_schema text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -4131,6 +4138,8 @@ DECLARE
     relation record;
     routine regprocedure;
     kind record;
+    creator text := current_user;
+    lent boolean;
 BEGIN
     IF p_schema IS NULL OR p_schema !~ '^tenant_[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'schema name is not a tenant schema'
@@ -4163,13 +4172,23 @@ BEGIN
         SELECT 1
         FROM pg_auth_members AS membership
         JOIN pg_roles AS granted ON granted.oid = membership.roleid
+        JOIN pg_roles AS holder ON holder.oid = membership.member
         WHERE granted.rolname = keeper
+          AND (holder.rolname <> creator OR membership.set_option OR membership.inherit_option)
     ) THEN
         RAISE EXCEPTION 'store owner role % has members', keeper
             USING ERRCODE = '42501';
     END IF;
+    lent := NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = creator AND rolsuper);
+    IF lent THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET TRUE', keeper, creator);
+        EXECUTE format('GRANT CREATE ON DATABASE %I TO %I', current_database(), keeper);
+    END IF;
 
     EXECUTE format('ALTER SCHEMA %I OWNER TO %I', p_schema, keeper);
+    IF lent THEN
+        EXECUTE format('REVOKE CREATE ON DATABASE %I FROM %I', current_database(), keeper);
+    END IF;
     FOR relation IN
         SELECT class.oid::regclass AS name, class.relkind
         FROM pg_class AS class
@@ -4256,6 +4275,9 @@ BEGIN
         'platform.expire_password_resets(uuid, text, uuid) TO %I',
         keeper
     );
+    IF lent THEN
+        EXECUTE format('REVOKE %I FROM %I', keeper, creator);
+    END IF;
 END;
 $_$;
 
