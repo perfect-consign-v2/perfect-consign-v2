@@ -62,6 +62,7 @@ final class UserActionCest
             'code' => $code,
             'first_name' => 'Ada',
             'last_name' => $code,
+            'payout_mode' => 'pay',
         ]);
         $I->assertStringContainsString('Vendor created.', $saved->body);
         $I->assertStringContainsString($code, $saved->body);
