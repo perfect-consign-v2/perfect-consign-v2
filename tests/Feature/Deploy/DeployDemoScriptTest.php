@@ -100,6 +100,36 @@ final class DeployDemoScriptTest extends TestCase
         self::assertGreaterThan($migrateAt, $reinstallAt);
     }
 
+    public function testDeployRebuildsWhenTheTenantInstallerChangedAndReinstallIsAllowed(): void
+    {
+        $path = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'deploy-demo.sh';
+        $script = file_get_contents($path);
+        self::assertIsString($script);
+        self::assertStringContainsString(
+            "rebuilt_schema='changed after it was applied|older schema; create a new database'",
+            $script
+        );
+        $tenantAt = strpos($script, 'bin/migrate.php" tenant mall');
+        $gateAt = strpos(
+            $script,
+            'elif [[ "$allow_reinstall" -eq 1 ]] && printf \'%s\' "$tenant_err" | grep -Eq "$rebuilt_schema"; then'
+        );
+        $reinstallAt = strpos($script, 'reinstall-empty-database.php', (int) $gateAt);
+        $provisionAt = strpos($script, 'provision-platform.php', (int) $gateAt);
+        $markedAt = strpos($script, 'reinstalled=1', (int) $gateAt);
+        $tenantAllAt = strpos($script, 'bin/migrate.php" tenant-all');
+        self::assertNotFalse($tenantAt);
+        self::assertNotFalse($gateAt);
+        self::assertNotFalse($reinstallAt);
+        self::assertNotFalse($provisionAt);
+        self::assertNotFalse($markedAt);
+        self::assertNotFalse($tenantAllAt);
+        self::assertGreaterThan($tenantAt, $gateAt);
+        self::assertGreaterThan($reinstallAt, $provisionAt);
+        self::assertGreaterThan($provisionAt, $markedAt);
+        self::assertGreaterThan($markedAt, $tenantAllAt);
+    }
+
     public function testDeployDoesNotRequireAPasswordChangeWhenOwnerAlreadyMatches(): void
     {
         $path = dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'deploy-demo.sh';

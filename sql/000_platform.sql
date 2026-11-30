@@ -4318,6 +4318,54 @@ $_$;
 
 REVOKE ALL ON FUNCTION platform.seal_tenant(text) FROM PUBLIC;
 
+-- Applies one tenant migration to a store and records it. A sealed store
+-- belongs to its owner role, so a creator that is not a superuser (a hosted
+-- database's owner) takes the owner's rights for the length of this call only.
+-- The migrator seals the store again in the same transaction. Only the
+-- installer that owns this function may call it.
+CREATE FUNCTION platform.migrate_tenant(p_schema text, p_sql text, p_file text, p_checksum text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    keeper text;
+    creator text := current_user;
+    lent boolean;
+BEGIN
+    IF p_schema IS NULL OR p_schema !~ '^tenant_[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'schema name is not a tenant schema'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM platform.tenants AS tenants WHERE tenants.schema_name = p_schema)
+        OR NOT EXISTS (SELECT 1 FROM pg_namespace AS ns WHERE ns.nspname = p_schema) THEN
+        RAISE EXCEPTION 'tenant schema % is not a store', p_schema
+            USING ERRCODE = '42704';
+    END IF;
+    IF p_file IS NULL OR p_file !~ '^[0-9]{3}_[a-z0-9_]+\.sql$' OR p_checksum IS NULL OR p_sql IS NULL THEN
+        RAISE EXCEPTION 'a tenant migration needs its file, checksum and text'
+            USING ERRCODE = '23514';
+    END IF;
+    keeper := 'tenant_owner_' || substr(p_schema, length('tenant_') + 1);
+    lent := EXISTS (SELECT 1 FROM pg_roles WHERE rolname = keeper)
+        AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = creator AND rolsuper);
+    IF lent THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', keeper, creator);
+    END IF;
+    PERFORM set_config('search_path', format('%I, pg_catalog, extensions', p_schema), true);
+    EXECUTE p_sql;
+    EXECUTE format('INSERT INTO %I.schema_migrations (filename, checksum) VALUES ($1, $2)', p_schema)
+        USING p_file, p_checksum;
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO stall_backup', p_schema);
+    EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO stall_backup', p_schema);
+    EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %I TO stall_backup', p_schema);
+    IF lent THEN
+        EXECUTE format('REVOKE %I FROM %I', keeper, creator);
+    END IF;
+END;
+$_$;
+
+REVOKE ALL ON FUNCTION platform.migrate_tenant(text, text, text, text) FROM PUBLIC;
+
 -- The first owner of a store the worker is building. Only a store whose row
 -- was written in this same transaction, and that has no owner yet, can take
 -- one, so the builder cannot plant a sign-in in any other store.

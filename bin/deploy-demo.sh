@@ -49,9 +49,12 @@ deploy_migrate() {
 
     reinstalled=0
     mall_missing=0
+    # An installer file edited in place or squashed away (platform or tenant)
+    # means this database cannot be migrated forward, only rebuilt.
+    rebuilt_schema='changed after it was applied|older schema; create a new database'
     if ! platform_err=$("$php_bin" "${root}/bin/migrate.php" platform 2>&1); then
         printf '%s\n' "$platform_err" >&2
-        if [[ "$allow_reinstall" -eq 1 ]] && printf '%s' "$platform_err" | grep -q 'changed after it was applied'; then
+        if [[ "$allow_reinstall" -eq 1 ]] && printf '%s' "$platform_err" | grep -Eq "$rebuilt_schema"; then
             echo "deploy-demo: installer bytes changed; recreating empty database"
             "$php_bin" "${root}/bin/reinstall-empty-database.php"
             "$php_bin" "${root}/bin/provision-platform.php"
@@ -73,6 +76,12 @@ deploy_migrate() {
         if printf '%s' "$tenant_err" | grep -q 'is not provisioned'; then
             echo "deploy-demo: mall is not provisioned; run seed-demo to load mall/shop books"
             mall_missing=1
+        elif [[ "$allow_reinstall" -eq 1 ]] && printf '%s' "$tenant_err" | grep -Eq "$rebuilt_schema"; then
+            echo "deploy-demo: tenant installer bytes changed; recreating empty database"
+            "$php_bin" "${root}/bin/reinstall-empty-database.php"
+            "$php_bin" "${root}/bin/provision-platform.php"
+            "$php_bin" "${root}/bin/migrate.php" platform-after
+            reinstalled=1
         else
             echo "deploy-demo: tenant migrate failed" >&2
             exit 1

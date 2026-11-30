@@ -14,7 +14,10 @@
 --    inheriting it, and lets the web and worker logins switch to it.
 -- 6. The installer reads only the store columns its own platform functions
 --    read (a staff sign-in name), not a password or the books.
--- 7. platform.wipe_tenant, owned by such an installer, removes a sealed store,
+-- 7. platform.migrate_tenant, owned by such an installer, changes a sealed
+--    store's tables and records the migration; sealing again leaves the owner
+--    with its creator as an ADMIN-only member.
+-- 8. platform.wipe_tenant, owned by such an installer, removes a sealed store,
 --    its owner role and its poster.
 -- One transaction, then ROLLBACK.
 
@@ -51,6 +54,7 @@ VALUES (
 CREATE SCHEMA tenant_5ea100000000400080000000000beef1;
 CREATE TABLE tenant_5ea100000000400080000000000beef1.ledger_rows (id integer PRIMARY KEY);
 CREATE TABLE tenant_5ea100000000400080000000000beef1.staff (username text, password_hash text);
+CREATE TABLE tenant_5ea100000000400080000000000beef1.schema_migrations (filename text PRIMARY KEY, checksum text NOT NULL);
 CREATE FUNCTION tenant_5ea100000000400080000000000beef1.row_count() RETURNS bigint
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
@@ -58,6 +62,7 @@ CREATE FUNCTION tenant_5ea100000000400080000000000beef1.row_count() RETURNS bigi
 ALTER SCHEMA tenant_5ea100000000400080000000000beef1 OWNER TO seal_proof_installer;
 ALTER TABLE tenant_5ea100000000400080000000000beef1.ledger_rows OWNER TO seal_proof_installer;
 ALTER TABLE tenant_5ea100000000400080000000000beef1.staff OWNER TO seal_proof_installer;
+ALTER TABLE tenant_5ea100000000400080000000000beef1.schema_migrations OWNER TO seal_proof_installer;
 ALTER FUNCTION tenant_5ea100000000400080000000000beef1.row_count() OWNER TO seal_proof_installer;
 
 -- What a hosted database owner holds on the platform it installed.
@@ -71,6 +76,7 @@ END;
 $$;
 ALTER FUNCTION platform.seal_tenant(text) OWNER TO seal_proof_installer;
 ALTER FUNCTION platform.wipe_tenant(text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.migrate_tenant(text, text, text, text) OWNER TO seal_proof_installer;
 
 DO $$
 DECLARE
@@ -139,6 +145,40 @@ BEGIN
                 RAISE;
             END IF;
     END;
+
+    -- A hosted installer migrates the sealed store.
+    PERFORM platform.migrate_tenant(
+        store,
+        'ALTER TABLE ledger_rows ADD COLUMN note text; CREATE TABLE ledger_notes (id integer PRIMARY KEY)',
+        '999_seal_proof.sql',
+        'proof'
+    );
+    PERFORM platform.seal_tenant(store);
+    IF NOT EXISTS (
+            SELECT 1 FROM pg_attribute
+            WHERE attrelid = (store || '.ledger_rows')::regclass AND attname = 'note'
+        )
+        OR (SELECT relowner::regrole::text FROM pg_class WHERE oid = (store || '.ledger_notes')::regclass) IS DISTINCT FROM keeper
+        OR NOT has_table_privilege('stall_backup', store || '.ledger_notes', 'SELECT') THEN
+        RAISE EXCEPTION 'a hosted installer did not migrate the sealed store';
+    END IF;
+    EXECUTE format('SELECT checksum FROM %I.schema_migrations WHERE filename = %L', store, '999_seal_proof.sql')
+        INTO members;
+    IF members IS DISTINCT FROM 'proof' THEN
+        RAISE EXCEPTION 'a hosted migration was not recorded';
+    END IF;
+    SELECT string_agg(
+        holder.rolname || ' admin=' || membership.admin_option
+            || ' inherit=' || membership.inherit_option || ' set=' || membership.set_option,
+        '; '
+    )
+    INTO members
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS holder ON holder.oid = membership.member
+    WHERE membership.roleid = keeper::regrole;
+    IF members IS DISTINCT FROM 'seal_proof_installer admin=true inherit=false set=false' THEN
+        RAISE EXCEPTION 'a hosted migration left the store owner with members: %', members;
+    END IF;
 
     -- A hosted installer removes the sealed store.
     PERFORM platform.wipe_tenant('seal-proof');

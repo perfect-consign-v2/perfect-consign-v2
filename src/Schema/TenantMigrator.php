@@ -87,9 +87,15 @@ final class TenantMigrator
     private function runTenant(string $file, string $schema, string $role): void
     {
         $this->transaction(function () use ($file, $schema, $role): void {
-            $this->pdo->exec($this->catalog->rewrite($this->catalog->read($file), $schema, $role));
-            $this->record->stamp($schema, [$file]);
-            $this->grantRead($schema, $role);
+            // The platform applies and records the migration as the store's owner,
+            // so a hosted installer that is not a superuser can migrate a sealed store.
+            $this->pdo->prepare('SELECT platform.migrate_tenant(?, ?, ?, ?)')->execute([
+                $schema,
+                $this->catalog->rewrite($this->catalog->read($file), $schema, $role),
+                $file,
+                $this->catalog->checksum($file),
+            ]);
+            $this->grantRead($role);
             $this->pdo->prepare('SELECT platform.seal_tenant(?)')->execute([$schema]);
         }, $file);
     }
@@ -134,14 +140,11 @@ final class TenantMigrator
         return 'poster_' . substr($schema, strlen('tenant_'));
     }
 
-    private function grantRead(string $schema, string $role): void
+    private function grantRead(string $role): void
     {
         $this->pdo->exec('GRANT USAGE ON SCHEMA platform TO ' . $role);
         $this->pdo->exec('GRANT EXECUTE ON FUNCTION platform.latest_owner_backup(uuid) TO ' . $role);
         $this->pdo->exec('GRANT EXECUTE ON FUNCTION platform.record_owner_backup(uuid, uuid, bigint, text) TO ' . $role);
-        $this->pdo->exec('GRANT USAGE ON SCHEMA ' . $schema . ' TO stall_backup');
-        $this->pdo->exec('GRANT SELECT ON ALL TABLES IN SCHEMA ' . $schema . ' TO stall_backup');
-        $this->pdo->exec('GRANT SELECT ON ALL SEQUENCES IN SCHEMA ' . $schema . ' TO stall_backup');
     }
 
     private function rollback(): void
