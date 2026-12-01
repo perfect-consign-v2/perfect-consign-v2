@@ -93,14 +93,14 @@ final class MallDemo
 
     /** @var list<array{name: string, phone: string, email: string}> */
     private const SHOPPERS = [
-        ['name' => 'Helen Ward', 'phone' => '555-0201', 'email' => 'helen@example.com'],
-        ['name' => 'Marcus Lee', 'phone' => '555-0202', 'email' => 'marcus@example.com'],
-        ['name' => 'Sofia Reyes', 'phone' => '555-0203', 'email' => 'sofia@example.com'],
-        ['name' => 'Tom Briggs', 'phone' => '555-0204', 'email' => 'tom@example.com'],
-        ['name' => 'Amy Cho', 'phone' => '555-0205', 'email' => 'amy@example.com'],
-        ['name' => 'Paul Rivera', 'phone' => '555-0206', 'email' => 'paul@example.com'],
-        ['name' => 'Grace Kim', 'phone' => '555-0207', 'email' => 'grace@example.com'],
-        ['name' => 'Owen Blake', 'phone' => '555-0208', 'email' => 'owen@example.com'],
+        ['name' => 'Helen Ward', 'phone' => '555-0201', 'email' => 'helen@harbor-antique.test'],
+        ['name' => 'Marcus Lee', 'phone' => '555-0202', 'email' => 'marcus@harbor-antique.test'],
+        ['name' => 'Sofia Reyes', 'phone' => '555-0203', 'email' => 'sofia@harbor-antique.test'],
+        ['name' => 'Tom Briggs', 'phone' => '555-0204', 'email' => 'tom@harbor-antique.test'],
+        ['name' => 'Amy Cho', 'phone' => '555-0205', 'email' => 'amy@harbor-antique.test'],
+        ['name' => 'Paul Rivera', 'phone' => '555-0206', 'email' => 'paul@harbor-antique.test'],
+        ['name' => 'Grace Kim', 'phone' => '555-0207', 'email' => 'grace@harbor-antique.test'],
+        ['name' => 'Owen Blake', 'phone' => '555-0208', 'email' => 'owen@harbor-antique.test'],
     ];
 
     private readonly Statements $statements;
@@ -373,9 +373,9 @@ final class MallDemo
         );
         $this->brands();
         $this->floor();
-        $this->vendor('ADA', 'Ada', 'Lane', '555-0140', 'ada@example.com', '14 Cedar St', 2000, '2026-04-01', '', 'Booth renter.');
-        $this->vendor('BEA', 'Bea', 'Ortiz', '555-0142', 'bea@example.com', '8 Harbor Ave', 1500, '2026-04-01', '', 'Booth renter.');
-        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@example.com', '31 Pine Rd', 2500, '2026-05-15', '', 'Booth renter.');
+        $this->vendor('ADA', 'Ada', 'Lane', '555-0140', 'ada@harbor-antique.test', '14 Cedar St', 2000, '2026-04-01', '', 'Booth renter.');
+        $this->vendor('BEA', 'Bea', 'Ortiz', '555-0142', 'bea@harbor-antique.test', '8 Harbor Ave', 1500, '2026-04-01', '', 'Booth renter.');
+        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@harbor-antique.test', '31 Pine Rd', 2500, '2026-05-15', '', 'Booth renter.');
         $this->assign('A-1', 'ADA', '2026-04-01', '', 30000);
         $this->assign('A-2', 'BEA', '2026-04-01', '', 25000);
         $this->assign('B-1', 'CAL', '2026-05-15', '', 15000);
@@ -469,17 +469,17 @@ final class MallDemo
 
     private function aprilPeople(): void
     {
-        $this->vendor('ADA', 'Ada', 'Lane', '555-0140', 'ada@example.com', '14 Cedar St', 2000, '2026-04-01', '', 'Moved in April. Store keeps 20 percent. Took C-2 in June as a second booth.');
-        $this->vendor('BEA', 'Bea', 'Ortiz', '555-0142', 'bea@example.com', '8 Harbor Ave', 1500, '2026-04-01', '', 'Store keeps 15 percent.');
-        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@example.com', '31 Pine Rd', 2500, '2026-05-15', '', 'Moved in mid-May. Store keeps 25 percent.');
-        $this->vendor('DAN', 'Dana', 'Shah', '555-0146', 'dana@example.com', '2 Elm Ct', 2000, '2026-04-01', '2026-07-31', 'Left at the end of July. Inactive once that payout cleared.');
-        $this->vendor('EVE', 'Eve', 'Park', '555-0148', 'eve@example.com', '19 Oak Ln', 2000, '2026-08-01', '', 'Took booth B-2 in August at the new asking rent, and E-1 the same day.');
-        $this->vendor('LEO', 'Leo', 'Marsh', '555-0150', 'leo@example.com', '7 Birch Way', 2000, '2026-04-01', '2026-05-31', 'Left in May. Inactive once the June payout cleared.');
-        $this->vendor('GIN', 'Gina', 'Holt', '555-0152', 'gina@example.com', '44 Mill St', 2000, '2026-09-20', '', 'Moved into C-1 in September. The desk collected the rest of that rent on October 1.');
-        $this->vendor('IRI', 'Iris', 'Chen', '555-0154', 'iris@example.com', '3 Lake Dr', 2000, '2026-11-01', '', 'Arrives in November, after Bea leaves A-2. Resale certificate on file.');
-        $this->vendor('JON', 'Jon', 'Hale', '555-0156', 'jon@example.com', '18 River Rd', 2000, '2026-11-01', '', 'Arrives in November for B-1. Payouts are on hold.');
-        $this->vendor('MAX', 'Max', 'Reed', '555-0158', 'max@example.com', '9 Dock St', 2000, '2026-08-01', '', 'Took D-1 and F-1 in August. Rent on both booths was never paid.');
-        $this->vendor('NIA', 'Nia', 'Cole', '555-0160', 'nia@example.com', '21 Wharf Ln', 2000, '2026-08-01', '', 'Took D-2 and F-2 in August. Rent on both booths was never paid.');
+        $this->vendor('ADA', 'Ada', 'Lane', '555-0140', 'ada@harbor-antique.test', '14 Cedar St', 2000, '2026-04-01', '', 'Moved in April. Store keeps 20 percent. Took C-2 in June as a second booth.');
+        $this->vendor('BEA', 'Bea', 'Ortiz', '555-0142', 'bea@harbor-antique.test', '8 Harbor Ave', 1500, '2026-04-01', '', 'Store keeps 15 percent.');
+        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@harbor-antique.test', '31 Pine Rd', 2500, '2026-05-15', '', 'Moved in mid-May. Store keeps 25 percent.');
+        $this->vendor('DAN', 'Dana', 'Shah', '555-0146', 'dana@harbor-antique.test', '2 Elm Ct', 2000, '2026-04-01', '2026-07-31', 'Left at the end of July. Inactive once that payout cleared.');
+        $this->vendor('EVE', 'Eve', 'Park', '555-0148', 'eve@harbor-antique.test', '19 Oak Ln', 2000, '2026-08-01', '', 'Took booth B-2 in August at the new asking rent, and E-1 the same day.');
+        $this->vendor('LEO', 'Leo', 'Marsh', '555-0150', 'leo@harbor-antique.test', '7 Birch Way', 2000, '2026-04-01', '2026-05-31', 'Left in May. Inactive once the June payout cleared.');
+        $this->vendor('GIN', 'Gina', 'Holt', '555-0152', 'gina@harbor-antique.test', '44 Mill St', 2000, '2026-09-20', '', 'Moved into C-1 in September. The desk collected the rest of that rent on October 1.');
+        $this->vendor('IRI', 'Iris', 'Chen', '555-0154', 'iris@harbor-antique.test', '3 Lake Dr', 2000, '2026-11-01', '', 'Arrives in November, after Bea leaves A-2. Resale certificate on file.');
+        $this->vendor('JON', 'Jon', 'Hale', '555-0156', 'jon@harbor-antique.test', '18 River Rd', 2000, '2026-11-01', '', 'Arrives in November for B-1. Payouts are on hold.');
+        $this->vendor('MAX', 'Max', 'Reed', '555-0158', 'max@harbor-antique.test', '9 Dock St', 2000, '2026-08-01', '', 'Took D-1 and F-1 in August. Rent on both booths was never paid.');
+        $this->vendor('NIA', 'Nia', 'Cole', '555-0160', 'nia@harbor-antique.test', '21 Wharf Ln', 2000, '2026-08-01', '', 'Took D-2 and F-2 in August. Rent on both booths was never paid.');
         $this->assign('A-1', 'ADA', '2026-04-01', '', 30000);
         $this->assign('A-2', 'BEA', '2026-04-01', '', 25000);
         $this->assign('B-2', 'DAN', '2026-04-01', '', 20000);
@@ -1036,9 +1036,9 @@ final class MallDemo
         foreach (self::SHOPPERS as $shopper) {
             $this->customers->findOrCreate($shopper['name'], $shopper['phone'], $shopper['email']);
         }
-        $this->customers->findOrCreate('Rita Moss', '555-0210', 'rita@example.com');
+        $this->customers->findOrCreate('Rita Moss', '555-0210', 'rita@harbor-antique.test');
         $this->customers->findOrCreate('Ken Hale', '555-0211', '');
-        $this->customers->findOrCreate('Julia Frost', '', 'julia@example.com');
+        $this->customers->findOrCreate('Julia Frost', '', 'julia@harbor-antique.test');
     }
 
     private function deals(): void
@@ -1155,11 +1155,11 @@ final class MallDemo
     private function waitList(): void
     {
         $people = [
-            ['Nina', 'Cole', 'nina@example.com', '555-0160', 10, 10, 'waiting', 'Wants a corner booth.', '2026-08-12 15:00:00-07'],
-            ['Omar', 'Diaz', 'omar@example.com', '555-0161', 8, 10, 'waiting', 'Called once. Still waiting.', '2026-09-02 15:00:00-07'],
-            ['Priya', 'Shah', 'priya@example.com', '555-0162', 10, 10, 'contacted', 'Tour scheduled for October.', '2026-09-18 15:00:00-07'],
-            ['Ruth', 'Kim', 'ruth@example.com', '555-0163', null, null, 'placed', 'Placed on a booth earlier in the year.', '2026-04-20 15:00:00-07'],
-            ['Sam', 'Ito', 'sam@example.com', '555-0164', 12, 12, 'declined', 'Needed a larger booth than we have.', '2026-06-01 15:00:00-07'],
+            ['Nina', 'Cole', 'nina@harbor-antique.test', '555-0160', 10, 10, 'waiting', 'Wants a corner booth.', '2026-08-12 15:00:00-07'],
+            ['Omar', 'Diaz', 'omar@harbor-antique.test', '555-0161', 8, 10, 'waiting', 'Called once. Still waiting.', '2026-09-02 15:00:00-07'],
+            ['Priya', 'Shah', 'priya@harbor-antique.test', '555-0162', 10, 10, 'contacted', 'Tour scheduled for October.', '2026-09-18 15:00:00-07'],
+            ['Ruth', 'Kim', 'ruth@harbor-antique.test', '555-0163', null, null, 'placed', 'Placed on a booth earlier in the year.', '2026-04-20 15:00:00-07'],
+            ['Sam', 'Ito', 'sam@harbor-antique.test', '555-0164', 12, 12, 'declined', 'Needed a larger booth than we have.', '2026-06-01 15:00:00-07'],
         ];
         foreach ($people as $person) {
             $saved = $this->statements->bound(

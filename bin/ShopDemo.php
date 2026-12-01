@@ -78,14 +78,14 @@ final class ShopDemo
 
     /** @var list<array{name: string, phone: string, email: string}> */
     private const SHOPPERS = [
-        ['name' => 'Helen Ward', 'phone' => '555-0201', 'email' => 'helen@example.com'],
-        ['name' => 'Marcus Lee', 'phone' => '555-0202', 'email' => 'marcus@example.com'],
-        ['name' => 'Sofia Reyes', 'phone' => '555-0203', 'email' => 'sofia@example.com'],
-        ['name' => 'Tom Briggs', 'phone' => '555-0204', 'email' => 'tom@example.com'],
-        ['name' => 'Amy Cho', 'phone' => '555-0205', 'email' => 'amy@example.com'],
-        ['name' => 'Paul Rivera', 'phone' => '555-0206', 'email' => 'paul@example.com'],
-        ['name' => 'Grace Kim', 'phone' => '555-0207', 'email' => 'grace@example.com'],
-        ['name' => 'Owen Blake', 'phone' => '555-0208', 'email' => 'owen@example.com'],
+        ['name' => 'Helen Ward', 'phone' => '555-0201', 'email' => 'helen@cedar-consign.test'],
+        ['name' => 'Marcus Lee', 'phone' => '555-0202', 'email' => 'marcus@cedar-consign.test'],
+        ['name' => 'Sofia Reyes', 'phone' => '555-0203', 'email' => 'sofia@cedar-consign.test'],
+        ['name' => 'Tom Briggs', 'phone' => '555-0204', 'email' => 'tom@cedar-consign.test'],
+        ['name' => 'Amy Cho', 'phone' => '555-0205', 'email' => 'amy@cedar-consign.test'],
+        ['name' => 'Paul Rivera', 'phone' => '555-0206', 'email' => 'paul@cedar-consign.test'],
+        ['name' => 'Grace Kim', 'phone' => '555-0207', 'email' => 'grace@cedar-consign.test'],
+        ['name' => 'Owen Blake', 'phone' => '555-0208', 'email' => 'owen@cedar-consign.test'],
     ];
 
     private readonly Statements $statements;
@@ -335,12 +335,12 @@ final class ShopDemo
 
     private function people(): void
     {
-        $this->vendor('ADA', 'Ada', 'Cole', '555-0140', 'ada.cole@example.com', '14 Cedar St', 2000, '2026-08-01', '', 'Store keeps 20 percent.');
-        $this->vendor('BEA', 'Bea', 'Ruiz', '555-0141', 'bea.ruiz@example.com', '8 Harbor Ave', 1500, '2026-08-01', '', 'Store keeps 15 percent.');
-        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@example.com', '31 Pine Rd', 2500, '2026-08-01', '', 'Store keeps 25 percent.');
-        $this->vendor('DAN', 'Dana', 'Shah', '555-0146', 'dana@example.com', '2 Elm Ct', 2000, '2026-08-01', '2026-09-30', 'Left at the end of September.');
-        $this->vendor('IRI', 'Iris', 'Chen', '555-0154', 'iris@example.com', '3 Lake Dr', 2000, '2026-08-01', '', 'Resale certificate on file.');
-        $this->vendor('JON', 'Jon', 'Hale', '555-0156', 'jon@example.com', '18 River Rd', 2000, '2026-08-01', '', 'Payouts are on hold.');
+        $this->vendor('ADA', 'Ada', 'Cole', '555-0140', 'ada.cole@cedar-consign.test', '14 Cedar St', 2000, '2026-08-01', '', 'Store keeps 20 percent.');
+        $this->vendor('BEA', 'Bea', 'Ruiz', '555-0141', 'bea.ruiz@cedar-consign.test', '8 Harbor Ave', 1500, '2026-08-01', '', 'Store keeps 15 percent.');
+        $this->vendor('CAL', 'Cal', 'Nguyen', '555-0144', 'cal@cedar-consign.test', '31 Pine Rd', 2500, '2026-08-01', '', 'Store keeps 25 percent.');
+        $this->vendor('DAN', 'Dana', 'Shah', '555-0146', 'dana@cedar-consign.test', '2 Elm Ct', 2000, '2026-08-01', '2026-09-30', 'Left at the end of September.');
+        $this->vendor('IRI', 'Iris', 'Chen', '555-0154', 'iris@cedar-consign.test', '3 Lake Dr', 2000, '2026-08-01', '', 'Resale certificate on file.');
+        $this->vendor('JON', 'Jon', 'Hale', '555-0156', 'jon@cedar-consign.test', '18 River Rd', 2000, '2026-08-01', '', 'Payouts are on hold.');
         $this->statements->change(
             'UPDATE vendors SET tax_exempt = true, tax_exempt_number = ? WHERE id = ?::uuid',
             ['RESALE-1042', $this->vendors['IRI']]
@@ -439,9 +439,9 @@ final class ShopDemo
         foreach (self::SHOPPERS as $shopper) {
             $this->customers->findOrCreate($shopper['name'], $shopper['phone'], $shopper['email']);
         }
-        $this->customers->findOrCreate('Rita Moss', '555-0210', 'rita@example.com');
+        $this->customers->findOrCreate('Rita Moss', '555-0210', 'rita@cedar-consign.test');
         $this->customers->findOrCreate('Ken Hale', '555-0211', '');
-        $this->customers->findOrCreate('Julia Frost', '', 'julia@example.com');
+        $this->customers->findOrCreate('Julia Frost', '', 'julia@cedar-consign.test');
     }
 
     private function deals(): void
