@@ -21,7 +21,7 @@ final class PlatformOperatorNoticeTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             /** @var list<string> */
             public array $errors = [];
@@ -48,7 +48,7 @@ final class PlatformOperatorNoticeTest extends TestCase
             );
             $text = file_get_contents($path);
             self::assertIsString($text);
-            self::assertStringContainsString('To: ops@example.com', $text);
+            self::assertStringContainsString('To: ops@example.test', $text);
             self::assertStringContainsString('Subject: Perfect Consign: mail delivery failed', $text);
             self::assertStringContainsString('Purpose: password reset mail was refused', $text);
             self::assertStringContainsString('SMTP status: 535', $text);
@@ -81,7 +81,7 @@ final class PlatformOperatorNoticeTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
@@ -160,7 +160,7 @@ final class PlatformOperatorNoticeTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
@@ -202,7 +202,7 @@ final class PlatformOperatorNoticeTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             /** @var list<string> */
             public array $infos = [];

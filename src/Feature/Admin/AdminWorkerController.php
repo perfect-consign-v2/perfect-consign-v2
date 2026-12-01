@@ -21,8 +21,7 @@ final class AdminWorkerController
     {
         $this->app->requireAdmin();
         $status = $this->runs->status();
-        $status['site_smtp'] = $this->jobs->siteReady();
-        $status['platform_gmail'] = $this->jobs->gmailReady();
+        $status['mail_transport'] = $this->jobs->transportName();
         $this->app->show('Feature/Admin/worker', [
             'title' => 'Mail worker',
             'status' => $status,

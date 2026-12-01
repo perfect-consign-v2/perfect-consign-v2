@@ -24,7 +24,7 @@ final class MailTestKit
     public static function resetLetter(PDO $pdo, LoggerInterface $log): ResetLetter
     {
         $statements = new Statements($pdo);
-        $mail = new OutboundMail($log);
+        $mail = new OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate());
         $notices = new PlatformOperatorNotice($log);
 
         return new ResetLetter(
@@ -44,7 +44,7 @@ final class MailTestKit
     {
         $notices = new PlatformOperatorNotice($log);
 
-        return new PlatformMailbox(new OutboundMail($log), new GmailSender($notices, $log), $notices);
+        return new PlatformMailbox(new OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices);
     }
 
     public static function letterMailbox(Statements $statements, OutboundMail $mail, ?LoggerInterface $log = null): LetterMailbox

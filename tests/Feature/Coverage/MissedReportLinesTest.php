@@ -61,9 +61,7 @@ use PerfectConsign\Shared\Http\RequestId;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Jobs\JobAttention;
 use PerfectConsign\Shared\Jobs\JobRunner;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Mail\SmtpClient;
 use PerfectConsign\Shared\Tenant\TenantRecord;
@@ -501,8 +499,7 @@ final class MissedReportLinesTest extends TestCase
                 'waiting_mail' => 0,
                 'overdue_jobs' => 0,
                 'auto_prune_days' => 30,
-                'site_smtp' => true,
-                'platform_gmail' => true,
+                'mail_transport' => 'smtp',
             ],
             'queue' => [],
             'givenUp' => [[
@@ -512,7 +509,7 @@ final class MissedReportLinesTest extends TestCase
                 'attempts' => 5,
                 'subject' => 'Sale',
                 'recipients' => 'ada@example.test',
-                'transport' => 'site SMTP',
+                'transport' => 'platform mail (smtp)',
                 'error' => 'down',
             ]],
             'runs' => [],
@@ -605,9 +602,9 @@ final class MissedReportLinesTest extends TestCase
                 return $statement;
             });
             $logger = new NullLogger();
-            $mail = new OutboundMail($logger);
+            $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
             $notice = new PlatformOperatorNotice($logger);
-            $attention = new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notice, $logger), $notice), $notice);
+            $attention = new JobAttention($pdo, $mail, $notice);
             $attention->report();
             $open = $attention->givenUp();
             self::assertSame('2026-11-01', $open[0]['subject']);
@@ -627,8 +624,7 @@ final class MissedReportLinesTest extends TestCase
         $logged->expects($this->once())->method('error')->with('job attention was not sent');
         (new ReflectionProperty(JobRunner::class, 'attention'))->setValue($runner, new JobAttention(
             $failing,
-            new OutboundMail(new NullLogger()),
-            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger()), new NullLogger()), new PlatformOperatorNotice(new NullLogger())),
+            new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate()),
             new PlatformOperatorNotice(new NullLogger()),
         ));
         (new ReflectionProperty(JobRunner::class, 'logger'))->setValue($runner, $logged);

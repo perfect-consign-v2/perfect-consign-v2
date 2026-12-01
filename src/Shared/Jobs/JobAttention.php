@@ -8,7 +8,6 @@ use PDO;
 use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Mail\MailOutbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -17,7 +16,6 @@ final class JobAttention
     public function __construct(
         private readonly PDO $pdo,
         private readonly OutboundMail $mail,
-        private readonly PlatformMailbox $platform,
         private readonly PlatformOperatorNotice $notices,
     ) {
     }
@@ -27,9 +25,12 @@ final class JobAttention
         return $this->mail->configured();
     }
 
-    public function gmailReady(): bool
+    /**
+     * The transport STALL_MAIL_TRANSPORT picks (smtp or file), or '' when mail is not set up.
+     */
+    public function transportName(): string
     {
-        return $this->platform->account() !== null;
+        return $this->mail->configured() ? (string) $this->mail->transportName() : '';
     }
 
     /**
@@ -217,11 +218,8 @@ final class JobAttention
 
     private function label(string $kind, string $mailbox, string $mailVia): string
     {
-        if ($this->usesSiteSmtp($kind)) {
+        if ($this->usesSiteSmtp($kind) || ($kind === 'outbound-mail' && $mailbox === MailOutbox::MAILBOX_PLATFORM)) {
             return $this->siteLabel();
-        }
-        if ($kind === 'outbound-mail' && $mailbox === MailOutbox::MAILBOX_PLATFORM) {
-            return $this->platformLabel();
         }
         if ($this->usesStoreMailbox($kind, $mailbox)) {
             return $this->storeLabel($mailVia);
@@ -241,11 +239,6 @@ final class JobAttention
             || ($kind === 'outbound-mail' && $mailbox === MailOutbox::MAILBOX_MALL);
     }
 
-    private function platformLabel(): string
-    {
-        return $this->gmailReady() ? 'platform Gmail' : $this->siteLabel();
-    }
-
     private function storeLabel(string $mailVia): string
     {
         return $mailVia === 'gmail' ? 'store Gmail' : $this->siteLabel();
@@ -253,6 +246,8 @@ final class JobAttention
 
     private function siteLabel(): string
     {
-        return $this->siteReady() ? 'site SMTP' : 'site SMTP missing';
+        $name = $this->transportName();
+
+        return $name !== '' ? 'platform mail (' . $name . ')' : 'platform mail is not set up';
     }
 }

@@ -7,6 +7,7 @@ namespace PerfectConsign\Feature\Pos;
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\OutboundMail;
 
 final class ReceiptEmailController
@@ -31,6 +32,7 @@ final class ReceiptEmailController
                 $tenant->displayName,
                 $this->app->getCompanyLines(),
                 $this->app->getReceiptFooter(),
+                $tenant->slug,
             );
         } catch (DatabaseRefusal $refusal) {
             $this->receipts->show($slug, $id, $this->app->catchRefusal($refusal));
@@ -38,6 +40,10 @@ final class ReceiptEmailController
             return;
         } catch (\InvalidArgumentException $error) {
             $this->receipts->show($slug, $id, $error->getMessage());
+
+            return;
+        } catch (MailDeliveryFailed) {
+            $this->receipts->show($slug, $id, 'that email address cannot get mail');
 
             return;
         } catch (\RuntimeException $error) {

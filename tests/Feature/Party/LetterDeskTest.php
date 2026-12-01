@@ -38,7 +38,7 @@ final class LetterDeskTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $logger = $this->createStub(LoggerInterface::class);
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $desk = new LetterDesk(
             $statements,
             $pdo,

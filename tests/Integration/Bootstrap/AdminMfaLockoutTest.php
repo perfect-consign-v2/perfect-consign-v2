@@ -22,7 +22,6 @@ use PerfectConsign\Feature\Signup\PlatformSettings;
 use PerfectConsign\Feature\Admin\Mfa\RecoveryCode;
 use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Shared\Http\Request;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -283,8 +282,7 @@ final class AdminMfaLockoutTest extends TestCase
             new AdminResetMail(
                 $tokens,
                 new PlatformMailbox(
-                    new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
+                    new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,

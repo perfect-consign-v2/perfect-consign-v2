@@ -125,7 +125,7 @@ final class VendorPortalTest extends WebTestCase
             'username' => $username,
             'display_name' => 'Ada ' . $code,
             'password' => 'vendor-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Vendor sign-in added.', $added);
 

@@ -38,9 +38,9 @@ BEGIN
     END;
 
     -- Account names.
-    IF platform.sign_in_account('admin', ' Boss@Example.com ', NULL, NULL) <> 'admin:boss@example.com'
-        OR platform.sign_in_account('store', 'x@example.com', mall_id, 'ada') <> 'store:' || mall_id::text || ':ada'
-        OR platform.sign_in_account('store', 'Nobody@Example.com', NULL, NULL) <> 'email:nobody@example.com' THEN
+    IF platform.sign_in_account('admin', ' Boss@Example.test ', NULL, NULL) <> 'admin:boss@example.test'
+        OR platform.sign_in_account('store', 'x@example.test', mall_id, 'ada') <> 'store:' || mall_id::text || ':ada'
+        OR platform.sign_in_account('store', 'Nobody@Example.test', NULL, NULL) <> 'email:nobody@example.test' THEN
         RAISE EXCEPTION 'the account names are wrong';
     END IF;
     BEGIN
@@ -49,7 +49,7 @@ BEGIN
     EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
     BEGIN
-        PERFORM platform.sign_in_account('admin', 'a@example.com', mall_id, NULL);
+        PERFORM platform.sign_in_account('admin', 'a@example.test', mall_id, NULL);
         RAISE EXCEPTION 'an admin with a store was named';
     EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
@@ -179,38 +179,38 @@ BEGIN
 
     -- An email that signs in nowhere is counted and refused, but nobody is told.
     FOR n IN 1..3 LOOP
-        PERFORM platform.sign_in_begin('store', 'ghost@example.com', NULL, NULL, '192.0.2.' || (20 + n)::text, 'ua', NULL);
-        PERFORM platform.sign_in_finish('store', 'ghost@example.com', NULL, NULL, '192.0.2.' || (20 + n)::text, 'ua', NULL, false, 'unknown_email');
+        PERFORM platform.sign_in_begin('store', 'ghost@example.test', NULL, NULL, '192.0.2.' || (20 + n)::text, 'ua', NULL);
+        PERFORM platform.sign_in_finish('store', 'ghost@example.test', NULL, NULL, '192.0.2.' || (20 + n)::text, 'ua', NULL, false, 'unknown_email');
     END LOOP;
-    SELECT * INTO r FROM platform.sign_in_begin('store', 'ghost@example.com', NULL, NULL, '192.0.2.30', 'ua', NULL);
+    SELECT * INTO r FROM platform.sign_in_begin('store', 'ghost@example.test', NULL, NULL, '192.0.2.30', 'ua', NULL);
     IF r.verdict <> 'locked_email' OR r.alerted THEN
         RAISE EXCEPTION 'an unknown email was not refused quietly: %', r;
     END IF;
-    PERFORM platform.sign_in_begin('store', 'ghost@example.com', NULL, NULL, '192.0.2.31', 'ua', device_a);
+    PERFORM platform.sign_in_begin('store', 'ghost@example.test', NULL, NULL, '192.0.2.31', 'ua', device_a);
     BEGIN
-        PERFORM platform.sign_in_begin('store', 'ghost2@example.com', NULL, NULL, '192.0.2.32', 'ua', NULL);
-        PERFORM platform.sign_in_finish('store', 'ghost2@example.com', NULL, NULL, '192.0.2.32', 'ua', device_a, false, 'ok');
+        PERFORM platform.sign_in_begin('store', 'ghost2@example.test', NULL, NULL, '192.0.2.32', 'ua', NULL);
+        PERFORM platform.sign_in_finish('store', 'ghost2@example.test', NULL, NULL, '192.0.2.32', 'ua', device_a, false, 'ok');
         RAISE EXCEPTION 'an unknown email signed in';
     EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
 
     -- A password reset ends the count, and only an account can be reset.
-    PERFORM platform.sign_in_begin('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL);
-    PERFORM platform.sign_in_finish('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
-    PERFORM platform.sign_in_begin('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL);
-    PERFORM platform.sign_in_finish('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
-    SELECT * INTO r FROM platform.sign_in_begin('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL);
+    PERFORM platform.sign_in_begin('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL);
+    PERFORM platform.sign_in_finish('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
+    PERFORM platform.sign_in_begin('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL);
+    PERFORM platform.sign_in_finish('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
+    SELECT * INTO r FROM platform.sign_in_begin('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL);
     IF r.verdict <> 'locked_pair' THEN
         RAISE EXCEPTION 'the admin pair limit did not refuse: %', r;
     END IF;
-    PERFORM platform.sign_in_reset('admin', 'boss@example.com', NULL, NULL, '192.0.2.41', 'ua');
-    SELECT * INTO r FROM platform.sign_in_begin('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL);
+    PERFORM platform.sign_in_reset('admin', 'boss@example.test', NULL, NULL, '192.0.2.41', 'ua');
+    SELECT * INTO r FROM platform.sign_in_begin('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL);
     IF r.verdict <> 'open' THEN
         RAISE EXCEPTION 'a password reset did not end the count: %', r;
     END IF;
-    PERFORM platform.sign_in_finish('admin', 'boss@example.com', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
+    PERFORM platform.sign_in_finish('admin', 'boss@example.test', NULL, NULL, '192.0.2.40', 'ua', NULL, false, 'wrong_password');
     BEGIN
-        PERFORM platform.sign_in_reset('store', 'ghost@example.com', NULL, NULL, '192.0.2.41', 'ua');
+        PERFORM platform.sign_in_reset('store', 'ghost@example.test', NULL, NULL, '192.0.2.41', 'ua');
         RAISE EXCEPTION 'an unknown email was reset';
     EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
@@ -240,11 +240,11 @@ BEGIN
 
     -- The clean-up: old attempts and unused devices go, recent ones stay.
     INSERT INTO platform.sign_in_attempts (attempted_at, door, account_key, client_address, user_agent, outcome, trusted_device)
-    VALUES (clock_timestamp() - interval '91 days', 'store', 'email:old@example.com', '192.0.2.60', '', 'unknown_email', false);
+    VALUES (clock_timestamp() - interval '91 days', 'store', 'email:old@example.test', '192.0.2.60', '', 'unknown_email', false);
     UPDATE platform.sign_in_devices SET last_seen_at = clock_timestamp() - interval '181 days'
     WHERE account_key = 'store:' || mall_id::text || ':ada';
     PERFORM platform.sign_in_reap();
-    IF EXISTS (SELECT 1 FROM platform.sign_in_attempts WHERE account_key = 'email:old@example.com')
+    IF EXISTS (SELECT 1 FROM platform.sign_in_attempts WHERE account_key = 'email:old@example.test')
         OR EXISTS (SELECT 1 FROM platform.sign_in_devices WHERE account_key = 'store:' || mall_id::text || ':ada') THEN
         RAISE EXCEPTION 'the clean-up kept old rows';
     END IF;
@@ -255,19 +255,19 @@ BEGIN
     -- Checks on the rows themselves.
     BEGIN
         INSERT INTO platform.sign_in_attempts (door, account_key, client_address, user_agent, outcome, trusted_device)
-        VALUES ('store', 'email:x@example.com', '', '', 'guessed', false);
+        VALUES ('store', 'email:x@example.test', '', '', 'guessed', false);
         RAISE EXCEPTION 'an unknown outcome was kept';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     BEGIN
         INSERT INTO platform.sign_in_attempts (door, account_key, client_address, user_agent, outcome, trusted_device, alerted)
-        VALUES ('store', 'email:x@example.com', '', '', 'ok', false, true);
+        VALUES ('store', 'email:x@example.test', '', '', 'ok', false, true);
         RAISE EXCEPTION 'an alert on a sign-in was kept';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     BEGIN
         INSERT INTO platform.sign_in_devices (account_key, token_hash, label)
-        VALUES ('email:x@example.com', device_b, '');
+        VALUES ('email:x@example.test', device_b, '');
         RAISE EXCEPTION 'a device for an unknown email was kept';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
@@ -280,7 +280,7 @@ BEGIN
     PERFORM platform.sign_in_finish('store', NULL, mall_id, 'ada', '192.0.2.70', 'ua', NULL, false, 'wrong_password');
     BEGIN
         INSERT INTO platform.sign_in_attempts (door, account_key, client_address, user_agent, outcome, trusted_device)
-        VALUES ('store', 'email:x@example.com', '', '', 'ok', false);
+        VALUES ('store', 'email:x@example.test', '', '', 'ok', false);
         RAISE EXCEPTION 'stall_app wrote an attempt directly';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;

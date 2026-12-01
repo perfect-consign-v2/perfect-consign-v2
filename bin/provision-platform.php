@@ -44,6 +44,8 @@ try {
     $migrator->migratePlatform();
     // Roles and platform objects tenants grant to (stall_vendor_entry, etc.).
     $migrator->migratePlatformAfter();
+    // Outside the live site mail reaches only the dev recipient list; start it with the platform admin.
+    (new \PerfectConsign\Shared\Mail\MailDevRecipients($pdo))->seedPlatformAdmin();
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
     exit(1);

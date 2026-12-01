@@ -43,7 +43,7 @@ final class PasswordResetTest extends WebTestCase
         self::assertSees('Forgot password', $login);
         $owner->signIn($slug, ProbeMall::USERNAME, ProbeMall::PASSWORD);
         $username = 'c' . bin2hex(random_bytes(4));
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $added = $owner->post('/' . $slug . '/staff', [
             'role' => 'cashier',
             'username' => $username,
@@ -62,7 +62,7 @@ final class PasswordResetTest extends WebTestCase
         self::clearMailbox();
         $guest = self::client();
         $guest->get('/forgot');
-        $unknown = $guest->post('/forgot', ['email' => 'missing-user@example.com']);
+        $unknown = $guest->post('/forgot', ['email' => 'missing-user@example.test']);
         self::assertSame(0, preg_match_all('#/reset/#', self::mailbox()));
         $known = $guest->post('/forgot', ['email' => $email]);
         self::assertSees(ResetNotice::SENT, $unknown);
@@ -90,8 +90,8 @@ final class PasswordResetTest extends WebTestCase
             'email' => $email,
         ]);
         self::assertSees('That email is already used on another sign-in.', $taken);
-        $this->moveEmail($cashier, $slug, 'cashier-next', $email, $username . '-new@example.com');
-        $cashier->signInByEmail($username . '-new@example.com', 'cashier-next');
+        $this->moveEmail($cashier, $slug, 'cashier-next', $email, $username . '-new@example.test');
+        $cashier->signInByEmail($username . '-new@example.test', 'cashier-next');
         $refused = $cashier->post('/' . $slug . '/password', [
             'current_password' => 'not-the-password',
             'password' => 'cashier-other',
@@ -111,7 +111,7 @@ final class PasswordResetTest extends WebTestCase
         ]);
         self::assertSees('Sign in', $blocked);
 
-        $cashier->signInByEmail($username . '-new@example.com', 'cashier-last');
+        $cashier->signInByEmail($username . '-new@example.test', 'cashier-last');
         $stillBlocked = $cashier->post('/' . $slug . '/staff/' . $staffId . '/password', [
             'password' => 'cashier-nope',
             'email' => $email,
@@ -151,7 +151,7 @@ final class PasswordResetTest extends WebTestCase
         self::assertSees('Choose a different password.', $same);
         $mismatch = $owner->post('/' . $slug . '/password/email', [
             'current_password' => 'not-the-password',
-            'email' => 'owner@example.com',
+            'email' => 'owner@example.test',
         ]);
         self::assertSees('That password is wrong.', $mismatch);
 
@@ -160,7 +160,7 @@ final class PasswordResetTest extends WebTestCase
             'email' => ProbeMall::EMAIL,
         ]);
         self::assertSees('That is already your sign-in email.', $unchanged);
-        $this->moveEmail($owner, $slug, ProbeMall::PASSWORD, ProbeMall::EMAIL, 'owner@example.com');
+        $this->moveEmail($owner, $slug, ProbeMall::PASSWORD, ProbeMall::EMAIL, 'owner@example.test');
         $blank = $owner->post('/' . $slug . '/password/email', [
             'current_password' => ProbeMall::PASSWORD,
             'email' => 'not-an-email',
@@ -178,9 +178,9 @@ final class PasswordResetTest extends WebTestCase
         $blocked = $owner->get('/' . $slug . '/password');
         self::assertSees('Sign in', $blocked);
 
-        $owner->signInByEmail('owner@example.com', $temporary);
+        $owner->signInByEmail('owner@example.test', $temporary);
         try {
-            $this->moveEmail($owner, $slug, $temporary, 'owner@example.com', ProbeMall::EMAIL);
+            $this->moveEmail($owner, $slug, $temporary, 'owner@example.test', ProbeMall::EMAIL);
             $owner->signInByEmail(ProbeMall::EMAIL, $temporary);
             $restored = $owner->post('/' . $slug . '/password', [
                 'current_password' => $temporary,
@@ -190,8 +190,8 @@ final class PasswordResetTest extends WebTestCase
             self::assertSees('Password updated. Sign in with your new password.', $restored);
         } catch (\Throwable $error) {
             $fix = self::client();
-            $fix->signInByEmail('owner@example.com', $temporary);
-            $this->moveEmail($fix, $slug, $temporary, 'owner@example.com', ProbeMall::EMAIL);
+            $fix->signInByEmail('owner@example.test', $temporary);
+            $this->moveEmail($fix, $slug, $temporary, 'owner@example.test', ProbeMall::EMAIL);
             $fix->signInByEmail(ProbeMall::EMAIL, $temporary);
             $fix->post('/' . $slug . '/password', [
                 'current_password' => $temporary,

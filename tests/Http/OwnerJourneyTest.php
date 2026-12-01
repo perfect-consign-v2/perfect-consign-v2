@@ -335,7 +335,7 @@ final class OwnerJourneyTest extends WebTestCase
     {
         $last = bin2hex(random_bytes(4));
         $name = 'Ada ' . $last;
-        $email = $last . '@example.com';
+        $email = $last . '@example.test';
         $fields = [
             'first_name' => 'Ada',
             'last_name' => $last,
@@ -488,12 +488,12 @@ final class OwnerJourneyTest extends WebTestCase
             'first_name' => 'Ada',
             'last_name' => $code,
             'phone' => '555-0100',
-            'email' => 'ada@example.com',
+            'email' => 'ada@example.test',
             'address' => '1 Main',
         ]);
         self::assertSees('Ada ' . $code, $created);
         self::assertSees('555-0100', $created);
-        self::assertSees('ada@example.com', $created);
+        self::assertSees('ada@example.test', $created);
         self::assertSees('Active', $created);
         $directory = $this->client->get('/' . ProbeMall::SLUG . '/vendors');
         self::assertSees($name, $directory);

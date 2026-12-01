@@ -119,7 +119,7 @@ final class OfferPageTest extends WebTestCase
             'username' => $username,
             'display_name' => 'Deal ' . $vendor['code'],
             'password' => 'vendor-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Vendor sign-in added.', $added);
 

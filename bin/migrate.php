@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 use PerfectConsign\Schema\SchemaCatalog;
 use PerfectConsign\Schema\SchemaMigrator;
+use PerfectConsign\Shared\Mail\MailDevRecipients;
 
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
@@ -48,6 +49,11 @@ try {
     if ($command === 'platform') {
         $migrator->migratePlatform();
         fwrite(STDOUT, "platform current\n");
+        // Outside the live site mail reaches only the dev recipient list; start it with the platform admin.
+        $seeded = (new MailDevRecipients($pdo))->seedPlatformAdmin();
+        if ($seeded !== null) {
+            fwrite(STDOUT, 'mail dev recipient added: ' . $seeded . "\n");
+        }
         exit(0);
     }
     if ($command === 'platform-after') {

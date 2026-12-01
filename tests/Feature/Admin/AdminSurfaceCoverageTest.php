@@ -29,7 +29,6 @@ use PerfectConsign\Shared\Http\ResponseSent;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Jobs\JobAttention;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -347,8 +346,7 @@ final class AdminSurfaceCoverageTest extends TestCase
             new AdminResetMail(
                 $tokens,
                 new PlatformMailbox(
-                    new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
+                    new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,
@@ -445,7 +443,7 @@ final class AdminSurfaceCoverageTest extends TestCase
         $logger = new NullLogger();
         $notices = new PlatformOperatorNotice($logger);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices), $logger);
     }
 
     private static function refusedBy(string $sentence): \PDOException
@@ -508,13 +506,13 @@ final class AdminSurfaceCoverageTest extends TestCase
         });
 
         $logger = new NullLogger();
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $notices = new PlatformOperatorNotice($logger);
 
         return new AdminWorkerController(
             $this->app($request, $this->adminPdo()),
             new WorkerRuns($pdo),
-            new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices), $notices),
+            new JobAttention($pdo, $mail, $notices),
         );
     }
 

@@ -64,7 +64,7 @@ final class EnvScopeTest extends TestCase
 
     public function testApplyWebLoadsOnlyWebKeys(): void
     {
-        $keys = ['STALL_SMTP_FROM', 'STALL_SOURCE_DB_PASSWORD'];
+        $keys = ['STALL_MAIL_FROM', 'STALL_SOURCE_DB_PASSWORD'];
         $before = [];
         foreach ($keys as $key) {
             $before[$key] = getenv($key);
@@ -73,10 +73,10 @@ final class EnvScopeTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'env');
         self::assertIsString($path);
         try {
-            file_put_contents($path, "STALL_SMTP_FROM=desk@example.test\nSTALL_SOURCE_DB_PASSWORD=source\n");
+            file_put_contents($path, "STALL_MAIL_FROM=desk@example.test\nSTALL_SOURCE_DB_PASSWORD=source\n");
             EnvFile::applyWeb($path);
 
-            self::assertSame('desk@example.test', getenv('STALL_SMTP_FROM'));
+            self::assertSame('desk@example.test', getenv('STALL_MAIL_FROM'));
             self::assertFalse(getenv('STALL_SOURCE_DB_PASSWORD'));
         } finally {
             unlink($path);

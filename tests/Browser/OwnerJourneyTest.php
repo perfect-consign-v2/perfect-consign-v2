@@ -180,7 +180,7 @@ final class OwnerJourneyTest extends WebTestCase
         $this->session->signIn(ProbeMall::SLUG, ProbeMall::USERNAME, ProbeMall::PASSWORD);
         $last = bin2hex(random_bytes(4));
         $name = 'Ada ' . $last;
-        $email = $last . '@example.com';
+        $email = $last . '@example.test';
         $fields = [
             'first_name' => 'Ada',
             'last_name' => $last,

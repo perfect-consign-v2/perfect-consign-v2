@@ -12,9 +12,7 @@ use PerfectConsign\Shared\Jobs\JobQueue;
 use PerfectConsign\Shared\Jobs\JobRunner;
 use PerfectConsign\Shared\Jobs\JobSchedule;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -62,7 +60,7 @@ final class JobRunnerLeaseTest extends TestCase
         };
         $quiet = new NullLogger();
         $notices = new PlatformOperatorNotice($quiet);
-        $mail = new OutboundMail($quiet);
+        $mail = new OutboundMail($quiet, new \PerfectConsign\Tests\Support\OpenMailGate());
         $runner = new JobRunner(
             $pdo,
             new JobQueue(),
@@ -70,7 +68,7 @@ final class JobRunnerLeaseTest extends TestCase
             new JobSchedule($pdo, new JobQueue(), $quiet),
             (new \ReflectionClass(JobDispatch::class))->newInstanceWithoutConstructor(),
             new WorkerRuns($pdo),
-            new JobAttention($pdo, $mail, new PlatformMailbox($mail, new GmailSender($notices, $quiet), $notices), $notices),
+            new JobAttention($pdo, $mail, $notices),
         );
 
         $runner->pass('worker-1');

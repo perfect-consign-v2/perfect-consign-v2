@@ -6,7 +6,13 @@ namespace PerfectConsign\Shared\Mail;
 
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 
-class LetterMailbox
+/**
+ * A store's mail: it goes out under the store's name, with replies going to
+ * the store's contact email (ReceiptMailSettings::sender). It leaves through
+ * the one platform transport, or the store's own Gmail account while a store
+ * still has that set up. The caller is inside the store's role.
+ */
+class LetterMailbox implements LetterSender
 {
     public function __construct(
         private readonly ReceiptMailSettings $settings,
@@ -31,26 +37,37 @@ class LetterMailbox
         return $this->mail->configured();
     }
 
+    public function sender(): SenderIdentity
+    {
+        return $this->settings->sender();
+    }
+
     public function send(
         string $to,
         string $subject,
-        string $body,
+        #[\SensitiveParameter] string $body,
         string $purpose = 'vendor letter mail was refused',
-    ): void {
+    ): ?string {
+        $sender = $this->settings->sender();
         if ($this->settings->via() === 'gmail' && !$this->mail->captured()) {
-            $this->gmail($to, $subject, $body, $purpose);
+            $held = $this->mail->holdBack($to, $subject, $body, $sender);
+            if ($held !== null) {
+                return $held;
+            }
+            $this->gmail($to, $subject, $body, $purpose, $sender);
 
-            return;
+            return null;
         }
-        $this->mail->deliver($to, $subject, $body);
+
+        return $this->mail->deliver($to, $subject, $body, $sender);
     }
 
-    private function gmail(string $to, string $subject, string $body, string $purpose): void
+    private function gmail(string $to, string $subject, string $body, string $purpose, SenderIdentity $sender): void
     {
         $account = $this->settings->gmail();
         if ($account === null) {
             throw new \RuntimeException('Gmail is not set up');
         }
-        $this->gmail->send($account, $to, $subject, $body, $purpose);
+        $this->gmail->send($account, $to, $subject, $body, $purpose, $sender);
     }
 }

@@ -6,15 +6,27 @@ namespace PerfectConsign\Shared\Mail;
 
 use Psr\Log\LoggerInterface;
 
+/**
+ * The one door every mail leaves through, the platform's and every store's.
+ * It checks the address and subject, runs the safety checks (MailGate) and
+ * hands the mail to the transport STALL_MAIL_TRANSPORT picks (MailSettings).
+ *
+ * A mail a safety check stops is not an error: deliver() returns the reason in
+ * plain words, the mail is logged, and a copy goes to STALL_MAIL_FILE when one
+ * is set. The person who caused it sees the same screen as when it is sent.
+ */
 final class OutboundMail
 {
-    public const SMTP_NOT_CONFIGURED = 'smtp is not configured';
+    public const SMTP_NOT_CONFIGURED = MailSettings::NOT_SET_UP;
 
     /** @var null|\Closure(string, string, string): void */
     private ?\Closure $delivery = null;
 
-    public function __construct(private readonly LoggerInterface $logger)
-    {
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private readonly MailGate $gate,
+        private readonly MailSettings $settings = new MailSettings(),
+    ) {
     }
 
     /**
@@ -29,134 +41,100 @@ final class OutboundMail
 
     public function configured(): bool
     {
-        return $this->settings() !== null;
+        return $this->settings->configured();
     }
 
     public function captured(): bool
     {
-        $file = getenv('STALL_MAIL_FILE');
-
-        return is_string($file) && $file !== '';
+        return $this->settings->transportName() === 'file';
     }
 
-    public function send(string $to, string $subject, string $body): void
+    public function transportName(): ?string
+    {
+        return $this->settings->transportName();
+    }
+
+    /**
+     * deliver(), with a failure logged before it is thrown again.
+     */
+    public function send(string $to, string $subject, string $body, ?SenderIdentity $sender = null): ?string
     {
         try {
-            $this->deliver($to, $subject, $body);
+            return $this->deliver($to, $subject, $body, $sender);
         } catch (MailDeliveryFailed | \InvalidArgumentException | \RuntimeException $failed) {
             $this->logger->error($failed->getMessage(), MailDeliveryFailed::context($failed));
             throw $failed;
         }
     }
 
-    public function deliver(string $to, string $subject, string $body): void
+    /**
+     * Null when the mail was handed to the transport; the reason when a safety
+     * check stopped it. Platform mail goes out as "Perfect Consign" unless a
+     * sender is named.
+     */
+    public function deliver(string $to, string $subject, string $body, ?SenderIdentity $sender = null): ?string
     {
         if ($this->delivery !== null) {
             ($this->delivery)($to, $subject, $body);
 
-            return;
+            return null;
         }
-        if ($this->unsafe($subject) || !MailAddress::deliverable($to)) {
-            throw new \InvalidArgumentException('mail was refused');
+        $message = $this->message($to, $subject, $body, $sender ?? SenderIdentity::platform());
+        $held = $this->hold($message);
+        if ($held !== null) {
+            return $held;
         }
-        $file = getenv('STALL_MAIL_FILE');
-        if (is_string($file) && $file !== '') {
-            $this->file($file, $to, $subject, $body);
+        $this->settings->transport($this->logger)->send($message);
 
-            return;
-        }
-        $this->smtp($to, $subject, $body);
-    }
-
-    private function file(string $path, string $to, string $subject, string $body): void
-    {
-        if (is_dir($path)) {
-            throw new \RuntimeException('mail file write failed');
-        }
-        $written = file_put_contents($path, 'To: ' . $to . "\nSubject: " . $subject . "\n\n" . $body . "\n", FILE_APPEND);
-        if ($written === false) {
-            throw new \RuntimeException('mail file write failed');
-        }
-    }
-
-    private function smtp(string $to, string $subject, string $body): void
-    {
-        $settings = $this->settings();
-        if ($settings === null) {
-            throw new \RuntimeException(self::SMTP_NOT_CONFIGURED);
-        }
-        try {
-            (new SmtpClient(
-                $settings['host'],
-                $settings['port'],
-                $settings['username'],
-                $settings['password'],
-                $settings['from'],
-                $this->logger,
-            ))->send($to, $subject, $body);
-        } catch (MailDeliveryFailed $failed) {
-            throw $failed;
-        } catch (\Throwable $failed) {
-            throw new \RuntimeException('smtp send failed', 0, $failed);
-        }
+        return null;
     }
 
     /**
-     * @return array{host: string, port: int, username: string, password: string, from: string}|null
+     * The safety checks alone, for a store still sending through its own Gmail
+     * account (GmailSender) until that choice is removed. Null when the mail
+     * may go; the reason, already logged and copied to the mail file, when not.
      */
-    private function settings(): ?array
+    public function holdBack(string $to, string $subject, string $body, SenderIdentity $sender): ?string
     {
-        $host = $this->text('STALL_SMTP_HOST');
-        $username = $this->text('STALL_SMTP_USERNAME');
-        $password = $this->raw('STALL_SMTP_PASSWORD');
-        $from = $this->text('STALL_SMTP_FROM');
-        if ($username === '' || $password === '' || $from === '') {
-            return null;
-        }
-        if (preg_match('/^[A-Za-z0-9.-]+$/', $host) !== 1 || !MailAddress::deliverable($from)) {
-            return null;
-        }
-        $port = $this->port();
-        if ($port === null) {
+        if ($this->delivery !== null) {
             return null;
         }
 
-        return [
-            'host' => $host,
-            'port' => $port,
-            'username' => $username,
-            'password' => $password,
-            'from' => $from,
-        ];
+        return $this->hold($this->message($to, $subject, $body, $sender));
     }
 
-    private function text(string $name): string
+    private function message(string $to, string $subject, string $body, SenderIdentity $sender): MailMessage
     {
-        return trim($this->raw($name));
+        if ($this->unsafe($subject) || !MailAddress::deliverable($to)) {
+            throw new \InvalidArgumentException('mail was refused');
+        }
+
+        return new MailMessage($to, $subject, $sender->sign($body), $sender);
     }
 
-    private function raw(string $name): string
+    private function hold(MailMessage $message): ?string
     {
-        $value = getenv($name);
-
-        return is_string($value) ? $value : '';
-    }
-
-    private function port(): ?int
-    {
-        $port = getenv('STALL_SMTP_PORT');
-        if (!is_string($port) || $port === '') {
-            return 587;
-        }
-        if (ctype_digit($port) !== true) {
+        $reason = $this->gate->refusal($message->to);
+        if ($reason === null) {
             return null;
         }
-        $number = (int) $port;
-        if ($number < 1 || $number > 65535) {
-            return null;
+        $this->logger->info('mail was not sent', [
+            'reason' => $reason,
+            'to' => $message->to,
+            'subject' => $message->subject,
+        ]);
+        $file = $this->settings->noteFile();
+        if ($file !== null) {
+            try {
+                $file->note($message, $reason);
+            } catch (\RuntimeException $error) {
+                $this->logger->warning('a stopped mail could not be copied to the mail file', [
+                    'message' => $error->getMessage(),
+                ]);
+            }
         }
 
-        return $number;
+        return $reason;
     }
 
     private function unsafe(string $value): bool

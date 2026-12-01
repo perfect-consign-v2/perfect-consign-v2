@@ -18,7 +18,7 @@ final class MailAttemptPermanentTest extends TestCase
     public function testAPermanentRefusalIsMarkedAndATemporaryOneIsRethrown(): void
     {
         $logger = new NullLogger();
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $bounce = new MailBounce(new class(new PDO('sqlite::memory:')) extends Statements {
             public function __construct(PDO $pdo)
             {
@@ -32,13 +32,13 @@ final class MailAttemptPermanentTest extends TestCase
         $mail->useDelivery(static function (): void {
             throw new MailDeliveryFailed(550, 'rcpt');
         });
-        MailAttempt::send($mail, $bounce, $logger, 'ada@example.test', 'Hello', 'Body');
+        MailAttempt::send($mail, $bounce, $logger, 'ada@example.test', 'Hello', 'Body', \PerfectConsign\Shared\Mail\SenderIdentity::platform());
 
         $mail->useDelivery(static function (): void {
             throw new MailDeliveryFailed(450, 'rcpt');
         });
         try {
-            MailAttempt::send($mail, $bounce, $logger, 'ada@example.test', 'Hello', 'Body');
+            MailAttempt::send($mail, $bounce, $logger, 'ada@example.test', 'Hello', 'Body', \PerfectConsign\Shared\Mail\SenderIdentity::platform());
             self::fail('a temporary refusal was kept');
         } catch (MailDeliveryFailed $error) {
             self::assertFalse($error->permanent());

@@ -565,9 +565,9 @@ final class SurvivorPinsTest extends TestCase
             }
             if (str_contains($sql, 'vendor_letter_copies')) {
                 return [
-                    ['name' => 'Ada', 'email' => 'ada@example.com', 'sent_at' => '2026-06-01 12:01:00', 'email_bounced' => false],
-                    ['name' => 'Bea', 'email' => 'bea@example.com', 'sent_at' => '', 'email_bounced' => true],
-                    ['name' => 'Cal', 'email' => 'cal@example.com', 'sent_at' => null, 'email_bounced' => false],
+                    ['name' => 'Ada', 'email' => 'ada@example.test', 'sent_at' => '2026-06-01 12:01:00', 'email_bounced' => false],
+                    ['name' => 'Bea', 'email' => 'bea@example.test', 'sent_at' => '', 'email_bounced' => true],
+                    ['name' => 'Cal', 'email' => 'cal@example.test', 'sent_at' => null, 'email_bounced' => false],
                 ];
             }
 
@@ -617,26 +617,26 @@ final class SurvivorPinsTest extends TestCase
             'platform',
             'platform',
             'password reset mail was refused',
-            'owner@example.com',
+            'owner@example.test',
             'Reset your password',
             "Open this link\n",
         );
         $notices = new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log);
-        $outbound = new \PerfectConsign\Shared\Mail\OutboundMail($log);
+        $outbound = new \PerfectConsign\Shared\Mail\OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate());
         $job = new \PerfectConsign\Shared\Jobs\OutboundMailJob(
             $outbox,
             $this->createStub(LetterMailbox::class),
             new \PerfectConsign\Shared\Mail\PlatformMailbox(
                 $outbound,
-                new \PerfectConsign\Shared\Mail\GmailSender($notices, $log),
                 $notices,
             ),
+            new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
         );
         try {
             $job->send($id);
             $text = file_get_contents($path);
             self::assertIsString($text);
-            self::assertStringContainsString('To: owner@example.com', $text);
+            self::assertStringContainsString('To: owner@example.test', $text);
             $row = $outbox->open($id);
             self::assertNotNull($row);
             self::assertNotSame('', $row['sent_at']);
@@ -703,14 +703,14 @@ final class SurvivorPinsTest extends TestCase
         $statements->method('rows')->willReturn([
             ['receipt_mail_via' => 'gmail', 'gmail_address' => 'shop@gmail.com', 'gmail_app_password' => null],
         ]);
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
         try {
             self::assertTrue($box->ready());
-            $box->send('ada@example.com', 'Hello', 'Body');
+            $box->send('ada@example.test', 'Hello', 'Body');
             $text = file_get_contents($path);
             self::assertIsString($text);
-            self::assertStringContainsString('To: ada@example.com', $text);
+            self::assertStringContainsString('To: ada@example.test', $text);
         } finally {
             if (is_string($previous) && $previous !== '') {
                 putenv('STALL_MAIL_FILE=' . $previous);
@@ -734,21 +734,21 @@ final class SurvivorPinsTest extends TestCase
         $statements->method('rows')->willReturn([
             ['receipt_mail_via' => 'server', 'gmail_address' => '', 'gmail_app_password' => null],
         ]);
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
         try {
             putenv('STALL_MAIL_FILE');
             try {
-                $box->send('ada@example.com', 'Hello', 'Body');
+                $box->send('ada@example.test', 'Hello', 'Body');
                 self::fail('server mail sent without a mailbox');
             } catch (\RuntimeException $error) {
                 self::assertSame(OutboundMail::SMTP_NOT_CONFIGURED, $error->getMessage());
             }
             putenv('STALL_MAIL_FILE=' . $path);
-            $box->send('ada@example.com', 'Hello', 'Body');
+            $box->send('ada@example.test', 'Hello', 'Body');
             $text = file_get_contents($path);
             self::assertIsString($text);
-            self::assertStringContainsString('To: ada@example.com', $text);
+            self::assertStringContainsString('To: ada@example.test', $text);
         } finally {
             if (is_string($previous) && $previous !== '') {
                 putenv('STALL_MAIL_FILE=' . $previous);
@@ -763,7 +763,7 @@ final class SurvivorPinsTest extends TestCase
 
     public function testOutboundMailKnowsWhenItIsConfigured(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousHost = getenv('STALL_SMTP_HOST');
         try {

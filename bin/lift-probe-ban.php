@@ -6,7 +6,7 @@ declare(strict_types=1);
  * List probe bans, or lift one from the server shell when the admin page cannot be reached.
  *
  *   php bin/lift-probe-ban.php
- *   php bin/lift-probe-ban.php 203.0.113.7 admin@example.com
+ *   php bin/lift-probe-ban.php 203.0.113.7 admin@example.test
  *
  * The admin email names who lifted it in the admin audit, the same as the Lift ban button.
  */

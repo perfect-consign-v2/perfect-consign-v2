@@ -123,8 +123,8 @@ final class PasswordRequestTest extends TestCase
             'gmail_address' => 'shop@gmail.com',
             'gmail_app_password' => '',
         ]));
-        $fitted = str_repeat('a', 195) . '@b.co';
-        $longer = str_repeat('a', 196) . '@b.co';
+        $fitted = str_repeat('a', 193) . '@b.test';
+        $longer = str_repeat('a', 194) . '@b.test';
         self::assertSame(200, strlen($fitted));
         self::assertSame(201, strlen($longer));
         self::assertSame($fitted, $address->invoke($accounts, $fitted));

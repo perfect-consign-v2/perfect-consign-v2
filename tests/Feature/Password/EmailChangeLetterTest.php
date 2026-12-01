@@ -77,6 +77,7 @@ final class EmailChangeLetterTest extends TestCase
             new DatabaseRole($pdo),
             new AccountMailbox($store, MailTestKit::platformMailbox($logger)),
             $logger,
+            new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($pdo), new \Psr\Log\NullLogger()),
         );
     }
 

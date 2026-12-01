@@ -388,10 +388,10 @@ final class PosMissLinesTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $settings = new RoutedStatements($this->createStub(PDO::class));
         $mailbox = new ReadyMailbox($logger, $settings);
-        $mailer = new ReceiptMailer(new ReceiptMailSettings($settings), $mailbox, new ReceiptLetter());
+        $mailer = new ReceiptMailer(new ReceiptMailSettings($settings), $mailbox, new ReceiptLetter(), new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($this->createStub(\PDO::class)), new \Psr\Log\NullLogger()));
         $receipt = $this->mailReceipt();
         try {
-            $mailer->send($receipt, 'not-an-email', 'Gap', [], '');
+            $mailer->send($receipt, 'not-an-email', 'Gap', [], '', 'mall');
             self::fail('a bad address must be refused');
         } catch (\InvalidArgumentException $error) {
             self::assertStringContainsString('email', $error->getMessage());
@@ -403,7 +403,7 @@ final class PosMissLinesTest extends TestCase
             'gmail_app_password' => '',
         ]]];
         try {
-            $mailer->send($receipt, 'ada@example.test', 'Gap', [], '');
+            $mailer->send($receipt, 'ada@example.test', 'Gap', [], '', 'mall');
             self::fail('gmail must be refused');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Gmail is not set up', $error->getMessage());
@@ -414,13 +414,13 @@ final class PosMissLinesTest extends TestCase
             'gmail_app_password' => '',
         ]]];
         try {
-            $mailer->send($receipt, 'ada@example.test', 'Gap', [], '');
+            $mailer->send($receipt, 'ada@example.test', 'Gap', [], '', 'mall');
             self::fail('smtp must be refused');
         } catch (\RuntimeException $error) {
             self::assertSame(OutboundMail::SMTP_NOT_CONFIGURED, $error->getMessage());
         }
         $mailbox->open = true;
-        $mailer->send($receipt, 'ada@example.test', 'Gap', ['Gap'], '');
+        $mailer->send($receipt, 'ada@example.test', 'Gap', ['Gap'], '', 'mall');
 
         $door = $this->door('POST', '/' . MallDoor::SLUG . '/pos/receipt/' . MallDoor::JOURNAL . '/email', [], [
             'csrf' => 'csrf-token',

@@ -1910,7 +1910,22 @@ CREATE TABLE platform.mail_outbox (
     body text NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     sent_at timestamp with time zone,
+    tries integer DEFAULT 0 NOT NULL,
+    first_failed_at timestamp with time zone,
+    last_error text,
+    closed_at timestamp with time zone,
+    closed_reason text,
     CONSTRAINT mail_outbox_pkey PRIMARY KEY (id),
+    CONSTRAINT mail_outbox_tries_chk CHECK ((tries >= 0)),
+    CONSTRAINT mail_outbox_last_error_chk CHECK (((last_error IS NULL) OR (char_length(last_error) <= 500))),
+    CONSTRAINT mail_outbox_closed_chk CHECK ((((closed_at IS NULL) AND (closed_reason IS NULL))
+        OR ((closed_at IS NOT NULL) AND (sent_at IS NULL) AND (closed_reason = ANY (ARRAY[
+            'test address, not sent'::text,
+            'on the do-not-send list, not sent'::text,
+            'not on the dev recipient list, not sent'::text,
+            'refused by the receiving mail server, not sent'::text,
+            'kept failing until the retry time ran out, not sent'::text
+        ]))))),
     CONSTRAINT mail_outbox_tenant_chk CHECK (((tenant = btrim(tenant)) AND (tenant ~ '^[a-z][a-z0-9-]{0,62}$'::text))),
     CONSTRAINT mail_outbox_mailbox_chk CHECK ((mailbox = ANY (ARRAY['mall'::text, 'platform'::text]))),
     CONSTRAINT mail_outbox_purpose_chk CHECK (((purpose = btrim(purpose)) AND (char_length(purpose) >= 1) AND (char_length(purpose) <= 64))),
@@ -1921,7 +1936,7 @@ CREATE TABLE platform.mail_outbox (
 
 CREATE INDEX mail_outbox_waiting
     ON platform.mail_outbox (created_at)
-    WHERE (sent_at IS NULL);
+    WHERE ((sent_at IS NULL) AND (closed_at IS NULL));
 
 ALTER TABLE platform.jobs DROP CONSTRAINT jobs_kind_chk;
 ALTER TABLE platform.jobs ADD CONSTRAINT jobs_kind_chk CHECK (kind = ANY (ARRAY[
@@ -1940,8 +1955,10 @@ CREATE UNIQUE INDEX jobs_tenant_kind_day_key
     ON platform.jobs USING btree (tenant, kind, ((payload ->> 'date'::text)))
     WHERE (((payload ->> 'letter'::text) IS NULL) AND ((payload ->> 'mail'::text) IS NULL));
 
+-- One job per try of one mail. The first try has no 'try' key; each retry
+-- that platform.retry_outbound_mail files names its try number.
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_tenant_kind_mail_key
-    ON platform.jobs USING btree (tenant, kind, ((payload ->> 'mail'::text)))
+    ON platform.jobs USING btree (tenant, kind, ((payload ->> 'mail'::text)), (COALESCE((payload ->> 'try'::text), '0'::text)))
     WHERE ((payload ->> 'mail'::text) IS NOT NULL);
 
 CREATE FUNCTION platform.file_outbound_mail(
@@ -2011,7 +2028,7 @@ BEGIN
         jsonb_build_object('date', today, 'mail', mail_id::text),
         clock_timestamp()
     )
-    ON CONFLICT (tenant, kind, (payload ->> 'mail')) WHERE ((payload ->> 'mail') IS NOT NULL) DO NOTHING;
+    ON CONFLICT (tenant, kind, (payload ->> 'mail'), (COALESCE(payload ->> 'try', '0'))) WHERE ((payload ->> 'mail') IS NOT NULL) DO NOTHING;
     RETURN mail_id;
 END;
 $_$;
@@ -2818,7 +2835,7 @@ BEGIN
                       SELECT 1
                       FROM platform.mail_outbox AS mail
                       WHERE mail.id::text = j.payload ->> 'mail'
-                        AND mail.sent_at IS NOT NULL
+                        AND (mail.sent_at IS NOT NULL OR mail.closed_at IS NOT NULL)
                   )
               )
             ORDER BY j.run_at, j.id
@@ -2837,7 +2854,7 @@ BEGIN
                       SELECT 1
                       FROM platform.mail_outbox AS mail
                       WHERE mail.id::text = j.payload ->> 'mail'
-                        AND mail.sent_at IS NOT NULL
+                        AND (mail.sent_at IS NOT NULL OR mail.closed_at IS NOT NULL)
                   )
               )
             ORDER BY j.run_at, j.id
@@ -3048,7 +3065,9 @@ ALTER TABLE platform.admin_audit
         'probe_ban_lift'::text,
         'store.ready'::text,
         'store.signup_resend'::text,
-        'store.signup_discard'::text
+        'store.signup_discard'::text,
+        'mail.dev_recipient_add'::text,
+        'mail.dev_recipient_remove'::text
     ]));
 
 
@@ -4011,7 +4030,12 @@ BEGIN
         'platform.latest_owner_backup(uuid), '
         'platform.record_owner_backup(uuid, uuid, bigint, text), '
         'platform.expire_password_resets(uuid, text, uuid), '
-        'platform.overdue_jobs(text) TO %I',
+        'platform.overdue_jobs(text), '
+        'platform.store_mail_name(text), '
+        'platform.mail_refusal(text, boolean), '
+        'platform.suppress_mail_address(text, text, text), '
+        'platform.retry_outbound_mail(uuid, text), '
+        'platform.close_outbound_mail(uuid, text) TO %I',
         poster
     );
 END;
@@ -4066,6 +4090,13 @@ BEGIN
     END IF;
     IF NOT has_function_privilege(poster, 'platform.overdue_jobs(text)', 'EXECUTE') THEN
         missing := array_append(missing, 'EXECUTE ON platform.overdue_jobs'::text);
+    END IF;
+    IF NOT has_function_privilege(poster, 'platform.store_mail_name(text)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.mail_refusal(text, boolean)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.suppress_mail_address(text, text, text)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.retry_outbound_mail(uuid, text)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.close_outbound_mail(uuid, text)', 'EXECUTE') THEN
+        missing := array_append(missing, 'EXECUTE ON the mail safety functions'::text);
     END IF;
     IF cardinality(missing) > 0 THEN
         RAISE EXCEPTION 'poster role % is missing %', poster, array_to_string(missing, ', ')
@@ -4443,7 +4474,8 @@ RETURNS TABLE (
     address text,
     subject text,
     body text,
-    sent_at timestamp with time zone
+    sent_at timestamp with time zone,
+    closed_at timestamp with time zone
 )
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -4453,7 +4485,8 @@ DECLARE
 BEGIN
     caller := platform.mail_caller_slug();
     RETURN QUERY
-    SELECT mail.id, mail.tenant, mail.mailbox, mail.purpose, mail.address, mail.subject, mail.body, mail.sent_at
+    SELECT mail.id, mail.tenant, mail.mailbox, mail.purpose, mail.address, mail.subject, mail.body, mail.sent_at,
+           mail.closed_at
     FROM platform.mail_outbox AS mail
     WHERE mail.id = p_id
       AND (caller IS NULL OR (mail.tenant = caller AND mail.mailbox = 'mall'));
@@ -4474,6 +4507,7 @@ BEGIN
     SET sent_at = clock_timestamp()
     WHERE mail.id = p_id
       AND mail.sent_at IS NULL
+      AND mail.closed_at IS NULL
       AND (caller IS NULL OR (mail.tenant = caller AND mail.mailbox = 'mall'));
     RETURN FOUND;
 END;
@@ -4496,7 +4530,7 @@ CREATE FUNCTION platform.job_open(job platform.jobs) RETURNS boolean
                 SELECT 1
                 FROM platform.mail_outbox AS mail
                 WHERE mail.id::text = job.payload ->> 'mail'
-                  AND mail.sent_at IS NOT NULL
+                  AND (mail.sent_at IS NOT NULL OR mail.closed_at IS NOT NULL)
             )
         );
 $$;
@@ -4987,3 +5021,291 @@ REVOKE ALL ON FUNCTION platform.owners_expire_password_resets() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.admins_expire_password_resets() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.owners_refuse_staff_username() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform.expire_password_resets(uuid, text, uuid) TO stall_app;
+
+
+-- One platform mail system: the safety lists every send checks, and the rules
+-- for trying a failed mail again.
+--
+-- Every mail is checked in this order before it is handed to the mail server:
+-- a test address (platform.mail_reserved_domains), then the do-not-send list
+-- (platform.mail_suppressions), then, outside the live site only, the list of
+-- real people who may get mail (platform.mail_dev_recipients). A mail stopped
+-- by a check is recorded as not sent; it is never a bounce or an error the
+-- person sees.
+
+-- Domains and endings that never receive mail, on any site (RFC 2606 and
+-- RFC 6761). A name matches itself and every name that ends in it.
+CREATE TABLE platform.mail_reserved_domains (
+    domain text NOT NULL,
+    note text NOT NULL,
+    CONSTRAINT mail_reserved_domains_pkey PRIMARY KEY (domain),
+    CONSTRAINT mail_reserved_domains_domain_chk CHECK (((domain = lower(btrim(domain)))
+        AND (domain ~ '^[a-z0-9-]+(\.[a-z0-9-]+)*$'::text)
+        AND (char_length(domain) <= 200))),
+    CONSTRAINT mail_reserved_domains_note_chk CHECK (((note = btrim(note)) AND (char_length(note) >= 1) AND (char_length(note) <= 200)))
+);
+
+INSERT INTO platform.mail_reserved_domains (domain, note) VALUES
+    ('test', 'Kept for testing (RFC 2606).'),
+    ('example', 'Kept for examples (RFC 2606).'),
+    ('invalid', 'Kept for names that can never work (RFC 2606).'),
+    ('localhost', 'Kept for the local computer (RFC 2606).'),
+    ('example.com', 'Kept for examples (RFC 2606).'),
+    ('example.net', 'Kept for examples (RFC 2606).'),
+    ('example.org', 'Kept for examples (RFC 2606).');
+
+-- Addresses mail is never sent to again: the receiving server refused them
+-- (bounce), the person marked mail as spam (complaint), or the platform admin
+-- added them by hand (manual).
+CREATE TABLE platform.mail_suppressions (
+    address text NOT NULL,
+    reason text NOT NULL,
+    source text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT mail_suppressions_pkey PRIMARY KEY (address),
+    CONSTRAINT mail_suppressions_address_chk CHECK (((address = lower(btrim(address))) AND (char_length(address) <= 200) AND (address ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
+    CONSTRAINT mail_suppressions_reason_chk CHECK ((reason = ANY (ARRAY['bounce'::text, 'complaint'::text, 'manual'::text]))),
+    CONSTRAINT mail_suppressions_source_chk CHECK (((source = btrim(source)) AND (char_length(source) >= 1) AND (char_length(source) <= 200)))
+);
+
+-- Outside the live site (APP_ENV is not production), mail goes only to these
+-- real addresses. The live site ignores this list. bin/mail-dev-recipient.php
+-- manages it; the platform admin address is added when the platform is set up.
+CREATE TABLE platform.mail_dev_recipients (
+    address text NOT NULL,
+    added_by text NOT NULL,
+    added_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    note text,
+    CONSTRAINT mail_dev_recipients_pkey PRIMARY KEY (address),
+    CONSTRAINT mail_dev_recipients_address_chk CHECK (((address = lower(btrim(address))) AND (char_length(address) <= 200) AND (address ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
+    CONSTRAINT mail_dev_recipients_added_by_chk CHECK (((added_by = btrim(added_by)) AND (char_length(added_by) >= 1) AND (char_length(added_by) <= 200))),
+    CONSTRAINT mail_dev_recipients_note_chk CHECK (((note IS NULL) OR ((note = btrim(note)) AND (char_length(note) >= 1) AND (char_length(note) <= 200))))
+);
+
+-- How a mail that failed for a passing reason is tried again. The wait before
+-- each new try is the next step of retry_after_minutes; the last step repeats.
+-- A mail still failing give_up_after_hours after it was written is given up.
+-- The platform admin is told once mail has been failing for alert_after_minutes.
+CREATE TABLE platform.mail_rules (
+    id boolean DEFAULT true NOT NULL,
+    retry_after_minutes integer[] NOT NULL,
+    give_up_after_hours integer NOT NULL,
+    alert_after_minutes integer NOT NULL,
+    CONSTRAINT mail_rules_pkey PRIMARY KEY (id),
+    CONSTRAINT mail_rules_one_row_chk CHECK (id),
+    CONSTRAINT mail_rules_retry_chk CHECK (((cardinality(retry_after_minutes) >= 1)
+        AND (cardinality(retry_after_minutes) <= 20)
+        AND (array_position(retry_after_minutes, NULL) IS NULL)
+        AND (1 <= ALL (retry_after_minutes))
+        AND (1440 >= ALL (retry_after_minutes)))),
+    CONSTRAINT mail_rules_give_up_chk CHECK (((give_up_after_hours >= 1) AND (give_up_after_hours <= 168))),
+    CONSTRAINT mail_rules_alert_chk CHECK (((alert_after_minutes >= 1) AND (alert_after_minutes <= 1440)))
+);
+
+INSERT INTO platform.mail_rules (id, retry_after_minutes, give_up_after_hours, alert_after_minutes)
+VALUES (true, ARRAY[1, 2, 5, 10, 15, 30, 60], 72, 15);
+
+-- True when the address ends in a reserved domain.
+CREATE FUNCTION platform.mail_address_reserved(p_address text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM platform.mail_reserved_domains AS reserved
+        WHERE lower(substring(btrim(p_address) FROM '@([^@]*)$')) = reserved.domain
+           OR right(lower(substring(btrim(p_address) FROM '@([^@]*)$')), char_length(reserved.domain) + 1)
+              = '.' || reserved.domain
+    );
+$$;
+
+-- Why a mail to this address must not be sent, in plain words, or NULL when
+-- it may go. p_production is true only on the live site.
+CREATE FUNCTION platform.mail_refusal(p_address text, p_production boolean) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    wanted text;
+BEGIN
+    IF p_address IS NULL OR p_production IS NULL THEN
+        RAISE EXCEPTION 'the mail check needs an address and the site'
+            USING ERRCODE = '22023';
+    END IF;
+    wanted := lower(btrim(p_address));
+    IF platform.mail_address_reserved(wanted) THEN
+        RETURN 'test address, not sent';
+    END IF;
+    IF EXISTS (SELECT 1 FROM platform.mail_suppressions AS kept WHERE kept.address = wanted) THEN
+        RETURN 'on the do-not-send list, not sent';
+    END IF;
+    IF NOT p_production
+        AND NOT EXISTS (SELECT 1 FROM platform.mail_dev_recipients AS allowed WHERE allowed.address = wanted) THEN
+        RETURN 'not on the dev recipient list, not sent';
+    END IF;
+    RETURN NULL;
+END;
+$_$;
+
+-- Puts an address on the do-not-send list. A store's poster may only record a
+-- bounce its own mail met; it never adds a complaint or a manual entry.
+CREATE FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    poster text;
+BEGIN
+    poster := nullif(current_setting('role', true), 'none');
+    IF poster ~ '^(stall_poster|poster_[0-9a-f]{32})$' AND p_reason IS DISTINCT FROM 'bounce' THEN
+        RAISE EXCEPTION 'a store may only record a bounce'
+            USING ERRCODE = '42501';
+    END IF;
+    INSERT INTO platform.mail_suppressions (address, reason, source)
+    VALUES (lower(btrim(p_address)), p_reason, left(btrim(p_source), 200))
+    ON CONFLICT (address) DO NOTHING;
+END;
+$_$;
+
+-- The name a store's mail goes out under. A poster session always gets the
+-- store it acts for, whatever schema it names; any other session (the worker,
+-- the web role before it takes a store's role) names the store's schema, as
+-- in store_mail_name(current_schema()). Store names are not secret: the web
+-- role reads platform.tenants already.
+CREATE FUNCTION platform.store_mail_name(p_schema text) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    found text;
+    poster_store uuid;
+BEGIN
+    poster_store := platform.poster_tenant();
+    SELECT tenants.display_name INTO found
+    FROM platform.tenants AS tenants
+    WHERE (poster_store IS NOT NULL AND tenants.id = poster_store)
+       OR (poster_store IS NULL AND tenants.schema_name = p_schema);
+    IF found IS NULL OR btrim(found) = '' THEN
+        RAISE EXCEPTION 'the store mail has no store name'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN found;
+END;
+$_$;
+
+-- Stops trying a mail that was not sent on purpose: a safety check stopped it,
+-- or the receiving server refused the address.
+CREATE FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    caller text;
+BEGIN
+    caller := platform.mail_caller_slug();
+    UPDATE platform.mail_outbox AS mail
+    SET closed_at = clock_timestamp(),
+        closed_reason = p_reason
+    WHERE mail.id = p_id
+      AND mail.sent_at IS NULL
+      AND mail.closed_at IS NULL
+      AND (caller IS NULL OR (mail.tenant = caller AND mail.mailbox = 'mall'));
+    RETURN FOUND;
+END;
+$_$;
+
+-- Records a try that failed for a passing reason (the mail server could not be
+-- reached, timed out, or said to try later). Files the next try by
+-- platform.mail_rules, or gives the mail up once its time has run out.
+-- alert is true once mail has been failing longer than alert_after_minutes.
+CREATE FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text)
+RETURNS TABLE (gave_up boolean, alert boolean, next_try_at timestamp with time zone)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    caller text;
+    rules platform.mail_rules%ROWTYPE;
+    mail platform.mail_outbox%ROWTYPE;
+    now_at timestamp with time zone := clock_timestamp();
+    wait_minutes integer;
+BEGIN
+    caller := platform.mail_caller_slug();
+    SELECT * INTO rules FROM platform.mail_rules AS found_rules WHERE found_rules.id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'the mail rules are missing'
+            USING ERRCODE = '55000';
+    END IF;
+    SELECT * INTO mail
+    FROM platform.mail_outbox AS outbox
+    WHERE outbox.id = p_id
+      AND outbox.sent_at IS NULL
+      AND outbox.closed_at IS NULL
+      AND (caller IS NULL OR (outbox.tenant = caller AND outbox.mailbox = 'mall'))
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'the mail is missing'
+            USING ERRCODE = '42704';
+    END IF;
+    mail.tries := mail.tries + 1;
+    mail.first_failed_at := COALESCE(mail.first_failed_at, now_at);
+    mail.last_error := left(COALESCE(nullif(btrim(p_error), ''), 'the mail could not be sent'), 500);
+    gave_up := now_at >= mail.created_at + make_interval(hours => rules.give_up_after_hours);
+    alert := now_at >= mail.first_failed_at + make_interval(mins => rules.alert_after_minutes);
+    IF gave_up THEN
+        UPDATE platform.mail_outbox AS outbox
+        SET tries = mail.tries,
+            first_failed_at = mail.first_failed_at,
+            last_error = mail.last_error,
+            closed_at = now_at,
+            closed_reason = 'kept failing until the retry time ran out, not sent'
+        WHERE outbox.id = mail.id;
+        next_try_at := NULL;
+        RETURN NEXT;
+        RETURN;
+    END IF;
+    wait_minutes := rules.retry_after_minutes[least(mail.tries, cardinality(rules.retry_after_minutes))];
+    next_try_at := now_at + make_interval(mins => wait_minutes);
+    UPDATE platform.mail_outbox AS outbox
+    SET tries = mail.tries,
+        first_failed_at = mail.first_failed_at,
+        last_error = mail.last_error
+    WHERE outbox.id = mail.id;
+    INSERT INTO platform.jobs (tenant, kind, payload, run_at, error)
+    VALUES (
+        mail.tenant,
+        'outbound-mail',
+        jsonb_build_object(
+            'date', to_char((now_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD'),
+            'mail', mail.id::text,
+            'try', mail.tries::text
+        ),
+        next_try_at,
+        mail.last_error
+    )
+    ON CONFLICT (tenant, kind, (payload ->> 'mail'), (COALESCE(payload ->> 'try', '0'))) WHERE ((payload ->> 'mail') IS NOT NULL) DO NOTHING;
+    RETURN NEXT;
+END;
+$_$;
+
+REVOKE ALL ON TABLE platform.mail_reserved_domains FROM PUBLIC;
+REVOKE ALL ON TABLE platform.mail_suppressions FROM PUBLIC;
+REVOKE ALL ON TABLE platform.mail_dev_recipients FROM PUBLIC;
+REVOKE ALL ON TABLE platform.mail_rules FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.mail_address_reserved(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.mail_refusal(text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.suppress_mail_address(text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.store_mail_name(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.close_outbound_mail(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.retry_outbound_mail(uuid, text) FROM PUBLIC;
+
+-- The web role and the worker check every send and record bounces through the
+-- functions. Only the worker tries a mail again or closes it. Nobody but the
+-- database owner writes the lists (bin/mail-dev-recipient.php for the dev
+-- recipient list; platform setup adds the platform admin address).
+GRANT SELECT ON TABLE platform.mail_rules TO stall_app, stall_worker;
+GRANT EXECUTE ON FUNCTION platform.mail_refusal(text, boolean) TO stall_app, stall_worker, stall_poster;
+GRANT EXECUTE ON FUNCTION platform.suppress_mail_address(text, text, text) TO stall_app, stall_worker, stall_poster;
+GRANT EXECUTE ON FUNCTION platform.store_mail_name(text) TO stall_app, stall_worker, stall_poster;
+GRANT EXECUTE ON FUNCTION platform.close_outbound_mail(uuid, text) TO stall_worker, stall_poster;
+GRANT EXECUTE ON FUNCTION platform.retry_outbound_mail(uuid, text) TO stall_worker, stall_poster;

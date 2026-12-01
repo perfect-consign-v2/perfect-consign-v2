@@ -69,13 +69,13 @@ final class VendorDraftTest extends TestCase
             self::assertSame('that phone is too long', $error->getMessage());
         }
         try {
-            $this->draft(['email' => str_repeat('a', 196) . '@b.co'])->values();
+            $this->draft(['email' => str_repeat('a', 194) . '@b.test'])->values();
             self::fail('a long email was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('that email is not an email address', $error->getMessage());
         }
-        $values = $this->draft(['email' => 'a@b.co'])->values();
-        self::assertSame('a@b.co', $values[4]);
+        $values = $this->draft(['email' => 'a@b.test'])->values();
+        self::assertSame('a@b.test', $values[4]);
         try {
             $this->draft(['address' => str_repeat('a', 201)])->values();
             self::fail('a long address was accepted');
@@ -86,7 +86,7 @@ final class VendorDraftTest extends TestCase
 
     public function testTheLimitItselfIsAccepted(): void
     {
-        $email = str_repeat('a', 195) . '@b.co';
+        $email = str_repeat('a', 193) . '@b.test';
         $values = $this->draft([
             'phone' => str_repeat('5', 40),
             'email' => $email,

@@ -33,7 +33,7 @@ final class StaffManagerCoverageTest extends WebTestCase
             'display_name' => 'Manager',
             'username' => $username,
             'password' => 'short',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('at least 8 characters', $refused);
         $added = $this->client->post('/' . self::SLUG . '/staff', [
@@ -41,7 +41,7 @@ final class StaffManagerCoverageTest extends WebTestCase
             'display_name' => 'Manager',
             'username' => $username,
             'password' => 'manager-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Manager added.', $added);
         $id = $this->match(
@@ -50,17 +50,17 @@ final class StaffManagerCoverageTest extends WebTestCase
         );
         $saved = $this->client->post('/' . self::SLUG . '/staff/' . $id . '/manager-password', [
             'password' => 'manager-next',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Manager password saved.', $saved);
         $missing = $this->client->post('/' . self::SLUG . '/staff/00000000-0000-7000-8000-000000000099/manager-password', [
             'password' => 'manager-next',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Choose a manager.', $missing);
 
         $this->client->post('/' . self::SLUG . '/logout', []);
-        $asManager = $this->client->signInByEmail($username . '@example.com', 'manager-next');
+        $asManager = $this->client->signInByEmail($username . '@example.test', 'manager-next');
         self::assertSame(200, $asManager->status);
         self::assertSees('Manager', $asManager);
         self::assertSees('Sell', $asManager);

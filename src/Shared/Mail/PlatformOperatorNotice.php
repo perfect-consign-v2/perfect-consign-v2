@@ -7,8 +7,8 @@ namespace PerfectConsign\Shared\Mail;
 use Psr\Log\LoggerInterface;
 
 /**
- * Emails STALL_PLATFORM_ADMIN_EMAIL when Gmail/SMTP or a server fault needs an operator.
- * Uses the platform mailbox (env), never the mall Gmail row, so a bad store password can still alert.
+ * Emails STALL_PLATFORM_ADMIN_EMAIL when mail or a server fault needs an operator.
+ * Uses the one platform transport (MailSettings), never the store Gmail row, so a bad store password can still alert.
  * A repeat of the same alert (same subject and origin) inside OperatorAlertThrottle::WINDOW_SECONDS
  * is held back and counted; the next one sent says how many were held.
  */
@@ -19,6 +19,7 @@ final class PlatformOperatorNotice
     public function __construct(
         private readonly LoggerInterface $logger,
         private readonly OperatorAlertThrottle $throttle = new OperatorAlertThrottle(),
+        private readonly MailSettings $settings = new MailSettings(),
     ) {
     }
 
@@ -196,52 +197,18 @@ final class PlatformOperatorNotice
         }
     }
 
+    /**
+     * Straight to the transport, past the safety lists: an alert goes only to
+     * STALL_PLATFORM_ADMIN_EMAIL, which the owner set, and the alert that
+     * matters most is the one sent when the database cannot be reached.
+     */
     private function deliver(string $to, string $subject, string $body): void
     {
-        $file = getenv('STALL_MAIL_FILE');
-        if (is_string($file) && $file !== '') {
-            (new OutboundMail($this->logger))->deliver($to, $subject, $body);
-
-            return;
+        if (!MailAddress::deliverable($to) || str_contains($subject, "\r") || str_contains($subject, "\n")) {
+            throw new \InvalidArgumentException('mail was refused');
         }
-        $gmail = $this->platformMailbox();
-        if ($gmail !== null) {
-            (new SmtpClient(
-                $gmail['host'],
-                $gmail['port'],
-                $gmail['username'],
-                $gmail['password'],
-                $gmail['from'],
-                $this->logger,
-            ))->send($to, $subject, $body);
-
-            return;
-        }
-        (new OutboundMail($this->logger))->deliver($to, $subject, $body);
-    }
-
-    /**
-     * @return array{host: string, port: int, username: string, password: string, from: string}|null
-     */
-    private function platformMailbox(): ?array
-    {
-        $address = getenv('STALL_GMAIL_ADDRESS');
-        $password = getenv('STALL_GMAIL_APP_PASSWORD');
-        if (!is_string($address) || $address === '' || !is_string($password) || $password === '') {
-            return null;
-        }
-        $password = str_replace(' ', '', $password);
-        if ($password === '') {
-            return null;
-        }
-
-        return [
-            'host' => 'smtp.gmail.com',
-            'port' => 587,
-            'username' => $address,
-            'password' => $password,
-            'from' => $address,
-        ];
+        $sender = SenderIdentity::platform();
+        $this->settings->transport($this->logger)->send(new MailMessage($to, $subject, $sender->sign($body), $sender));
     }
 
     /**

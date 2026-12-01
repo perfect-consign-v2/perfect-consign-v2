@@ -224,7 +224,7 @@ final class SignInLimitsTest extends TestCase
 
     public function testAuthenticatorFailuresStillPruneAndTheIndexesExist(): void
     {
-        $email = 'stale-mfa-' . bin2hex(random_bytes(4)) . '@example.com';
+        $email = 'stale-mfa-' . bin2hex(random_bytes(4)) . '@example.test';
         try {
             $stale = $this->pdo->prepare(
                 "INSERT INTO platform.admin_mfa_failures (email, client_address, failed_at)

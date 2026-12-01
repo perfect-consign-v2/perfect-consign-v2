@@ -25,7 +25,7 @@ final class StaffControllerGapTest extends TestCase
     {
         $cashier = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/staff/' . MallDoor::PERSON . '/password', [
             'password' => 'password1',
-            'email' => 'a@b.co',
+            'email' => 'a@b.test',
         ]));
         $cashier->statements->affectedRefuses = true;
         $html = $this->capture(function () use ($cashier): void {
@@ -35,7 +35,7 @@ final class StaffControllerGapTest extends TestCase
 
         $manager = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/staff/' . MallDoor::PERSON . '/manager-password', [
             'password' => 'password1',
-            'email' => 'a@b.co',
+            'email' => 'a@b.test',
         ]));
         $manager->statements->affectedRefuses = true;
         $html = $this->capture(function () use ($manager): void {
@@ -45,7 +45,7 @@ final class StaffControllerGapTest extends TestCase
 
         $books = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/staff/' . MallDoor::PERSON . '/books-password', [
             'password' => 'password1',
-            'email' => 'a@b.co',
+            'email' => 'a@b.test',
         ]));
         $books->statements->affectedRefuses = true;
         $html = $this->capture(function () use ($books): void {
@@ -58,7 +58,7 @@ final class StaffControllerGapTest extends TestCase
     {
         $refused = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/staff/owners/' . MallDoor::PERSON . '/password', [
             'password' => 'password1',
-            'email' => 'a@b.co',
+            'email' => 'a@b.test',
         ]));
         $refused->knobs->executeThrowSql = 'password_hash';
         $refused->knobs->executeError = new PDOException('duplicate');
@@ -69,7 +69,7 @@ final class StaffControllerGapTest extends TestCase
 
         $missing = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/staff/owners/' . MallDoor::PERSON . '/password', [
             'password' => 'password1',
-            'email' => 'a@b.co',
+            'email' => 'a@b.test',
         ]));
         $missing->knobs->updateCount = 0;
         $html = $this->capture(function () use ($missing): void {

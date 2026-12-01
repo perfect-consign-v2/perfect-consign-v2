@@ -561,13 +561,13 @@ final class ListedLineCoverageTest extends TestCase
             self::assertSame('Choose an owner.', $error->getMessage());
         }
         try {
-            $owners->add($this->tenant(self::SCHEMA), '1bad', 'password1', 'a@b.co');
+            $owners->add($this->tenant(self::SCHEMA), '1bad', 'password1', 'a@b.test');
             self::fail('a bad sign-in name was added');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Use a sign-in name of letters, numbers, and hyphens.', $error->getMessage());
         }
         try {
-            $owners->replaceSignIn($this->tenant(self::SCHEMA), 'nope', 'password1', 'a@b.co');
+            $owners->replaceSignIn($this->tenant(self::SCHEMA), 'nope', 'password1', 'a@b.test');
             self::fail('a bad owner id was replaced');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose an owner.', $error->getMessage());
@@ -583,7 +583,7 @@ final class ListedLineCoverageTest extends TestCase
         $duplicate->errorInfo = ['23505', '23505', 'duplicate'];
         $dupOwners = new MallOwners($this->ownerPdo($duplicate, 1), new DatabaseRole($this->execPdo(true)), new RecoveryAddress(), new PasswordChoice());
         try {
-            $dupOwners->replaceSignIn($this->tenant(self::SCHEMA), self::VENDOR, 'password1', 'a@b.co');
+            $dupOwners->replaceSignIn($this->tenant(self::SCHEMA), self::VENDOR, 'password1', 'a@b.test');
             self::fail('a duplicate email was saved');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That email is already used on another sign-in.', $error->getMessage());
@@ -592,7 +592,7 @@ final class ListedLineCoverageTest extends TestCase
         $other->errorInfo = ['23503', '23503', 'blocked'];
         $blocked = new MallOwners($this->ownerPdo($other, 1), new DatabaseRole($this->execPdo(true)), new RecoveryAddress(), new PasswordChoice());
         try {
-            $blocked->replaceSignIn($this->tenant(self::SCHEMA), self::VENDOR, 'password1', 'a@b.co');
+            $blocked->replaceSignIn($this->tenant(self::SCHEMA), self::VENDOR, 'password1', 'a@b.test');
             self::fail('a foreign key failure was saved');
         } catch (DatabaseRefusal $error) {
             self::assertNotSame('', $error->getMessage());
@@ -975,12 +975,12 @@ final class ListedLineCoverageTest extends TestCase
     {
         $dispatch = new JobDispatch(
             new LateFeeJob($this->createStub(PDO::class)),
-            new DigestJob($this->createStub(PDO::class), new OutboundMail($this->createStub(LoggerInterface::class)), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
+            new DigestJob($this->createStub(PDO::class), new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
             new ReconcileJob($this->createStub(PDO::class)),
-            new SaleNoticeJob(new Statements($this->createStub(PDO::class)), new OutboundMail($this->createStub(LoggerInterface::class)), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
+            new SaleNoticeJob(new Statements($this->createStub(PDO::class)), new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
             new VendorLetterJob(new Statements($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class)),
             new MarkdownJob($this->createStub(PDO::class)),
-            new OutboundMailJob(new MailOutbox($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), $this->platformMailbox()),
+            new OutboundMailJob(new MailOutbox($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), $this->platformMailbox(), new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger())),
             new ProbeBanDigestJob($this->createStub(PDO::class), new MailOutbox($this->createStub(PDO::class))),
             new \PerfectConsign\Shared\Jobs\PlatformJobs($this->createStub(PDO::class), new \PerfectConsign\Shared\Jobs\StoreProvisionJob($this->createStub(PDO::class), new MailOutbox($this->createStub(PDO::class)), '', '')),
         );
@@ -1083,8 +1083,7 @@ final class ListedLineCoverageTest extends TestCase
             new WorkerRuns($runnerPdo),
             new JobAttention(
                 $runnerPdo,
-                new OutboundMail($this->createStub(LoggerInterface::class)),
-                $this->platformMailbox(),
+                new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
                 new PlatformOperatorNotice($this->createStub(LoggerInterface::class)),
             ),
         );
@@ -1124,7 +1123,7 @@ final class ListedLineCoverageTest extends TestCase
         $env = $this->holdMailEnv();
         try {
             $logger = $this->createStub(LoggerInterface::class);
-            $mail = new OutboundMail($logger);
+            $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
             stream_wrapper_register('pc2gap', GapStream::class);
             putenv('STALL_MAIL_FILE=pc2gap://nowrite');
             try {
@@ -1142,7 +1141,7 @@ final class ListedLineCoverageTest extends TestCase
             putenv('STALL_SMTP_PORT=1');
             putenv('STALL_SMTP_USERNAME=ada@mall.test');
             putenv('STALL_SMTP_PASSWORD=secret');
-            putenv('STALL_SMTP_FROM=ada@mall.test');
+            putenv('STALL_MAIL_FROM=ada@mall.test');
             try {
                 $this->swallow(static function () use ($mail): void {
                     $mail->deliver('ada@mall.test', 'Hello', 'Body');
@@ -1163,7 +1162,7 @@ final class ListedLineCoverageTest extends TestCase
             putenv('STALL_SMTP_HOST');
             putenv('STALL_SMTP_USERNAME');
             putenv('STALL_SMTP_PASSWORD');
-            putenv('STALL_SMTP_FROM');
+            putenv('STALL_MAIL_FROM');
             $notice->serverFailed('no mailbox');
 
             $this->expectException(\InvalidArgumentException::class);
@@ -1193,7 +1192,7 @@ final class ListedLineCoverageTest extends TestCase
                 ]];
             }));
             $logger = $this->createStub(LoggerInterface::class);
-            $mailbox = new LetterMailbox($settings, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
+            $mailbox = new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             self::assertFalse($mailbox->ready());
             $gmail = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
                 return [[
@@ -1202,7 +1201,7 @@ final class ListedLineCoverageTest extends TestCase
                     'gmail_app_password' => null,
                 ]];
             }));
-            $letters = new LetterMailbox($gmail, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
+            $letters = new LetterMailbox($gmail, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             try {
                 $letters->send('ada@mall.test', 'Hello', 'Body');
                 self::fail('missing gmail was sent');
@@ -1218,7 +1217,7 @@ final class ListedLineCoverageTest extends TestCase
                     'gmail_app_password' => SealedSecret::seal('app-password'),
                 ]];
             }));
-            $sender = new LetterMailbox($sealed, new OutboundMail($logger), new GmailSender(new PlatformOperatorNotice($logger), $logger));
+            $sender = new LetterMailbox($sealed, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
             try {
                 $this->swallow(static function () use ($sender): void {
                     $sender->send('ada@mall.test', 'Hello', 'Body');
@@ -1245,7 +1244,7 @@ final class ListedLineCoverageTest extends TestCase
             });
             (new SaleNoticeJob(
                 $statements,
-                new OutboundMail($logger),
+                new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
                 new MailBounce($statements),
                 $logger,
                 new MailProgress(),
@@ -1263,6 +1262,7 @@ final class ListedLineCoverageTest extends TestCase
             new MailOutbox($this->createStub(PDO::class)),
             $this->createStub(LetterMailbox::class),
             $this->platformMailbox(),
+            new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
         );
         try {
             $missing->send('nope');
@@ -1286,6 +1286,7 @@ final class ListedLineCoverageTest extends TestCase
                 new MailOutbox($pdo),
                 $this->createStub(LetterMailbox::class),
                 $this->platformMailbox(),
+                new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
             ))->send(self::VENDOR);
             self::fail('an unknown mailbox was sent');
         } catch (RuntimeException $error) {
@@ -1314,16 +1315,16 @@ final class ListedLineCoverageTest extends TestCase
 
             return [['subject' => 'Hello', 'body' => 'Body']];
         });
-        (new VendorLetterJob($statements, $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send(self::VENDOR);
+        (new VendorLetterJob($statements, $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send(self::VENDOR, 'gapmall');
         self::assertStringContainsString('email_bounced', $statements->lastChange);
         try {
-            (new VendorLetterJob($statements, $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send('nope');
+            (new VendorLetterJob($statements, $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send('nope', 'gapmall');
             self::fail('a bad letter id was sent');
         } catch (RuntimeException $error) {
             self::assertSame('a letter is missing', $error->getMessage());
         }
         try {
-            (new VendorLetterJob(new FlexibleStatements(static fn (): array => []), $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send(self::VENDOR);
+            (new VendorLetterJob(new FlexibleStatements(static fn (): array => []), $letters, new MailBounce($statements), $this->createStub(LoggerInterface::class)))->send(self::VENDOR, 'gapmall');
             self::fail('a missing letter was sent');
         } catch (RuntimeException $error) {
             self::assertSame('a letter is missing', $error->getMessage());
@@ -1337,15 +1338,16 @@ final class ListedLineCoverageTest extends TestCase
             putenv('STALL_SMTP_PORT=' . (string) $stand['port']);
             putenv('STALL_SMTP_USERNAME=ada@mall.test');
             putenv('STALL_SMTP_PASSWORD=secret');
-            putenv('STALL_SMTP_FROM=ada@mall.test');
+            putenv('STALL_MAIL_FROM=ada@mall.test');
             try {
                 MailAttempt::send(
-                    new OutboundMail($this->createStub(LoggerInterface::class)),
+                    new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
                     new MailBounce(new Statements($this->createStub(PDO::class))),
                     $this->createStub(LoggerInterface::class),
                     'ada@mall.test',
                     'Hello',
                     'Body',
+                    \PerfectConsign\Shared\Mail\SenderIdentity::platform(),
                 );
                 self::fail('a refused greeting was delivered');
             } catch (MailDeliveryFailed $error) {
@@ -1840,8 +1842,7 @@ final class ListedLineCoverageTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
 
         return new PlatformMailbox(
-            new OutboundMail($logger),
-            new GmailSender(new PlatformOperatorNotice($logger), $logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new PlatformOperatorNotice($logger),
         );
     }
@@ -1884,20 +1885,19 @@ final class ListedLineCoverageTest extends TestCase
             new JobSchedule($pdo, new JobQueue(), $this->createStub(LoggerInterface::class)),
             new JobDispatch(
                 new LateFeeJob($this->createStub(PDO::class)),
-                new DigestJob($this->createStub(PDO::class), new OutboundMail($this->createStub(LoggerInterface::class)), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
+                new DigestJob($this->createStub(PDO::class), new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
                 new ReconcileJob($this->createStub(PDO::class)),
-                new SaleNoticeJob(new Statements($this->createStub(PDO::class)), new OutboundMail($this->createStub(LoggerInterface::class)), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
+                new SaleNoticeJob(new Statements($this->createStub(PDO::class)), new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class), new MailProgress()),
                 new VendorLetterJob(new Statements($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), new MailBounce(new Statements($this->createStub(PDO::class))), $this->createStub(LoggerInterface::class)),
                 new MarkdownJob($this->createStub(PDO::class)),
-                new OutboundMailJob(new MailOutbox($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), $this->platformMailbox()),
+                new OutboundMailJob(new MailOutbox($this->createStub(PDO::class)), $this->createStub(LetterMailbox::class), $this->platformMailbox(), new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger())),
                 new ProbeBanDigestJob($this->createStub(PDO::class), new MailOutbox($this->createStub(PDO::class))),
                 new \PerfectConsign\Shared\Jobs\PlatformJobs($this->createStub(PDO::class), new \PerfectConsign\Shared\Jobs\StoreProvisionJob($this->createStub(PDO::class), new MailOutbox($this->createStub(PDO::class)), '', '')),
             ),
             new WorkerRuns($pdo),
             new JobAttention(
                 $pdo,
-                new OutboundMail($this->createStub(LoggerInterface::class)),
-                $this->platformMailbox(),
+                new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
                 new PlatformOperatorNotice($this->createStub(LoggerInterface::class)),
             ),
         );
@@ -1948,7 +1948,7 @@ final class ListedLineCoverageTest extends TestCase
             'STALL_SMTP_PORT',
             'STALL_SMTP_USERNAME',
             'STALL_SMTP_PASSWORD',
-            'STALL_SMTP_FROM',
+            'STALL_MAIL_FROM',
             'STALL_PLATFORM_ADMIN_EMAIL',
             'STALL_GMAIL_ADDRESS',
             'STALL_GMAIL_APP_PASSWORD',

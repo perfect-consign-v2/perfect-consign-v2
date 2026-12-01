@@ -64,12 +64,12 @@ final class SmtpStageTest extends TestCase
     {
         $payload = new ReflectionMethod(SmtpClient::class, 'payload');
         $client = new SmtpClient('127.0.0.1', 587, 'shop@example.test', 'secret', 'shop@example.test', new NullLogger());
-        $text = $payload->invoke($client, 'shop@example.test', 'ada@example.test', 'Sold', "line\n");
+        $text = $payload->invoke($client, '<shop@example.test>', null, 'ada@example.test', 'Sold', "line\n");
         self::assertIsString($text);
         self::assertMatchesRegularExpression('/Message-ID: <[0-9a-f]{32}@example\.test>/', $text);
 
         $fallback = new SmtpClient('127.0.0.1', 587, 'shop', 'secret', 'shop', new NullLogger());
-        $plain = $payload->invoke($fallback, 'shop', 'ada@example.test', 'Sold', 'line');
+        $plain = $payload->invoke($fallback, '<shop>', null, 'ada@example.test', 'Sold', 'line');
         self::assertIsString($plain);
         self::assertMatchesRegularExpression('/Message-ID: <[0-9a-f]{32}@localhost>/', $plain);
     }
@@ -130,7 +130,44 @@ final class SmtpStageTest extends TestCase
         $client = new SmtpClient('127.0.0.1', 587, 'shop@example.test', 'secret', 'shop@example.test', new NullLogger());
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('mail was refused');
-        $payload->invoke($client, 'shop@example.test', 'ada@example.test', "Caf\xE9", 'line');
+        $payload->invoke($client, '<shop@example.test>', null, 'ada@example.test', "Caf\xE9", 'line');
+    }
+
+    public function testAStoreSenderShowsItsNameAndRepliesGoToTheStore(): void
+    {
+        $mailbox = new ReflectionMethod(SmtpClient::class, 'mailbox');
+        $payload = new ReflectionMethod(SmtpClient::class, 'payload');
+        $client = new SmtpClient('127.0.0.1', 587, 'notifications', 'secret', 'notifications@mail.example.test', new NullLogger());
+        $from = $mailbox->invoke($client, 'Cedar "Old" Consign\\Shop', 'notifications@mail.example.test');
+        self::assertSame('"Cedar \\"Old\\" Consign\\\\Shop" <notifications@mail.example.test>', $from);
+        $text = $payload->invoke($client, $from, 'desk@cedar-consign.test', 'ada@example.test', 'Receipt 4', 'line');
+        self::assertIsString($text);
+        self::assertStringContainsString("\r\nFrom: \"Cedar \\\"Old\\\" Consign\\\\Shop\" <notifications@mail.example.test>\r\n", $text);
+        self::assertStringContainsString("\r\nReply-To: <desk@cedar-consign.test>\r\nTo: <ada@example.test>\r\n", $text);
+    }
+
+    public function testANonAsciiStoreNameIsAnEncodedWord(): void
+    {
+        $mailbox = new ReflectionMethod(SmtpClient::class, 'mailbox');
+        $client = new SmtpClient('127.0.0.1', 587, 'notifications', 'secret', 'notifications@mail.example.test', new NullLogger());
+        $from = $mailbox->invoke($client, 'Café Consign', 'notifications@mail.example.test');
+        self::assertSame('=?UTF-8?B?' . base64_encode('Café Consign') . '?= <notifications@mail.example.test>', $from);
+    }
+
+    public function testAStoreNameThatCouldStartAHeaderIsRefused(): void
+    {
+        $mailbox = new ReflectionMethod(SmtpClient::class, 'mailbox');
+        $client = new SmtpClient('127.0.0.1', 587, 'notifications', 'secret', 'notifications@mail.example.test', new NullLogger());
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('mail was refused');
+        $mailbox->invoke($client, "Cedar\r\nBcc: eve@evil.test", 'notifications@mail.example.test');
+    }
+
+    public function testNoSenderKeepsTheBareAddress(): void
+    {
+        $mailbox = new ReflectionMethod(SmtpClient::class, 'mailbox');
+        $client = new SmtpClient('127.0.0.1', 587, 'notifications', 'secret', 'notifications@mail.example.test', new NullLogger());
+        self::assertSame('<notifications@mail.example.test>', $mailbox->invoke($client, '', 'notifications@mail.example.test'));
     }
 
     public function testTheTlsFloorIsOneTwo(): void

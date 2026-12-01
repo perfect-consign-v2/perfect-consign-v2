@@ -349,7 +349,7 @@ final class DeployRollbackTest extends TestCase
     private function commit(string $dir, string $message): void
     {
         $this->git($dir, 'add', '-A');
-        $this->git($dir, '-c', 'user.email=deploy@test.invalid', '-c', 'user.name=deploy', 'commit', '-q', '-m', $message);
+        $this->git($dir, '-c', 'user.email=deploy@deploy.test', '-c', 'user.name=deploy', 'commit', '-q', '-m', $message);
     }
 
     private function git(string $dir, string ...$args): string

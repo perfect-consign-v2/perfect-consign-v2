@@ -31,7 +31,7 @@ final class AppRoleStaffLookupTest extends TestCase
         $tenant = $this->tenant($admin);
         $username = 'c' . bin2hex(random_bytes(4));
         $silent = 's' . bin2hex(random_bytes(4));
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $cashier = $this->cashier($admin, $tenant, $username, $email, 'cashier-pass');
         $quiet = $this->cashier($admin, $tenant, $silent, null, 'cashier-pass');
         $mail = tempnam(sys_get_temp_dir(), 'pc-mail-');
@@ -163,7 +163,7 @@ final class AppRoleStaffLookupTest extends TestCase
         TenantRecord $tenant,
         string $mail,
     ): void {
-        $company = 'owner-reset@example.com';
+        $company = 'owner-reset@example.test';
         $ownerEmail = $this->storedEmail(
             $admin,
             'SELECT email FROM platform.owners WHERE tenant_id = ?::uuid AND username = ?',

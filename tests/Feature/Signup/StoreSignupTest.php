@@ -14,7 +14,6 @@ use PerfectConsign\Feature\Signup\SignupSlug;
 use PerfectConsign\Feature\Signup\SignupToken;
 use PerfectConsign\Feature\Signup\StoreSignup;
 use PerfectConsign\Shared\Http\Request;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -213,7 +212,7 @@ final class StoreSignupTest extends TestCase
         $quiet = new NullLogger();
         $notices = new PlatformOperatorNotice($quiet);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($quiet), new GmailSender($notices, $quiet), $notices), $logger ?? $quiet);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($quiet, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices), $logger ?? $quiet);
     }
 
     private function audit(PDO $pdo): \PerfectConsign\Feature\Admin\AdminAudit

@@ -17,34 +17,34 @@ final class StaffStoreTest extends TestCase
     {
         $store = $this->store(0);
         try {
-            $store->replaceBooks('not-an-id', 'password1', 'books@example.com');
+            $store->replaceBooks('not-an-id', 'password1', 'books@example.test');
             self::fail('a blank books id was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a books login.', $error->getMessage());
         }
         try {
-            $store->replaceBooks('01900000-0000-7000-8000-0000000000b1', 'password1', 'books@example.com');
+            $store->replaceBooks('01900000-0000-7000-8000-0000000000b1', 'password1', 'books@example.test');
             self::fail('a missing books login was updated');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a books login.', $error->getMessage());
         }
-        $store->addBooks('books-one', 'Books One', 'password1', 'books@example.com');
+        $store->addBooks('books-one', 'Books One', 'password1', 'books@example.test');
         self::assertSame('books', $this->lastRole);
-        $store->addManager('mgr-one', 'Manager One', 'password1', 'mgr@example.com');
+        $store->addManager('mgr-one', 'Manager One', 'password1', 'mgr@example.test');
         self::assertSame('manager', $this->lastRole);
         $saved = $this->store(1);
-        $saved->replaceBooks('01900000-0000-7000-8000-0000000000b1', 'password1', 'books@example.com');
-        $saved->replaceManager('01900000-0000-7000-8000-0000000000a1', 'password1', 'mgr@example.com');
-        $saved->replaceCashier('01900000-0000-7000-8000-0000000000c1', 'password1', 'c@example.com');
-        $saved->addCashier('cashier-one', str_repeat('A', 80), 'password1', 'c@example.com');
+        $saved->replaceBooks('01900000-0000-7000-8000-0000000000b1', 'password1', 'books@example.test');
+        $saved->replaceManager('01900000-0000-7000-8000-0000000000a1', 'password1', 'mgr@example.test');
+        $saved->replaceCashier('01900000-0000-7000-8000-0000000000c1', 'password1', 'c@example.test');
+        $saved->addCashier('cashier-one', str_repeat('A', 80), 'password1', 'c@example.test');
         try {
-            $saved->addCashier('cashier-two', '', 'password1', 'c@example.com');
+            $saved->addCashier('cashier-two', '', 'password1', 'c@example.test');
             self::fail('a blank display name was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Enter the name people will see.', $error->getMessage());
         }
         try {
-            $saved->addCashier('cashier-two', str_repeat('A', 81), 'password1', 'c@example.com');
+            $saved->addCashier('cashier-two', str_repeat('A', 81), 'password1', 'c@example.test');
             self::fail('an 81 character display name was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Enter the name people will see.', $error->getMessage());
@@ -55,13 +55,13 @@ final class StaffStoreTest extends TestCase
     {
         $store = $this->store(0);
         try {
-            $store->replaceCashier('not-an-id', 'password1', 'c@example.com');
+            $store->replaceCashier('not-an-id', 'password1', 'c@example.test');
             self::fail('a blank cashier id was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a cashier.', $error->getMessage());
         }
         try {
-            $store->replaceCashier('01900000-0000-7000-8000-0000000000c1', 'password1', 'c@example.com');
+            $store->replaceCashier('01900000-0000-7000-8000-0000000000c1', 'password1', 'c@example.test');
             self::fail('a missing cashier was updated');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a cashier.', $error->getMessage());
@@ -72,13 +72,13 @@ final class StaffStoreTest extends TestCase
     {
         $store = $this->store(0);
         try {
-            $store->replaceManager('not-an-id', 'password1', 'mgr@example.com');
+            $store->replaceManager('not-an-id', 'password1', 'mgr@example.test');
             self::fail('a blank manager id was accepted');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a manager.', $error->getMessage());
         }
         try {
-            $store->replaceManager('01900000-0000-7000-8000-0000000000a1', 'password1', 'mgr@example.com');
+            $store->replaceManager('01900000-0000-7000-8000-0000000000a1', 'password1', 'mgr@example.test');
             self::fail('a missing manager was updated');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose a manager.', $error->getMessage());

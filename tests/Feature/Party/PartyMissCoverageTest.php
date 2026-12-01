@@ -280,7 +280,7 @@ final class PartyMissCoverageTest extends TestCase
         self::assertStringContainsString('Enter a subject.', $html);
 
         $filed = $this->routed();
-        $filed->rowRoutes[] = ['match' => 'IS NOT NULL', 'rows' => [['id' => MallDoor::VENDOR, 'email' => 'a@b.co']]];
+        $filed->rowRoutes[] = ['match' => 'IS NOT NULL', 'rows' => [['id' => MallDoor::VENDOR, 'email' => 'a@b.test']]];
         $filed->rowRoutes[] = ['match' => 'uuidv7', 'rows' => [['id' => self::STAY]]];
         $filed->transactionError = new DatabaseRefusal('the books refused');
         $again = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/letters', [
@@ -379,7 +379,7 @@ final class PartyMissCoverageTest extends TestCase
             'username' => 'ada',
             'display_name' => 'Ada',
             'password' => 'password1',
-            'email' => 'ada@example.com',
+            'email' => 'ada@example.test',
         ]));
         $this->capture(function () use ($sign, $staffStatements): void {
             $this->signIn($sign, $staffStatements)->add(MallDoor::SLUG, MallDoor::VENDOR);
@@ -527,7 +527,7 @@ final class PartyMissCoverageTest extends TestCase
         $formDoor = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/vendors', [], [
             'csrf' => 'csrf-token',
             'phones' => [' 5415550100 ', '', 4],
-            'emails' => ['ada@example.com'],
+            'emails' => ['ada@example.test'],
         ]));
         $values = (new VendorForm($formDoor->app, $formDoor->mall, new SellerPaths($formDoor->mall)))->postedFormValues();
         self::assertSame(['5415550100'], $values['phones']);
@@ -629,7 +629,7 @@ final class PartyMissCoverageTest extends TestCase
                 'first_name' => 'Ada',
                 'last_name' => 'Lovelace',
                 'phones' => ['', '555'],
-                'emails' => ['', 'ada@example.com'],
+                'emails' => ['', 'ada@example.test'],
                 'active' => true,
             ],
         ]);

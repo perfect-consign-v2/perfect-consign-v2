@@ -58,7 +58,7 @@ final class ThinPageRenderTest extends TestCase
                 'error' => '',
                 'subject' => 'Sweep 5cc961',
                 'recipients' => '3a93a0@example.test',
-                'transport' => 'site SMTP missing',
+                'transport' => 'platform mail is not set up',
                 'due' => true,
             ]],
             'givenUp' => [],
@@ -75,7 +75,7 @@ final class ThinPageRenderTest extends TestCase
         self::assertStringNotContainsString('no heartbeat', $seen);
         self::assertStringContainsString('Sweep 5cc961', $seen);
         self::assertStringContainsString('3a93a0@example.test', $seen);
-        self::assertStringContainsString('site SMTP missing', $seen);
+        self::assertStringContainsString('platform mail is not set up', $seen);
         self::assertStringContainsString('The worker last ran at 2026-11-12 01:00 as work.', $seen);
         self::assertStringContainsString('No jobs have been given up.', $seen);
     }
@@ -91,8 +91,7 @@ final class ThinPageRenderTest extends TestCase
      *     waiting_mail: int,
      *     overdue_jobs: int,
      *     auto_prune_days: int,
-     *     site_smtp: bool,
-     *     platform_gmail: bool
+     *     mail_transport: string
      * }
      */
     private function workerStatus(bool $password, string $seen, string $worker, bool $stale): array
@@ -107,8 +106,7 @@ final class ThinPageRenderTest extends TestCase
             'waiting_mail' => 0,
             'overdue_jobs' => 0,
             'auto_prune_days' => 14,
-            'site_smtp' => false,
-            'platform_gmail' => false,
+            'mail_transport' => '',
         ];
     }
 

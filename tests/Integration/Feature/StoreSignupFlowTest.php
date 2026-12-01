@@ -13,7 +13,6 @@ use PerfectConsign\Feature\Signup\StoreSignup;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Jobs\PlatformJobs;
 use PerfectConsign\Shared\Jobs\StoreProvisionJob;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\MailOutbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
@@ -306,7 +305,7 @@ final class StoreSignupFlowTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $notices = new PlatformOperatorNotice($logger);
 
-        return new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
+        return new SignupMail(new PlatformMailbox(new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices), $logger);
     }
 
     private function audit(): \PerfectConsign\Feature\Admin\AdminAudit

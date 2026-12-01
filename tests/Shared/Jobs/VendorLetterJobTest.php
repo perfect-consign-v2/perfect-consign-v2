@@ -30,7 +30,7 @@ final class VendorLetterJobTest extends TestCase
             $statements,
             new LoginRefusalMailbox(
                 new ReceiptMailSettings($this->createStub(Statements::class)),
-                new OutboundMail($this->createStub(LoggerInterface::class)),
+                new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
                 new GmailSender(new PlatformOperatorNotice($this->createStub(LoggerInterface::class)), $this->createStub(LoggerInterface::class)),
             ),
             new MailBounce($statements),
@@ -38,7 +38,7 @@ final class VendorLetterJobTest extends TestCase
         );
 
         $this->expectException(MailDeliveryFailed::class);
-        $job->send('01900000-0000-7000-8000-00000000c201');
+        $job->send('01900000-0000-7000-8000-00000000c201', 'mall');
     }
 
     public function testACapturedLetterIsMarkedSent(): void
@@ -58,7 +58,7 @@ final class VendorLetterJobTest extends TestCase
                 [['vendor_id' => '01900000-0000-7000-8000-00000000c101', 'email' => 'ada@example.test']],
             );
             $statements->expects($this->once())->method('change');
-            $mail = new OutboundMail($this->createStub(LoggerInterface::class));
+            $mail = new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate());
             self::assertTrue($mail->captured());
             $mailbox = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
             self::assertTrue($mail->configured() || $mailbox->ready());
@@ -68,7 +68,7 @@ final class VendorLetterJobTest extends TestCase
                 new MailBounce($statements),
                 $this->createStub(LoggerInterface::class),
             );
-            $job->send('01900000-0000-7000-8000-00000000c201');
+            $job->send('01900000-0000-7000-8000-00000000c201', 'mall');
             $written = file_get_contents($file);
             self::assertIsString($written);
             self::assertStringContainsString('To: ada@example.test', $written);

@@ -116,12 +116,12 @@ BEGIN
     INSERT INTO party_contacts (party_id, method, label, value, is_primary)
     VALUES
         (party, 'phone', 'primary', '555-0200', true),
-        (party, 'email', 'primary', 'org@example.com', true);
+        (party, 'email', 'primary', 'org@example.test', true);
     INSERT INTO party_addresses (party_id, kind, street, city, state, postal, is_primary)
     VALUES
         (party, 'physical', '1 Store St', 'Austin', 'TX', '78701', true),
         (party, 'mailing', 'PO Box 9', 'Austin', 'TX', '78702', true);
-    IF stall_party_primary_email(party) IS DISTINCT FROM 'org@example.com' THEN
+    IF stall_party_primary_email(party) IS DISTINCT FROM 'org@example.test' THEN
         RAISE EXCEPTION 'organization primary email was not stored on the party';
     END IF;
     IF (

@@ -7,9 +7,7 @@ namespace PerfectConsign\Tests\Shared\Jobs;
 use PDO;
 use PDOStatement;
 use PerfectConsign\Shared\Jobs\JobAttention;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -26,7 +24,7 @@ final class JobAttentionTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $batches = [[$this->jobRow()], [], [], []];
         $stamps = 0;
         try {
@@ -49,7 +47,7 @@ final class JobAttentionTest extends TestCase
         $previousFile = getenv('STALL_MAIL_FILE');
         $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
         putenv('STALL_MAIL_FILE=' . sys_get_temp_dir());
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.com');
+        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $batches = [[$this->jobRow()], []];
         $stamps = 0;
         try {
@@ -113,13 +111,12 @@ final class JobAttentionTest extends TestCase
             return $statement;
         });
         $logger = $this->createStub(LoggerInterface::class);
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $notices = new PlatformOperatorNotice($logger);
 
         return new JobAttention(
             $pdo,
             $mail,
-            new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices),
             $notices,
         );
     }

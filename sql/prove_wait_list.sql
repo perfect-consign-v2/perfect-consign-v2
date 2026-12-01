@@ -37,7 +37,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('', 'Lane', 'ada@example.com', '555-0100');
+    PERFORM stall_seed_wait_person('', 'Lane', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'blank first name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -46,7 +46,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', '', 'ada@example.com', '555-0100');
+    PERFORM stall_seed_wait_person('Ada', '', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'blank last name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -55,7 +55,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('  Ada', 'Lane', 'ada@example.com', '555-0100');
+    PERFORM stall_seed_wait_person('  Ada', 'Lane', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'padded first name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -64,7 +64,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane  ', 'ada@example.com', '555-0100');
+    PERFORM stall_seed_wait_person('Ada', 'Lane  ', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'padded last name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -82,7 +82,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.com', '');
+    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.test', '');
     RAISE EXCEPTION 'empty phone was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -91,7 +91,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.com', '  555');
+    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.test', '  555');
     RAISE EXCEPTION 'padded phone was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -103,7 +103,7 @@ BEGIN
     PERFORM stall_seed_wait_person(
         'Ada',
         'Lane',
-        'ada@example.com',
+        'ada@example.test',
         '555-0100',
         notes => '  '
     );
@@ -118,7 +118,7 @@ BEGIN
     PERFORM stall_seed_wait_person(
         'Ada',
         'Lane',
-        'ada@example.com',
+        'ada@example.test',
         '555-0100',
         width_ft => 10
     );
@@ -133,7 +133,7 @@ BEGIN
     PERFORM stall_seed_wait_person(
         'Ada',
         'Lane',
-        'ada@example.com',
+        'ada@example.test',
         '555-0100',
         width_ft => 0,
         depth_ft => 10
@@ -149,7 +149,7 @@ BEGIN
     PERFORM stall_seed_wait_person(
         'Ada',
         'Lane',
-        'ada@example.com',
+        'ada@example.test',
         '555-0100',
         status => 'queued'
     );
@@ -162,7 +162,7 @@ END $$;
 SELECT stall_seed_wait_person(
     'Ada',
     'Lane',
-    'Ada@Example.com',
+    'Ada@Example.test',
     '555-0100',
     '01900000-0000-7000-8000-000000000e01'::uuid,
     10,
@@ -183,7 +183,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Bea', 'Lane', 'ada@example.com', '555-0101');
+    PERFORM stall_seed_wait_person('Bea', 'Lane', 'ada@example.test', '555-0101');
     RAISE EXCEPTION 'a second open email was accepted';
 EXCEPTION
     WHEN SQLSTATE '23505' THEN
@@ -193,7 +193,7 @@ END $$;
 SELECT stall_seed_wait_person(
     'Bea',
     'Cole',
-    'bea@example.com',
+    'bea@example.test',
     '555-0101',
     '01900000-0000-7000-8000-000000000e02'::uuid
 );
@@ -201,7 +201,7 @@ SELECT stall_seed_wait_person(
 DO $$
 BEGIN
     UPDATE party_contacts
-    SET value = 'ada@example.com'
+    SET value = 'ada@example.test'
     WHERE party_id = '01900000-0000-7000-8000-000000000e02'
       AND method = 'email'
       AND is_primary;
@@ -247,7 +247,7 @@ BEGIN
     INSERT INTO party_contacts (party_id, method, label, value, is_primary)
     VALUES
         ('01900000-0000-7000-8000-000000000e02', 'phone', 'primary', '555-0101', true),
-        ('01900000-0000-7000-8000-000000000e02', 'email', 'primary', 'bea-renamed@example.com', true);
+        ('01900000-0000-7000-8000-000000000e02', 'email', 'primary', 'bea-renamed@example.test', true);
     SET CONSTRAINTS party_contacts_wait_list_assert IMMEDIATE;
     SET CONSTRAINTS party_contacts_wait_list_assert DEFERRED;
 END $$;
@@ -255,7 +255,7 @@ END $$;
 DO $$
 BEGIN
     UPDATE party_contacts
-    SET value = 'ada@example.com'
+    SET value = 'ada@example.test'
     WHERE party_id = '01900000-0000-7000-8000-000000000e02'
       AND method = 'email'
       AND is_primary;
@@ -274,7 +274,7 @@ WHERE party_id = '01900000-0000-7000-8000-000000000e01';
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Cia', 'Lane', 'ada@example.com', '555-0102');
+    PERFORM stall_seed_wait_person('Cia', 'Lane', 'ada@example.test', '555-0102');
     RAISE EXCEPTION 'a contacted email was accepted again';
 EXCEPTION
     WHEN SQLSTATE '23505' THEN
@@ -288,7 +288,7 @@ WHERE party_id = '01900000-0000-7000-8000-000000000e01';
 SELECT stall_seed_wait_person(
     'Cia',
     'Lane',
-    'ada@example.com',
+    'ada@example.test',
     '555-0102',
     '01900000-0000-7000-8000-000000000e03'::uuid
 );
@@ -300,7 +300,7 @@ WHERE party_id = '01900000-0000-7000-8000-000000000e03';
 SELECT stall_seed_wait_person(
     'Dia',
     'Lane',
-    'ada@example.com',
+    'ada@example.test',
     '555-0103',
     '01900000-0000-7000-8000-000000000e04'::uuid
 );
@@ -387,7 +387,7 @@ BEGIN
     PERFORM stall_seed_wait_person(
         'Eve',
         'Lane',
-        'eve@example.com',
+        'eve@example.test',
         '555-0105',
         party
     );

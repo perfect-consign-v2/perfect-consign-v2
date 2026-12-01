@@ -29,7 +29,7 @@ final class LetterMailboxTest extends TestCase
             $statements->method('rows')->willReturn([
                 ['receipt_mail_via' => 'server', 'gmail_address' => null, 'gmail_app_password' => null],
             ]);
-            $mail = new OutboundMail($this->silentLog());
+            $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
             $mailbox = new LetterMailbox(
                 new ReceiptMailSettings($statements),
                 $mail,
@@ -65,7 +65,7 @@ final class LetterMailboxTest extends TestCase
                     'gmail_app_password' => SealedSecret::seal('abcdefghijklmnop'),
                 ],
             ]);
-            $mail = new OutboundMail($this->silentLog());
+            $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
             $mailbox = new LetterMailbox(
                 new ReceiptMailSettings($statements),
                 $mail,
@@ -95,7 +95,7 @@ final class LetterMailboxTest extends TestCase
                 'gmail_app_password' => null,
             ],
         ]);
-        $mail = new OutboundMail($this->silentLog());
+        $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $mailbox = new LetterMailbox(
             new ReceiptMailSettings($statements),
             $mail,

@@ -57,7 +57,6 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\ResponseSent;
 use PerfectConsign\Shared\Http\View;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -573,7 +572,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $mail = new AdminResetMail(
             new AdminResetTokens($this->countPdo(0)),
-            new PlatformMailbox(new OutboundMail(new NullLogger()), new GmailSender(new PlatformOperatorNotice(new NullLogger()), new NullLogger()), new PlatformOperatorNotice(new NullLogger())),
+            new PlatformMailbox(new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate()), new PlatformOperatorNotice(new NullLogger())),
             new NullLogger(),
             new AdminPath(\PerfectConsign\Tests\Support\AdminDoor::prefix()),
         );

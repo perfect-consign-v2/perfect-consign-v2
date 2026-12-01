@@ -25,7 +25,7 @@ final class StaffOwnersCoverageTest extends WebTestCase
     public function testACoOwnerIsAddedResetAndRemovable(): void
     {
         $username = 'o' . bin2hex(random_bytes(4));
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $refused = $this->client->post('/' . self::SLUG . '/staff', [
             'role' => 'owner',
             'username' => $username,
@@ -65,7 +65,7 @@ final class StaffOwnersCoverageTest extends WebTestCase
         self::assertSees('Owner removed.', $removed);
 
         $againUser = 'p' . bin2hex(random_bytes(4));
-        $againEmail = $againUser . '@example.com';
+        $againEmail = $againUser . '@example.test';
         $again = $this->client->post('/' . self::SLUG . '/staff', [
             'role' => 'owner',
             'username' => $againUser,

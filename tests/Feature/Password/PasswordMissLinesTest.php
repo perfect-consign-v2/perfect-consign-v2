@@ -251,7 +251,7 @@ final class ReadyMailbox extends LetterMailbox
     {
         parent::__construct(
             new ReceiptMailSettings($statements),
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new GmailSender(new PlatformOperatorNotice($logger), $logger),
         );
     }

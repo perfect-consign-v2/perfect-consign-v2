@@ -26,7 +26,7 @@ final class StaffLifecycleCoverageTest extends WebTestCase
     public function testSuspendBlocksSignInAndRoleChangeWorks(): void
     {
         $username = 'l' . bin2hex(random_bytes(4));
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $added = $this->client->post('/' . self::SLUG . '/staff', [
             'role' => 'cashier',
             'display_name' => 'Life Cycle',
@@ -76,7 +76,7 @@ final class StaffLifecycleCoverageTest extends WebTestCase
     public function testOwnerSuspendRefusesLastActive(): void
     {
         $username = 's' . bin2hex(random_bytes(4));
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $added = $this->client->post('/' . self::SLUG . '/staff', [
             'role' => 'owner',
             'username' => $username,

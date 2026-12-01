@@ -28,13 +28,22 @@ final class SmtpClient
     ) {
     }
 
-    public function send(string $to, string $subject, string $body): void
+    /**
+     * With a sender, the From header shows the sender's name and a Reply-To
+     * names the sender's contact email; the address mail leaves from stays the
+     * account's own. Without one, From is the bare address.
+     */
+    public function send(string $to, string $subject, string $body, ?SenderIdentity $sender = null): void
     {
         if (!MailAddress::deliverable($to) || !MailAddress::deliverable($this->from)) {
             throw new \InvalidArgumentException('mail was refused');
         }
+        $from = $this->mailbox($sender !== null ? $sender->name : '', $this->from);
+        $replyTo = $sender?->replyTo;
+        if ($replyTo !== null && !MailAddress::deliverable($replyTo)) {
+            throw new \InvalidArgumentException('mail was refused');
+        }
         $subject = $this->line($subject);
-        $from = $this->from;
         $username = $this->line($this->username);
         $password = $this->line($this->password);
         $errno = 0;
@@ -73,10 +82,10 @@ final class SmtpClient
             $this->command($socket, 'AUTH LOGIN', 334, 'auth');
             $this->command($socket, base64_encode($username), 334, 'auth');
             $this->command($socket, base64_encode($password), 235, 'auth');
-            $this->command($socket, 'MAIL FROM:<' . $from . '>', 250, 'mail');
+            $this->command($socket, 'MAIL FROM:<' . $this->from . '>', 250, 'mail');
             $this->command($socket, 'RCPT TO:<' . $to . '>', 250, 'rcpt');
             $this->command($socket, 'DATA', 354, 'data');
-            $this->write($socket, $this->payload($from, $to, $subject, $body));
+            $this->write($socket, $this->payload($from, $replyTo, $to, $subject, $body));
             $this->expect($socket, 250, 'data');
             $this->quit($socket);
         } finally {
@@ -196,7 +205,27 @@ final class SmtpClient
         ));
     }
 
-    private function payload(string $from, string $to, string $subject, string $body): string
+    /**
+     * `"Name" <address>` for an ASCII name, with quotes and backslashes escaped;
+     * RFC 2047 encoded words for any other name. A name holding a line break or
+     * any other control character is refused, so it can never start a header.
+     */
+    private function mailbox(string $name, string $address): string
+    {
+        if ($name === '') {
+            return '<' . $address . '>';
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $name) === 1) {
+            throw new \InvalidArgumentException('mail was refused');
+        }
+        if (preg_match('/^[\x20-\x7E]*$/', $name) === 1) {
+            return '"' . addcslashes($name, '"\\') . '" <' . $address . '>';
+        }
+
+        return $this->header($name) . ' <' . $address . '>';
+    }
+
+    private function payload(string $from, ?string $replyTo, string $to, string $subject, string $body): string
     {
         $text = str_replace(["\r\n", "\r"], "\n", $body);
         $stuffed = implode("\n", array_map(
@@ -205,14 +234,15 @@ final class SmtpClient
         ));
 
         $domain = 'localhost';
-        if (preg_match('/@([A-Za-z0-9.-]+)\z/', $from, $match) === 1) {
+        if (preg_match('/@([A-Za-z0-9.-]+)\z/', $this->from, $match) === 1) {
             $domain = strtolower($match[1]);
         }
         $messageId = bin2hex(random_bytes(16)) . '@' . $domain;
 
         return 'Date: ' . gmdate('D, d M Y H:i:s O') . "\r\n"
             . 'Message-ID: <' . $messageId . ">\r\n"
-            . 'From: <' . $from . ">\r\n"
+            . 'From: ' . $from . "\r\n"
+            . ($replyTo !== null ? 'Reply-To: <' . $replyTo . ">\r\n" : '')
             . 'To: <' . $to . ">\r\n"
             . 'Subject: ' . $this->header($subject) . "\r\n"
             . "MIME-Version: 1.0\r\n"

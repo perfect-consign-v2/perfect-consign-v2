@@ -5,64 +5,49 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Mail;
 
 /**
- * Platform env mailbox (STALL_GMAIL_* or STALL_SMTP_* / STALL_MAIL_FILE).
- * Never the mall Settings Gmail row.
+ * Platform mail (signup, the admin reset, job notices): the one transport,
+ * sent as "Perfect Consign" unless a store is named as the sender. Never the
+ * store Settings Gmail row.
  */
 final class PlatformMailbox
 {
     public function __construct(
         private readonly OutboundMail $mail,
-        private readonly GmailSender $gmail,
         private readonly PlatformOperatorNotice $notices,
     ) {
     }
 
     public function ready(): bool
     {
-        return $this->mail->captured()
-            || $this->mail->configured()
-            || $this->account() !== null;
+        return $this->mail->configured();
     }
 
-    public function send(string $to, string $subject, string $body, string $purpose): void
-    {
-        $account = $this->account();
-        $file = getenv('STALL_MAIL_FILE');
+    /**
+     * Sends now, and tells the platform admin when the send fails. Null when the
+     * mail was handed to the transport; the reason when a safety check stopped it.
+     */
+    public function send(
+        string $to,
+        string $subject,
+        #[\SensitiveParameter] string $body,
+        string $purpose,
+        ?SenderIdentity $sender = null,
+    ): ?string {
         try {
-            if ($account === null || (is_string($file) && $file !== '')) {
-                $this->mail->deliver($to, $subject, $body);
-            } else {
-                $this->gmail->send($account, $to, $subject, $body, $purpose);
-            }
+            return $this->mail->deliver($to, $subject, $body, $sender);
         } catch (\Throwable $error) {
-            if ($account === null || (is_string($file) && $file !== '')) {
-                $this->notices->mailFailed($purpose, $error);
-            }
+            $this->notices->mailFailed($purpose, $error);
             throw $error;
         }
     }
 
     /**
-     * @return array{host: string, port: int, username: string, password: string, from: string}|null
+     * One try from the outbox worker. A failure is thrown without telling the
+     * platform admin: the worker tries again by platform.mail_rules and tells
+     * the admin once mail has been failing for a while.
      */
-    public function account(): ?array
+    public function attempt(string $to, string $subject, string $body): ?string
     {
-        $address = getenv('STALL_GMAIL_ADDRESS');
-        $password = getenv('STALL_GMAIL_APP_PASSWORD');
-        if (!is_string($address) || $address === '' || !is_string($password) || $password === '') {
-            return null;
-        }
-        $password = str_replace(' ', '', $password);
-        if ($password === '') {
-            return null;
-        }
-
-        return [
-            'host' => 'smtp.gmail.com',
-            'port' => 587,
-            'username' => $address,
-            'password' => $password,
-            'from' => $address,
-        ];
+        return $this->mail->deliver($to, $subject, $body);
     }
 }

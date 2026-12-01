@@ -82,7 +82,7 @@ final class CompanyPageTest extends WebTestCase
             'display_name' => 'Company Cashier',
             'username' => $username,
             'password' => 'cashier-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Cashier added.', $added);
         $cashier = self::client();

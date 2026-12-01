@@ -141,7 +141,7 @@ final class DigestJobCoverageTest extends TestCase
 
         return new DigestJob(
             $pdo,
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new MailBounce(new Statements($pdo)),
             $logger,
             new MailProgress(),

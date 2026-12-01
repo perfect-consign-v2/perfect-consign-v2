@@ -25,22 +25,20 @@ final class DigestJob
 
     public function digest(string $tenant, string $date): void
     {
-        unset($tenant);
         if (!$this->weeklyMailOn()) {
             return;
         }
-        $this->letters()->send('vendor-digest', $date, 'This week', 0);
+        $this->letters($tenant)->send('vendor-digest', $date, 'This week', 0);
     }
 
     public function remind(string $tenant, string $date): void
     {
-        unset($tenant);
-        $this->letters()->send('rent-reminder', $date, 'Rent is due', 1);
+        $this->letters($tenant)->send('rent-reminder', $date, 'Rent is due', 1);
     }
 
-    private function letters(): DigestLetters
+    private function letters(string $tenant): DigestLetters
     {
-        return new DigestLetters($this->pdo, $this->mail, $this->bounce, $this->logger, $this->progress);
+        return new DigestLetters($this->pdo, $this->mail, $this->bounce, $this->logger, $this->progress, $tenant);
     }
 
     private function weeklyMailOn(): bool

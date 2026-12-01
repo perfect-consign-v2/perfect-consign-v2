@@ -39,7 +39,7 @@ BEGIN
     END;
 
     INSERT INTO staff (username, display_name, password_hash, role, email)
-    VALUES ('resetcashier', 'Reset Cashier', repeat('a', 20), 'cashier', 'cashier@example.com');
+    VALUES ('resetcashier', 'Reset Cashier', repeat('a', 20), 'cashier', 'cashier@example.test');
 
     BEGIN
         UPDATE staff SET email = 'still-bad' WHERE username = 'resetcashier';

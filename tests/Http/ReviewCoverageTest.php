@@ -42,7 +42,7 @@ final class ReviewCoverageTest extends WebTestCase
 
     public function testFiveBadPasswordsLockTheUsername(): void
     {
-        $email = 'lock-' . bin2hex(random_bytes(4)) . '@example.com';
+        $email = 'lock-' . bin2hex(random_bytes(4)) . '@example.test';
         $client = self::client();
         try {
             for ($attempt = 0; $attempt < 5; $attempt++) {

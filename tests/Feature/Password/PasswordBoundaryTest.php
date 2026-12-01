@@ -215,7 +215,7 @@ final class PasswordBoundaryTest extends TestCase
             }
         };
         $letter = MailTestKit::resetLetter($this->createStub(PDO::class), $log);
-        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.com'), 'not-a-url');
+        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.test'), 'not-a-url');
         self::assertSame('reset link origin is missing', $log->message);
     }
 
@@ -225,9 +225,9 @@ final class PasswordBoundaryTest extends TestCase
         $owner = new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', '');
         self::assertNull($accounts->forReset($owner));
         self::assertNull($accounts->forReset(new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', '')));
-        $saved = $accounts->forReset(new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.com'));
+        $saved = $accounts->forReset(new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'));
         self::assertNotNull($saved);
-        self::assertSame('owner@example.com', $saved->email);
+        self::assertSame('owner@example.test', $saved->email);
 
         $gmail = new ReflectionMethod(LoginAccounts::class, 'gmail');
         $sealed = SealedSecret::seal('abcdefghijklmnop');
@@ -340,7 +340,7 @@ final class PasswordBoundaryTest extends TestCase
         $emails = new SignInEmail($pdo, new DatabaseRole($pdo));
         $tenant = $this->tenant();
         try {
-            $emails->store($tenant, 'staff', '01900000-0000-7000-8000-0000000000c1', 'staff@example.com');
+            $emails->store($tenant, 'staff', '01900000-0000-7000-8000-0000000000c1', 'staff@example.test');
             self::fail('a missing staff row saved an email');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
@@ -395,7 +395,7 @@ final class PasswordBoundaryTest extends TestCase
         $pdo->method('prepare')->willReturn($statement);
         $emails = new SignInEmail($pdo, new DatabaseRole($pdo));
         try {
-            $emails->store($this->tenant(), 'owner', '01900000-0000-7000-8000-0000000000c1', 'owner@example.com');
+            $emails->store($this->tenant(), 'owner', '01900000-0000-7000-8000-0000000000c1', 'owner@example.test');
             self::fail('a missing owner row saved an email');
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());

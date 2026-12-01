@@ -34,6 +34,7 @@
     },
     "scripts": {
         "check:max-lines": "php bin/check-max-lines.php 500",
+        "check:test-emails": "php bin/check-test-emails.php",
         "check:freeze": "php bin/check-migration-freeze.php",
         "check:phpmd": "php -d error_reporting=\"E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED\" vendor/bin/phpmd src/Bootstrap,src/Feature,src/Ledger,src/Schema,src/Shared text phpmd.xml",
         "check:phpcs": "php vendor/bin/phpcs",
@@ -72,6 +73,7 @@
         "check": [
             "@check:freeze",
             "@check:max-lines",
+            "@check:test-emails",
             "@check:phpmd",
             "@check:phpcs",
             "@check:audit",

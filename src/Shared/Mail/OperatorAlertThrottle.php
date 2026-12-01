@@ -13,7 +13,7 @@ namespace PerfectConsign\Shared\Mail;
  * The state is one small file per fingerprint under var/alerts, locked with
  * flock, not a database row: the alert that floods hardest is the one sent
  * when the database cannot be reached, and a flood of alerts through the
- * platform Gmail account can get that account suspended, which would stop
+ * platform mail account can get that account suspended, which would stop
  * every platform mail, alerts included.
  */
 final class OperatorAlertThrottle

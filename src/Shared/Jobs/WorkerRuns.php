@@ -148,7 +148,7 @@ final class WorkerRuns
         );
         $row = $last === false ? false : $last->fetch(PDO::FETCH_ASSOC);
         $waiting = $this->countQuery(
-            'SELECT count(*) FROM platform.mail_outbox WHERE sent_at IS NULL'
+            'SELECT count(*) FROM platform.mail_outbox WHERE sent_at IS NULL AND closed_at IS NULL'
         );
         $overdue = $this->countQuery(
             'SELECT count(*)

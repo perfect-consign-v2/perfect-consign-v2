@@ -61,7 +61,7 @@ final class ActivityLogTest extends WebTestCase
                 'display_name' => 'Activity Cashier',
                 'username' => $username,
                 'password' => 'cashier-pass',
-                'email' => $username . '@example.com',
+                'email' => $username . '@example.test',
             ]);
             self::assertSees('Cashier added.', $added);
             $staff = $this->latest('staff.create');
@@ -276,7 +276,7 @@ final class ActivityLogTest extends WebTestCase
             'display_name' => 'Cursor Cashier',
             'username' => $username,
             'password' => 'cashier-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Cashier added.', $added);
         $account = $this->staff($username);

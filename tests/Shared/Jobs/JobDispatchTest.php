@@ -163,7 +163,7 @@ final class JobDispatchTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $job = new DigestJob(
             $pdo,
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new MailBounce($this->createStub(Statements::class)),
             $logger,
             new MailProgress(),
@@ -180,7 +180,7 @@ final class JobDispatchTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $notice = new SaleNoticeJob(
             $statements,
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new MailBounce($statements),
             $logger,
             new MailProgress(),
@@ -203,7 +203,7 @@ final class JobDispatchTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $notice = new SaleNoticeJob(
             $statements,
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new MailBounce($statements),
             $logger,
             new MailProgress(),
@@ -256,7 +256,7 @@ final class JobDispatchTest extends TestCase
     private function runner(PDO $pdo): JobRunner
     {
         $logger = $this->createStub(LoggerInterface::class);
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $notices = new PlatformOperatorNotice($logger);
 
         return new JobRunner(
@@ -269,7 +269,6 @@ final class JobDispatchTest extends TestCase
             new JobAttention(
                 $pdo,
                 $mail,
-                new PlatformMailbox($mail, new GmailSender($notices, $logger), $notices),
                 $notices,
             ),
         );
@@ -278,7 +277,7 @@ final class JobDispatchTest extends TestCase
     private function jobs(PDO $pdo): JobDispatch
     {
         $logger = $this->createStub(LoggerInterface::class);
-        $mail = new OutboundMail($logger);
+        $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $bounce = new MailBounce($this->createStub(Statements::class));
 
         $notices = new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($logger);
@@ -300,7 +299,8 @@ final class JobDispatchTest extends TestCase
             new OutboundMailJob(
                 new \PerfectConsign\Shared\Mail\MailOutbox($pdo),
                 $mailbox,
-                new \PerfectConsign\Shared\Mail\PlatformMailbox($mail, $gmail, $notices),
+                new \PerfectConsign\Shared\Mail\PlatformMailbox($mail, $notices),
+                new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
             ),
             new ProbeBanDigestJob($pdo, new \PerfectConsign\Shared\Mail\MailOutbox($pdo)),
             new \PerfectConsign\Shared\Jobs\PlatformJobs($pdo, new \PerfectConsign\Shared\Jobs\StoreProvisionJob($pdo, new \PerfectConsign\Shared\Mail\MailOutbox($pdo), '', '')),

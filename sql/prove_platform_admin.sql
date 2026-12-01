@@ -10,12 +10,12 @@ DECLARE
     audit_id uuid := '01900000-0000-7000-8000-00000000a020';
     kept text;
 BEGIN
-    DELETE FROM platform.admin_password_reset_requests WHERE email = 'prove-admin@example.com';
-    IF EXISTS (SELECT 1 FROM platform.admins WHERE email = 'prove-admin@example.com') THEN
-        SELECT id INTO admin_id FROM platform.admins WHERE email = 'prove-admin@example.com';
+    DELETE FROM platform.admin_password_reset_requests WHERE email = 'prove-admin@example.test';
+    IF EXISTS (SELECT 1 FROM platform.admins WHERE email = 'prove-admin@example.test') THEN
+        SELECT id INTO admin_id FROM platform.admins WHERE email = 'prove-admin@example.test';
     ELSE
         INSERT INTO platform.admins (id, email, password_hash)
-        VALUES (admin_id, 'prove-admin@example.com', 'hash');
+        VALUES (admin_id, 'prove-admin@example.test', 'hash');
     END IF;
 
     BEGIN
@@ -86,7 +86,7 @@ BEGIN
     ) VALUES (
         audit_id,
         admin_id,
-        'prove-admin@example.com',
+        'prove-admin@example.test',
         'admin.sign_in',
         'ok',
         'prove-request',
@@ -201,7 +201,7 @@ DECLARE
     before_hash text;
     admin_id uuid;
 BEGIN
-    SELECT id INTO admin_id FROM platform.admins WHERE email = 'prove-admin@example.com';
+    SELECT id INTO admin_id FROM platform.admins WHERE email = 'prove-admin@example.test';
     INSERT INTO platform.admin_password_resets (
         id, account_id, token_hash, expires_at
     ) VALUES (

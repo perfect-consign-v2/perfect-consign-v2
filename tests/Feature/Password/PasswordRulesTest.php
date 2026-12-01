@@ -52,7 +52,7 @@ final class PasswordRulesTest extends TestCase
     {
         $addresses = new RecoveryAddress();
 
-        self::assertSame('a@b.c', $addresses->parse('  a@b.c  '));
+        self::assertSame('a@b.test', $addresses->parse('  a@b.test  '));
         self::assertSame($this->address(200), $addresses->parse($this->address(200)));
         foreach (['', '   ', 'not-an-email', 'a@b', $this->address(201)] as $email) {
             try {

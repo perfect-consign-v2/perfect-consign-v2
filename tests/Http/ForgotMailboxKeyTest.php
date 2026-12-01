@@ -31,7 +31,7 @@ final class ForgotMailboxKeyTest extends TestCase
             $server = ProbeServer::startWithoutMailKey($root);
             $guest = new FormClient($server->baseUrl());
             $guest->get('/forgot');
-            $unknown = $guest->post('/forgot', ['email' => 'missing-user@example.com']);
+            $unknown = $guest->post('/forgot', ['email' => 'missing-user@example.test']);
             $outboxBefore = $this->outboxCount($pdo);
             $logBefore = $this->logSize($root);
             $known = $guest->post('/forgot', ['email' => ProbeMall::EMAIL]);
@@ -39,8 +39,8 @@ final class ForgotMailboxKeyTest extends TestCase
             self::assertSame(200, $known->status);
             self::assertStringContainsString(ResetNotice::SENT, $unknown->body);
             self::assertStringContainsString(ResetNotice::SENT, $known->body);
-            self::assertStringNotContainsString('missing-user@example.com', $unknown->body);
-            self::assertStringNotContainsString('missing-user@example.com', $known->body);
+            self::assertStringNotContainsString('missing-user@example.test', $unknown->body);
+            self::assertStringNotContainsString('missing-user@example.test', $known->body);
             self::assertSame($outboxBefore, $this->outboxCount($pdo), 'a reset must not be filed when the mailbox key is missing');
             self::assertStringContainsString('the reset mailbox could not be read', $this->logTail($root, $logBefore));
         } finally {
@@ -104,7 +104,7 @@ final class ForgotMailboxKeyTest extends TestCase
         $statement = $pdo->prepare(
             'UPDATE mall SET receipt_mail_via = ?, gmail_address = ?, gmail_app_password = ?'
         );
-        $statement->execute(['gmail', 'shop@example.com', SealedSecret::seal('abcdefghijklmnop')]);
+        $statement->execute(['gmail', 'shop@example.test', SealedSecret::seal('abcdefghijklmnop')]);
     }
 
     /**

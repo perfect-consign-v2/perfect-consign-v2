@@ -43,7 +43,7 @@ final class JobDispatch
             'rent-reminder' => $this->digest->remind($job['tenant'], $this->date($payload)),
             'reconcile-reports' => $this->reconcileDated($payload),
             'sale-notice' => $this->notices->notice($job['tenant'], $this->date($payload)),
-            'vendor-letter' => $this->letters->send($this->letterId($payload)),
+            'vendor-letter' => $this->letters->send($this->letterId($payload), $job['tenant']),
             'markdown-propose' => $this->markdowns->propose($this->date($payload)),
             'outbound-mail' => $this->outbound->send($this->mailId($payload)),
             'probe-ban-digest' => $this->bans->send($this->date($payload)),

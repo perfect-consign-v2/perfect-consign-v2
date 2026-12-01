@@ -13,10 +13,10 @@ final class MailDeliveryTest extends TestCase
 {
     public function testABadAddressAndAMissingMailboxAreRefused(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $this->withEnv(['STALL_MAIL_FILE' => null], static function () use ($mail): void {
             try {
-                $mail->send("ada@example.com\n", 'Hello', 'Body');
+                $mail->send("ada@example.test\n", 'Hello', 'Body');
                 self::fail('a newline address was accepted');
             } catch (\InvalidArgumentException $error) {
                 self::assertSame('mail was refused', $error->getMessage());
@@ -32,14 +32,14 @@ final class MailDeliveryTest extends TestCase
 
     public function testTheFileMailboxKeepsTheLetterAndADirectoryIsRefused(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-' . bin2hex(random_bytes(4)) . '.txt';
         $this->withEnv(['STALL_MAIL_FILE' => $path], static function () use ($mail): void {
-            $mail->send('ada@example.com', 'Hello', "Line\n.");
+            $mail->send('ada@example.test', 'Hello', "Line\n.");
         });
         $text = file_get_contents($path);
         self::assertIsString($text);
-        self::assertStringContainsString('To: ada@example.com', $text);
+        self::assertStringContainsString('To: ada@example.test', $text);
         self::assertStringContainsString('Subject: Hello', $text);
         if (is_file($path) && !unlink($path)) {
             self::fail('the mail file could not be removed');
@@ -47,7 +47,7 @@ final class MailDeliveryTest extends TestCase
 
         $this->withEnv(['STALL_MAIL_FILE' => sys_get_temp_dir()], static function () use ($mail): void {
             try {
-                $mail->send('ada@example.com', 'Hello', 'Body');
+                $mail->send('ada@example.test', 'Hello', 'Body');
                 self::fail('a directory mailbox was accepted');
             } catch (\RuntimeException $error) {
                 self::assertSame('mail file write failed', $error->getMessage());
@@ -57,7 +57,7 @@ final class MailDeliveryTest extends TestCase
 
     public function testSmtpSettingsThatCannotSendAreRefused(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         foreach ([
             $this->clearedSmtp(),
             $this->smtp('bad host', '587'),
@@ -67,7 +67,7 @@ final class MailDeliveryTest extends TestCase
         ] as $env) {
             $this->withEnv($env, static function () use ($mail): void {
                 try {
-                    $mail->send('ada@example.com', 'Hello', 'Body');
+                    $mail->send('ada@example.test', 'Hello', 'Body');
                     self::fail('unconfigured smtp was accepted');
                 } catch (\RuntimeException $error) {
                     self::assertSame(OutboundMail::SMTP_NOT_CONFIGURED, $error->getMessage());
@@ -78,12 +78,12 @@ final class MailDeliveryTest extends TestCase
 
     public function testALocalSmtpDialogueThatRefusesTheMessageIsRefused(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $server = $this->server('reject');
         try {
             $this->withEnv($this->smtp('127.0.0.1', (string) $server['port']), static function () use ($mail): void {
                 try {
-                    $mail->send('ada@example.com', 'Hello', 'Body');
+                    $mail->send('ada@example.test', 'Hello', 'Body');
                     self::fail('a rejecting smtp dialogue was accepted');
                 } catch (\RuntimeException $error) {
                     self::assertSame('smtp send failed', $error->getMessage());
@@ -97,11 +97,11 @@ final class MailDeliveryTest extends TestCase
     public function testTheClientStopsWhenTheServerRejectsACommand(): void
     {
         $server = $this->server('starttls');
-        $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com', new NullLogger());
+        $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.test', new NullLogger());
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('smtp send failed');
-            $client->send('ada@example.com', 'Hello', "Line\n.");
+            $client->send('ada@example.test', 'Hello', "Line\n.");
         } finally {
             $this->stop($server);
         }
@@ -115,14 +115,14 @@ final class MailDeliveryTest extends TestCase
             $server['port'],
             'user',
             'secret',
-            'mall@example.com',
+            'mall@example.test',
             new NullLogger(),
             static fn (mixed $socket): bool => false
         );
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('smtp send failed');
-            $client->send('ada@example.com', 'Hello', 'Body');
+            $client->send('ada@example.test', 'Hello', 'Body');
         } finally {
             $this->stop($server);
         }
@@ -136,12 +136,12 @@ final class MailDeliveryTest extends TestCase
             $server['port'],
             'user',
             'secret',
-            'mall@example.com',
+            'mall@example.test',
             new NullLogger(),
             static fn (mixed $socket): bool => true
         );
         try {
-            $client->send('ada@example.com', 'Hello', "Line\n.");
+            $client->send('ada@example.test', 'Hello', "Line\n.");
             self::assertTrue(true);
         } finally {
             $this->stop($server);
@@ -156,14 +156,14 @@ final class MailDeliveryTest extends TestCase
             $server['port'],
             'user',
             'secret',
-            'mall@example.com',
+            'mall@example.test',
             new NullLogger(),
             static fn (mixed $socket): bool => true
         );
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('smtp send failed');
-            $client->send('ada@example.com', 'Hello', 'Body');
+            $client->send('ada@example.test', 'Hello', 'Body');
         } finally {
             $this->stop($server);
         }
@@ -171,9 +171,9 @@ final class MailDeliveryTest extends TestCase
 
     public function testAMissingPieceIsNotConfigured(): void
     {
-        $mail = new OutboundMail(new NullLogger());
+        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $settings = new \ReflectionMethod(OutboundMail::class, 'settings');
-        foreach (['STALL_SMTP_USERNAME', 'STALL_SMTP_PASSWORD', 'STALL_SMTP_FROM'] as $blank) {
+        foreach (['STALL_SMTP_USERNAME', 'STALL_SMTP_PASSWORD', 'STALL_MAIL_FROM'] as $blank) {
             $env = $this->smtp('127.0.0.1', '587');
             $env[$blank] = '';
             $this->withEnv($env, function () use ($mail, $settings): void {
@@ -201,9 +201,9 @@ final class MailDeliveryTest extends TestCase
     {
         foreach (['garbage', 'tab', 'flood'] as $mode) {
             $server = $this->server($mode);
-            $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.com', new NullLogger());
+            $client = new SmtpClient('127.0.0.1', $server['port'], 'user', 'secret', 'mall@example.test', new NullLogger());
             try {
-                $client->send('ada@example.com', 'Hello', 'Body');
+                $client->send('ada@example.test', 'Hello', 'Body');
                 self::fail('a broken greeting was accepted');
             } catch (\RuntimeException $error) {
                 self::assertSame('smtp send failed', $error->getMessage());
@@ -377,14 +377,14 @@ PHP;
             'STALL_SMTP_PORT' => null,
             'STALL_SMTP_USERNAME' => null,
             'STALL_SMTP_PASSWORD' => null,
-            'STALL_SMTP_FROM' => null,
+            'STALL_MAIL_FROM' => null,
         ];
     }
 
     /**
      * @return array<string, string|null>
      */
-    private function smtp(string $host, string $port, string $from = 'mall@example.com'): array
+    private function smtp(string $host, string $port, string $from = 'mall@example.test'): array
     {
         return [
             'STALL_MAIL_FILE' => null,
@@ -392,7 +392,7 @@ PHP;
             'STALL_SMTP_PORT' => $port,
             'STALL_SMTP_USERNAME' => 'user',
             'STALL_SMTP_PASSWORD' => 'secret',
-            'STALL_SMTP_FROM' => $from,
+            'STALL_MAIL_FROM' => $from,
         ];
     }
 }

@@ -33,7 +33,7 @@ final class EmailChangeFlowTest extends TestCase
         $app = $this->connect('stall_app', $this->env('STALL_APP_PASSWORD'));
         $tenant = $this->tenant($admin);
         $ownerId = $this->ownerId($admin, $tenant);
-        $next = 'move-' . bin2hex(random_bytes(4)) . '@example.com';
+        $next = 'move-' . bin2hex(random_bytes(4)) . '@example.test';
         $mail = tempnam(sys_get_temp_dir(), 'pc-mail-');
         if ($mail === false) {
             self::fail('the mail file could not be created');

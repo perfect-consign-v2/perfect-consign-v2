@@ -13,6 +13,8 @@ use PerfectConsign\Feature\Admin\AdminPath;
 use PerfectConsign\Feature\Admin\AdminRouter;
 use PerfectConsign\Feature\Inventory\PhotoFacts;
 use PerfectConsign\Feature\Inventory\ServerPhotoFacts;
+use PerfectConsign\Shared\Mail\DatabaseMailGate;
+use PerfectConsign\Shared\Mail\MailGate;
 use PerfectConsign\Shared\Database\AppDatabase;
 use PerfectConsign\Shared\Http\AssetServer;
 use PerfectConsign\Shared\Http\DatabaseConfig;
@@ -129,6 +131,7 @@ try {
     $container->set(PDO::class, $pdo);
     $container->set(LoggerInterface::class, $logger);
     $container->set(PhotoFacts::class, ServerPhotoFacts::class);
+    $container->set(MailGate::class, DatabaseMailGate::class);
     $container->set(UploadOrigin::class, ServerUploadOrigin::class);
     $container->set(AdminPath::class, $adminPath);
     $container->set(Session::class, static function () use (&$session): Session {

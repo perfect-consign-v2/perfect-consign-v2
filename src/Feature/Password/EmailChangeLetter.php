@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Password;
 
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
+use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use Psr\Log\LoggerInterface;
 
@@ -14,6 +15,9 @@ use Psr\Log\LoggerInterface;
  * and a notice to the address in use now, so a change someone else started on
  * a signed-in browser does not go unseen. They go through the store's mailbox,
  * or the platform mailbox when the store has not set up mail (AccountMailbox).
+ * The confirm letter holds a live link, so it is only ever sent now; the
+ * notice holds none, so a passing failure files it for the worker to try again
+ * (MailFallback).
  * Runs with the mall role, which is what reads the store's mail settings.
  */
 final class EmailChangeLetter
@@ -26,6 +30,7 @@ final class EmailChangeLetter
         private readonly DatabaseRole $roles,
         private readonly AccountMailbox $mailbox,
         private readonly LoggerInterface $logger,
+        private readonly MailFallback $fallback,
     ) {
     }
 
@@ -60,7 +65,9 @@ final class EmailChangeLetter
                 'email change mail was refused',
             );
             if ($current !== '') {
-                $this->mailbox->send(
+                $this->fallback->send(
+                    $this->mailbox,
+                    $tenant->slug,
                     $current,
                     'Your sign-in email may change',
                     'Someone signed in as ' . $username . ' at ' . $tenant->displayName

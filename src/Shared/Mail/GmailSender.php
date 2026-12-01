@@ -17,8 +17,17 @@ final class GmailSender
     /**
      * @param array{host: string, port: int, username: string, password: string, from: string} $account
      */
-    public function send(array $account, string $to, string $subject, string $body, string $purpose): void
-    {
+    public function send(
+        array $account,
+        string $to,
+        string $subject,
+        #[\SensitiveParameter] string $body,
+        string $purpose,
+        ?SenderIdentity $sender = null,
+    ): void {
+        if ($sender !== null) {
+            $body = $sender->sign($body);
+        }
         try {
             (new SmtpClient(
                 $account['host'],
@@ -27,7 +36,7 @@ final class GmailSender
                 $account['password'],
                 $account['from'],
                 $this->logger,
-            ))->send($to, $subject, $body);
+            ))->send($to, $subject, $body, $sender);
         } catch (MailDeliveryFailed $failed) {
             $this->notices->mailFailed($purpose, $failed, [
                 'from' => $account['from'],

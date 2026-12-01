@@ -36,7 +36,6 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\ResponseSent;
 use PerfectConsign\Shared\Http\View;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -259,7 +258,7 @@ final class SignupControllerTest extends TestCase
             $door,
         );
         $notices = new PlatformOperatorNotice($logger);
-        $mail = new SignupMail(new PlatformMailbox(new OutboundMail($logger), new GmailSender($notices, $logger), $notices), $logger);
+        $mail = new SignupMail(new PlatformMailbox(new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices), $logger);
 
         return [
             new SignupController(

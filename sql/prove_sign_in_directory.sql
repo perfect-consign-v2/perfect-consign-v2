@@ -18,21 +18,21 @@ BEGIN
     DELETE FROM platform.owners WHERE tenant_id = mall_id;
 
     INSERT INTO platform.owners (id, tenant_id, username, password_hash, email)
-    VALUES (owner_id, mall_id, 'dirowner', 'hash', 'DirOwner@Example.com');
+    VALUES (owner_id, mall_id, 'dirowner', 'hash', 'DirOwner@Example.test');
 
     IF NOT EXISTS (
         SELECT 1
         FROM platform.sign_in_directory
         WHERE account_kind = 'owner'
           AND account_id = owner_id
-          AND email = 'dirowner@example.com'
+          AND email = 'dirowner@example.test'
           AND username = 'dirowner'
     ) THEN
         RAISE EXCEPTION 'owner email did not enter the directory';
     END IF;
 
     BEGIN
-        UPDATE platform.owners SET email = 'DirOwner@Example.com' WHERE id = owner_id;
+        UPDATE platform.owners SET email = 'DirOwner@Example.test' WHERE id = owner_id;
         -- same address, different case — still one row
         NULL;
     END;
@@ -44,7 +44,7 @@ BEGIN
         'Directory Cashier',
         repeat('a', 20),
         'cashier',
-        'cashier-dir@example.com'
+        'cashier-dir@example.test'
     );
 
     IF NOT EXISTS (
@@ -52,7 +52,7 @@ BEGIN
         FROM platform.sign_in_directory
         WHERE account_kind = 'staff'
           AND account_id = staff_id
-          AND email = 'cashier-dir@example.com'
+          AND email = 'cashier-dir@example.test'
     ) THEN
         RAISE EXCEPTION 'staff email did not enter the directory';
     END IF;
@@ -64,7 +64,7 @@ BEGIN
             'Collide',
             repeat('a', 20),
             'cashier',
-            'DirOwner@Example.com'
+            'DirOwner@Example.test'
         );
         RAISE EXCEPTION 'a staff email that collides with an owner was accepted';
     EXCEPTION
@@ -79,7 +79,7 @@ BEGIN
             'Collide Two',
             repeat('a', 20),
             'books',
-            'cashier-dir@example.com'
+            'cashier-dir@example.test'
         );
         RAISE EXCEPTION 'a duplicate staff email was accepted';
     EXCEPTION
@@ -94,7 +94,7 @@ BEGIN
         RAISE EXCEPTION 'clearing staff email left a directory row';
     END IF;
 
-    UPDATE staff SET email = 'cashier-dir@example.com' WHERE id = staff_id;
+    UPDATE staff SET email = 'cashier-dir@example.test' WHERE id = staff_id;
     DELETE FROM staff WHERE id = staff_id;
     IF EXISTS (
         SELECT 1 FROM platform.sign_in_directory WHERE account_kind = 'staff' AND account_id = staff_id
@@ -109,18 +109,18 @@ BEGIN
         RAISE EXCEPTION 'clearing owner email left a directory row';
     END IF;
 
-    UPDATE platform.owners SET email = 'dirowner@example.com' WHERE id = owner_id;
+    UPDATE platform.owners SET email = 'dirowner@example.test' WHERE id = owner_id;
 
     SET LOCAL ROLE stall_app;
     IF (
         SELECT email FROM platform.sign_in_directory WHERE account_id = owner_id AND account_kind = 'owner'
-    ) IS DISTINCT FROM 'dirowner@example.com' THEN
+    ) IS DISTINCT FROM 'dirowner@example.test' THEN
         RAISE EXCEPTION 'stall_app could not read the directory';
     END IF;
     BEGIN
         INSERT INTO platform.sign_in_directory (email, tenant_id, account_kind, account_id, username)
         VALUES (
-            'app-insert@example.com',
+            'app-insert@example.test',
             mall_id,
             'staff',
             '01900000-0000-7000-8000-00000000d099',

@@ -17,7 +17,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('Bad Mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', 'Hi', 'Body');
+        $outbox->file('Bad Mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', 'Hi', 'Body');
     }
 
     public function testInvalidMailboxIsRefused(): void
@@ -26,7 +26,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', 'vendor', 'purpose', 'a@b.co', 'Hi', 'Body');
+        $outbox->file('mall', 'vendor', 'purpose', 'a@b.test', 'Hi', 'Body');
     }
 
     public function testEmptyPurposeIsRefused(): void
@@ -35,7 +35,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, '', 'a@b.co', 'Hi', 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, '', 'a@b.test', 'Hi', 'Body');
     }
 
     public function testOverlongPurposeIsRefused(): void
@@ -44,7 +44,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, str_repeat('p', 65), 'a@b.co', 'Hi', 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, str_repeat('p', 65), 'a@b.test', 'Hi', 'Body');
     }
 
     public function testMalformedAddressIsRefused(): void
@@ -63,7 +63,7 @@ final class MailOutboxTest extends TestCase
         $outbox = new MailOutbox($pdo);
         $local = str_repeat('a', 190);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', $local . '@example.com', 'Hi', 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', $local . '@example.test', 'Hi', 'Body');
     }
 
     public function testAddressWithNewlineIsRefused(): void
@@ -81,7 +81,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', '', 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', '', 'Body');
     }
 
     public function testOverlongSubjectIsRefused(): void
@@ -90,7 +90,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', str_repeat('s', 201), 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', str_repeat('s', 201), 'Body');
     }
 
     public function testSubjectWithNewlineIsRefused(): void
@@ -99,7 +99,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', "Hi\nthere", 'Body');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', "Hi\nthere", 'Body');
     }
 
     public function testEmptyBodyIsRefused(): void
@@ -108,7 +108,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', 'Hi', '');
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', 'Hi', '');
     }
 
     public function testOverlongBodyIsRefused(): void
@@ -117,7 +117,7 @@ final class MailOutboxTest extends TestCase
         $pdo->expects($this->never())->method('prepare');
         $outbox = new MailOutbox($pdo);
         $this->expectException(InvalidArgumentException::class);
-        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.co', 'Hi', str_repeat('b', 20001));
+        $outbox->file('mall', MailOutbox::MAILBOX_MALL, 'purpose', 'a@b.test', 'Hi', str_repeat('b', 20001));
     }
 
     public function testOpenRefusesMalformedIds(): void

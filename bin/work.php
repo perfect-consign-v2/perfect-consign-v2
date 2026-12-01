@@ -27,6 +27,7 @@ use PerfectConsign\Shared\Jobs\SaleNoticeJob;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
+use PerfectConsign\Shared\Mail\DatabaseMailGate;
 use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailBounce;
@@ -58,7 +59,7 @@ try {
     exit(1);
 }
 $queue = new JobQueue();
-$mail = new OutboundMail($logger);
+$mail = new OutboundMail($logger, new DatabaseMailGate($pdo));
 $notices = new PlatformOperatorNotice($logger);
 $gmail = new GmailSender($notices, $logger);
 $statements = new Statements($pdo);
@@ -79,7 +80,8 @@ $runner = new JobRunner(
         new OutboundMailJob(
             new MailOutbox($pdo),
             $mailbox,
-            new PlatformMailbox($mail, $gmail, $notices),
+            new PlatformMailbox($mail, $notices),
+            $notices,
         ),
         new ProbeBanDigestJob($pdo, new MailOutbox($pdo)),
         new PlatformJobs(
@@ -93,7 +95,7 @@ $runner = new JobRunner(
         ),
     ),
     new WorkerRuns($pdo),
-    new JobAttention($pdo, $mail, new PlatformMailbox($mail, $gmail, $notices), $notices),
+    new JobAttention($pdo, $mail, $notices),
 );
 $forever = in_array('--forever', $argv ?? [], true);
 do {

@@ -25,31 +25,31 @@ final class StaffAndLateFeeTest extends TestCase
             $staff = new StaffStore($statements, new RecoveryAddress(), new PasswordChoice());
             $vendorId = $this->vendorId($statements);
             $name = 'c' . bin2hex(random_bytes(4));
-            $staff->addCashier($name, 'Cashier Probe', 'cashier-pass', 'cashier@example.com');
-            $staff->addVendor('v' . bin2hex(random_bytes(4)), 'Vendor Probe', 'vendor-pass', 'vendor@example.com', $vendorId);
+            $staff->addCashier($name, 'Cashier Probe', 'cashier-pass', 'cashier@example.test');
+            $staff->addVendor('v' . bin2hex(random_bytes(4)), 'Vendor Probe', 'vendor-pass', 'vendor@example.test', $vendorId);
             $people = $staff->cashiers();
             $codes = array_column($people, 'username');
             self::assertContains($name, $codes);
             try {
-                $staff->addCashier('Bad Name', 'Cashier Probe', 'cashier-pass', 'cashier@example.com');
+                $staff->addCashier('Bad Name', 'Cashier Probe', 'cashier-pass', 'cashier@example.test');
                 self::fail('a sign-in name with a space was accepted');
             } catch (\InvalidArgumentException $error) {
                 self::assertSame('Use a sign-in name of letters, numbers, and hyphens.', $error->getMessage());
             }
             try {
-                $staff->addCashier($name, '   ', 'cashier-pass', 'cashier@example.com');
+                $staff->addCashier($name, '   ', 'cashier-pass', 'cashier@example.test');
                 self::fail('a blank display name was accepted');
             } catch (\InvalidArgumentException $error) {
                 self::assertSame('Enter the name people will see.', $error->getMessage());
             }
             try {
-                $staff->addCashier($name . 'b', 'Cashier Probe', 'short', 'cashier@example.com');
+                $staff->addCashier($name . 'b', 'Cashier Probe', 'short', 'cashier@example.test');
                 self::fail('a short password was accepted');
             } catch (\InvalidArgumentException $error) {
                 self::assertSame('Use a password of at least 8 characters.', $error->getMessage());
             }
             try {
-                $staff->addVendor($name . 'c', 'Vendor Probe', 'vendor-pass', 'vendor@example.com', 'vendor');
+                $staff->addVendor($name . 'c', 'Vendor Probe', 'vendor-pass', 'vendor@example.test', 'vendor');
                 self::fail('a vendor sign-in without a vendor was accepted');
             } catch (\InvalidArgumentException $error) {
                 self::assertSame('Choose a vendor.', $error->getMessage());

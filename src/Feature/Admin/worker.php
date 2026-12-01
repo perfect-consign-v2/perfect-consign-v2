@@ -16,8 +16,7 @@ use PerfectConsign\Shared\Http\View;
  *     waiting_mail: int,
  *     overdue_jobs: int,
  *     auto_prune_days: int,
- *     site_smtp: bool,
- *     platform_gmail: bool
+ *     mail_transport: string
  * } $status */
 /** @var list<array{
  *     id: string,
@@ -81,14 +80,9 @@ $givenUp = is_array($givenUp ?? null) ? $givenUp : [];
             failed <?= View::text((string) $status['last_jobs_failed']) ?>)
         </p>
         <p>
-            Site SMTP:
-            <strong><?= $status['site_smtp'] ? 'set' : 'missing' ?></strong>
-            (<code>STALL_SMTP_HOST</code>, <code>STALL_SMTP_USERNAME</code>, <code>STALL_SMTP_PASSWORD</code>, <code>STALL_SMTP_FROM</code>).
-        </p>
-        <p>
-            Platform Gmail:
-            <strong><?= $status['platform_gmail'] ? 'set' : 'missing' ?></strong>
-            (<code>STALL_GMAIL_ADDRESS</code>, <code>STALL_GMAIL_APP_PASSWORD</code>).
+            Platform mail:
+            <strong><?= View::text($status['mail_transport'] !== '' ? $status['mail_transport'] : 'not set up') ?></strong>
+            (<code>STALL_MAIL_TRANSPORT</code>, <code>STALL_MAIL_FROM</code>, and <code>STALL_SMTP_HOST</code>, <code>STALL_SMTP_PORT</code>, <code>STALL_SMTP_USERNAME</code>, <code>STALL_SMTP_PASSWORD</code> or <code>STALL_MAIL_FILE</code>).
         </p>
         <p>
             Waiting mail in outbox: <strong><?= View::text((string) $status['waiting_mail']) ?></strong>

@@ -13,7 +13,7 @@ putenv('STALL_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stall-al
 
 /**
  * The suite never sends real mail. bootstrap loads the developer's .env, which
- * can hold the live platform Gmail account and the operator's address; a test
+ * can hold the live platform mail settings and the operator's address; a test
  * that raises an operator alert would then email the operator for real, once
  * per alert kind per test process (each process has its own alert throttle).
  * Every run gets the same placeholder mailbox and no operator address or SMTP
@@ -34,7 +34,8 @@ function installTestMailbox(): void
         'STALL_SMTP_PORT',
         'STALL_SMTP_USERNAME',
         'STALL_SMTP_PASSWORD',
-        'STALL_SMTP_FROM',
+        'STALL_MAIL_FROM',
+        'STALL_MAIL_TRANSPORT',
     ];
     foreach ($unset as $name) {
         putenv($name);

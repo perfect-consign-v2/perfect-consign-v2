@@ -33,7 +33,7 @@ final class VendorAccountTest extends WebTestCase
             'password' => 'short',
         ]);
         self::assertSees('Use a password of at least 8 characters.', $refused);
-        $email = $username . '@example.com';
+        $email = $username . '@example.test';
         $added = $owner->post('/' . ProbeMall::SLUG . '/vendors/' . $vendorId . '/sign-in', [
             'username' => $username,
             'display_name' => 'Ada Lane',

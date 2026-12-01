@@ -146,10 +146,10 @@ BEGIN
             NULL;
     END;
     UPDATE platform.owners
-    SET password_hash = 'hash-next', email = 'owner@example.com', credentials_version = 2
+    SET password_hash = 'hash-next', email = 'owner@example.test', credentials_version = 2
     WHERE id = first_id;
     IF (SELECT password_hash FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 'hash-next'
-        OR (SELECT email FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 'owner@example.com'
+        OR (SELECT email FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 'owner@example.test'
         OR (SELECT credentials_version FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 2 THEN
         RAISE EXCEPTION 'stall_app could not update the owner password';
     END IF;
@@ -177,7 +177,7 @@ BEGIN
         RAISE EXCEPTION 'stall_app could not restore the owner';
     END IF;
 
-    SELECT platform.add_mall_owner(mall_id, 'partner', 'hash-partner', 'partner@example.com')
+    SELECT platform.add_mall_owner(mall_id, 'partner', 'hash-partner', 'partner@example.test')
     INTO partner_id;
     IF partner_id IS NULL THEN
         RAISE EXCEPTION 'add_mall_owner did not return an id';
@@ -190,7 +190,7 @@ BEGIN
     END IF;
 
     BEGIN
-        PERFORM platform.add_mall_owner(mall_id, 'partner', 'hash-dup', 'other@example.com');
+        PERFORM platform.add_mall_owner(mall_id, 'partner', 'hash-dup', 'other@example.test');
         RAISE EXCEPTION 'add_mall_owner accepted a duplicate username';
     EXCEPTION
         WHEN unique_violation THEN

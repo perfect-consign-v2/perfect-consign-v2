@@ -15,7 +15,6 @@ use PerfectConsign\Feature\Admin\AdminResetTokens;
 use PerfectConsign\Feature\Admin\AdminSession;
 use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Shared\Http\Request;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -55,7 +54,7 @@ final class AdminPasswordRecoveryTest extends TestCase
         $recovery = $this->recovery($pdo, '203.0.113.10');
 
         $recovery->request('not-an-email', 'http://127.0.0.1');
-        $recovery->request(str_repeat('a', 196) . '@b.co', 'http://127.0.0.1');
+        $recovery->request(str_repeat('a', 194) . '@b.test', 'http://127.0.0.1');
 
         self::assertFalse($recovery->available('short'));
     }
@@ -461,8 +460,7 @@ final class AdminPasswordRecoveryTest extends TestCase
             new AdminResetMail(
                 $tokens,
                 new PlatformMailbox(
-                    new OutboundMail($logger),
-                    new GmailSender(new PlatformOperatorNotice($logger), $logger),
+                    new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
                     new PlatformOperatorNotice($logger),
                 ),
                 $logger,

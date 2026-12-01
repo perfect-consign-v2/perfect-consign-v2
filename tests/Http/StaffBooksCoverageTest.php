@@ -30,7 +30,7 @@ final class StaffBooksCoverageTest extends WebTestCase
             'display_name' => 'Books',
             'username' => $username,
             'password' => 'short',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('at least 8 characters', $refused);
         $added = $this->client->post('/' . self::SLUG . '/staff', [
@@ -38,7 +38,7 @@ final class StaffBooksCoverageTest extends WebTestCase
             'display_name' => 'Books',
             'username' => $username,
             'password' => 'books-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Books login added.', $added);
         $again = $this->client->post('/' . self::SLUG . '/staff', [
@@ -46,7 +46,7 @@ final class StaffBooksCoverageTest extends WebTestCase
             'display_name' => 'Books',
             'username' => $username,
             'password' => 'books-pass',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('That sign-in name is already used.', $again);
         $id = $this->match(
@@ -55,12 +55,12 @@ final class StaffBooksCoverageTest extends WebTestCase
         );
         $saved = $this->client->post('/' . self::SLUG . '/staff/' . $id . '/books-password', [
             'password' => 'books-next',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Books password saved.', $saved);
         $missing = $this->client->post('/' . self::SLUG . '/staff/00000000-0000-7000-8000-000000000099/books-password', [
             'password' => 'books-next',
-            'email' => $username . '@example.com',
+            'email' => $username . '@example.test',
         ]);
         self::assertSees('Choose a books login.', $missing);
 

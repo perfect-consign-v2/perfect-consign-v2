@@ -34,7 +34,7 @@ final class EmailChangeKit
         $logger = new NullLogger();
         $mailbox = new LetterMailbox(
             new ReceiptMailSettings($statements),
-            new OutboundMail($logger),
+            new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
             new GmailSender(new PlatformOperatorNotice($logger), $logger),
         );
 
@@ -44,7 +44,7 @@ final class EmailChangeKit
             new RecoveryAddress(),
             new SignInDirectory($pdo),
             new EmailChanges($pdo),
-            new EmailChangeLetter($roles, new AccountMailbox($mailbox, MailTestKit::platformMailbox($logger)), $logger),
+            new EmailChangeLetter($roles, new AccountMailbox($mailbox, MailTestKit::platformMailbox($logger)), $logger, new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($pdo), new \Psr\Log\NullLogger())),
             new SignInEmail($pdo, $roles),
         );
     }

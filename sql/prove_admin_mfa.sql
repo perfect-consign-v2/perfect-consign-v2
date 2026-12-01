@@ -12,7 +12,7 @@ BEGIN;
 INSERT INTO platform.admins (id, email, password_hash)
 VALUES (
     '01900000-0000-7000-8000-00000000b001',
-    'prove-mfa@example.com',
+    'prove-mfa@example.test',
     'hash'
 );
 

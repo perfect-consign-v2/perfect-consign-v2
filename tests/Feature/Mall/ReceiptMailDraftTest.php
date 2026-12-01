@@ -40,6 +40,6 @@ final class ReceiptMailDraftTest extends TestCase
     public function testAMailboxThatIsNotGmailIsRefused(): void
     {
         $this->expectExceptionMessage('that address is not a Gmail address');
-        ReceiptMailDraft::address('ada@example.com');
+        ReceiptMailDraft::address('ada@example.test');
     }
 }

@@ -69,7 +69,7 @@ final class ReceiptEmailCoverageTest extends TestCase
         'STALL_SMTP_HOST',
         'STALL_SMTP_USERNAME',
         'STALL_SMTP_PASSWORD',
-        'STALL_SMTP_FROM',
+        'STALL_MAIL_FROM',
         'STALL_SMTP_PORT',
     ];
 
@@ -154,7 +154,7 @@ final class ReceiptEmailCoverageTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('that email is not an email address');
-        $mailer->send($this->letterReceipt(), "ada@mall.test\nextra", 'Harbor', [], '');
+        $mailer->send($this->letterReceipt(), "ada@mall.test\nextra", 'Harbor', [], '', 'mall');
     }
 
     private function page(string $email, string $mode): string
@@ -368,8 +368,9 @@ final class ReceiptEmailCoverageTest extends TestCase
 
         return new ReceiptMailer(
             $settings,
-            new LetterMailbox($settings, new OutboundMail($logger), new GmailSender($notice, $logger)),
+            new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender($notice, $logger)),
             new ReceiptLetter(),
+            new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($this->createStub(\PDO::class)), new \Psr\Log\NullLogger()),
         );
     }
 

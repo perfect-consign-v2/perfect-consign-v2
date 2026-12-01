@@ -136,7 +136,7 @@ final class LayawayHoldTest extends TestCase
              VALUES (?::uuid, ?, ?, ?, true), (?::uuid, ?, ?, ?, true)',
             [
                 $customerId, 'phone', 'primary', '555-0100',
-                $customerId, 'email', 'primary', 'shopper@example.com',
+                $customerId, 'email', 'primary', 'shopper@example.test',
             ]
         );
         $statements->change(
@@ -171,7 +171,7 @@ final class LayawayHoldTest extends TestCase
             self::assertCount(1, $named);
             self::assertSame($shopper, $named[0]['customer']);
             self::assertSame('555-0100', $named[0]['phone']);
-            self::assertSame('shopper@example.com', $named[0]['email']);
+            self::assertSame('shopper@example.test', $named[0]['email']);
             $book->cancel($sessionId, '2026-06-15', $ticketId);
         } finally {
             $statements->change(

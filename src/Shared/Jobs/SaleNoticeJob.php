@@ -6,7 +6,9 @@ namespace PerfectConsign\Shared\Jobs;
 
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Ledger\Money;
+use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Mail\MailAttempt;
+use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailProgress;
@@ -30,8 +32,11 @@ final class SaleNoticeJob
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
             return;
         }
-        unset($tenant);
-        $this->deliver($date, $this->letters($date));
+        $letters = $this->letters($date);
+        if ($letters === []) {
+            return;
+        }
+        $this->deliver($tenant, $date, $letters);
     }
 
     /**
@@ -73,22 +78,22 @@ final class SaleNoticeJob
     /**
      * @param array<string, array{name: string, lines: list<string>}> $letters
      */
-    private function deliver(string $date, array $letters): void
+    private function deliver(string $tenant, string $date, array $letters): void
     {
+        $sender = (new ReceiptMailSettings($this->statements))->sender();
+        $fallback = new MailFallback($this->statements, $this->logger);
         $waiting = false;
         foreach ($letters as $email => $letter) {
             if (!is_string($email) || $this->progress->sent($this->statements, 'sale-notice', $date, $email)) {
                 continue;
             }
+            $body = $letter['name'] . "\n" . implode("\n", $letter['lines']);
             try {
-                MailAttempt::send(
-                    $this->mail,
-                    $this->bounce,
-                    $this->logger,
-                    $email,
-                    'Sold today',
-                    $letter['name'] . "\n" . implode("\n", $letter['lines'])
-                );
+                try {
+                    MailAttempt::send($this->mail, $this->bounce, $this->logger, $email, 'Sold today', $body, $sender);
+                } catch (\RuntimeException $failed) {
+                    $fallback->afterFailure($failed, $tenant, $email, 'Sold today', $body, 'sale-notice');
+                }
             } catch (\RuntimeException $failed) {
                 $this->logger->error('a letter is still waiting', MailDeliveryFailed::context($failed, [
                     'email' => $email,
