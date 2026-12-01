@@ -16,6 +16,7 @@ use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetLetter;
+use PerfectConsign\Feature\Password\ResetMailbox;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
@@ -71,8 +72,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $mailbox,
-            MailTestKit::platformMailbox($log),
+            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -109,8 +109,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $mailbox,
-            MailTestKit::platformMailbox($log),
+            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -147,8 +146,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
-            MailTestKit::platformMailbox($log),
+            new ResetMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -192,8 +190,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
-            MailTestKit::platformMailbox($log),
+            new ResetMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -217,7 +214,7 @@ final class PasswordBoundaryTest extends TestCase
             }
         };
         $letter = MailTestKit::resetLetter($this->createStub(PDO::class), $log);
-        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.com'), 'not-a-url', MailTestKit::platformMailbox($log));
+        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.com'), 'not-a-url');
         self::assertSame('reset link origin is missing', $log->message);
     }
 
@@ -274,8 +271,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $mailbox,
-            MailTestKit::platformMailbox($log),
+            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );

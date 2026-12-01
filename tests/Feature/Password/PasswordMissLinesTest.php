@@ -16,6 +16,7 @@ use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetController;
 use PerfectConsign\Feature\Password\ResetLetter;
+use PerfectConsign\Feature\Password\ResetMailbox;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Http\Request;
@@ -109,8 +110,7 @@ final class PasswordMissLinesTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            $mailbox,
-            MailTestKit::platformMailbox($logger),
+            new ResetMailbox($mailbox, MailTestKit::platformMailbox($logger)),
             $logger,
             new PlatformOperatorNotice($logger),
         );
@@ -169,8 +169,7 @@ final class PasswordMissLinesTest extends TestCase
             $door->pdo,
             $door->roles,
             new ResetTokens($door->pdo),
-            new ReadyMailbox($this->createStub(LoggerInterface::class), new RoutedStatements($door->pdo)),
-            MailTestKit::platformMailbox($this->createStub(LoggerInterface::class)),
+            new ResetMailbox(new ReadyMailbox($this->createStub(LoggerInterface::class), new RoutedStatements($door->pdo)), MailTestKit::platformMailbox($this->createStub(LoggerInterface::class))),
             $this->createStub(LoggerInterface::class),
             new PlatformOperatorNotice($this->createStub(LoggerInterface::class)),
         );
