@@ -149,7 +149,7 @@ final class MallSettings
         $rows = $this->statements->rows('SELECT receipt_mail_via, gmail_address, gmail_app_password FROM mall');
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return $row;
@@ -203,7 +203,7 @@ final class MallSettings
         );
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return [
@@ -290,7 +290,7 @@ final class MallSettings
         );
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return $row;

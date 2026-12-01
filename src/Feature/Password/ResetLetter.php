@@ -7,11 +7,18 @@ namespace PerfectConsign\Feature\Password;
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
+use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PDO;
 use Psr\Log\LoggerInterface;
 
+/**
+ * Mails a password reset link. The store's own mailbox sends it when the store
+ * has set one up; otherwise the platform mailbox does, as it does for sign-up
+ * and the admin reset, so a store that has not set up mail yet can still let
+ * someone back in. Only when neither can send is the operator told.
+ */
 final class ResetLetter
 {
     public function __construct(
@@ -19,6 +26,7 @@ final class ResetLetter
         private readonly DatabaseRole $roles,
         private readonly ResetTokens $tokens,
         private readonly LetterMailbox $mailbox,
+        private readonly PlatformMailbox $platformMail,
         private readonly LoggerInterface $logger,
         private readonly PlatformOperatorNotice $notices,
     ) {
@@ -31,16 +39,19 @@ final class ResetLetter
             if ($account === null) {
                 return true;
             }
-            $this->enter($tenant);
-            try {
-                if (!$this->mailbox->ready()) {
-                    throw new \RuntimeException('Mail is not set up.');
-                }
-            } finally {
-                $this->roles->reset();
+            $via = $this->mailboxFor($tenant);
+            if ($via === null) {
+                $this->logger->error('no mailbox can send the password reset', ['slug' => $tenant->slug]);
+                $this->notices->mailFailed(
+                    'no mailbox can send the password reset',
+                    new \RuntimeException('Neither the store nor the platform has a mailbox set up.'),
+                    ['slug' => $tenant->slug],
+                );
+
+                return true;
             }
 
-            if (!$this->deliver($tenant, $account, $origin)) {
+            if (!$this->deliver($tenant, $account, $origin, $via)) {
                 $this->notices->mailFailed('password reset mail was refused', new \RuntimeException('password reset mail was refused'), [
                     'slug' => $tenant->slug,
                 ]);
@@ -60,7 +71,26 @@ final class ResetLetter
         }
     }
 
-    public function deliver(TenantRecord $tenant, LoginAccount $account, string $origin): bool
+    /**
+     * The store's own mailbox when it is set up, otherwise the platform
+     * mailbox when that is, otherwise null. Throws when the store's mail
+     * settings cannot be read.
+     */
+    private function mailboxFor(TenantRecord $tenant): LetterMailbox|PlatformMailbox|null
+    {
+        $this->enter($tenant);
+        try {
+            if ($this->mailbox->ready()) {
+                return $this->mailbox;
+            }
+        } finally {
+            $this->roles->reset();
+        }
+
+        return $this->platformMail->ready() ? $this->platformMail : null;
+    }
+
+    public function deliver(TenantRecord $tenant, LoginAccount $account, string $origin, LetterMailbox|PlatformMailbox $via): bool
     {
         if (preg_match('#\Ahttps?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) !== 1) {
             $this->logger->error('reset link origin is missing', ['slug' => $tenant->slug]);
@@ -70,7 +100,7 @@ final class ResetLetter
         $token = $this->tokens->issue($tenant, $account);
         $this->enter($tenant);
         try {
-            $this->mailbox->send(
+            $via->send(
                 $account->email,
                 'Reset your password',
                 $this->letter($tenant, $account, $origin, $token),

@@ -27,6 +27,7 @@ use PerfectConsign\Shared\Tenant\TenantRecord;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
 use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
+use PerfectConsign\Tests\Support\MailTestKit;
 use PerfectConsign\Tests\Support\ScriptPdo;
 use PerfectConsign\Tests\Support\SignInTestKit;
 use PDO;
@@ -109,6 +110,7 @@ final class PasswordMissLinesTest extends TestCase
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             $mailbox,
+            MailTestKit::platformMailbox($logger),
             $logger,
             new PlatformOperatorNotice($logger),
         );
@@ -168,6 +170,7 @@ final class PasswordMissLinesTest extends TestCase
             $door->roles,
             new ResetTokens($door->pdo),
             new ReadyMailbox($this->createStub(LoggerInterface::class), new RoutedStatements($door->pdo)),
+            MailTestKit::platformMailbox($this->createStub(LoggerInterface::class)),
             $this->createStub(LoggerInterface::class),
             new PlatformOperatorNotice($this->createStub(LoggerInterface::class)),
         );

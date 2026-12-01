@@ -217,7 +217,7 @@ final class TicketStore
         $rows = $this->statements->rows('SELECT tax_bps, cash_round_minor FROM mall');
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new DatabaseRefusal('the mall has no clock');
+            throw new DatabaseRefusal('the store settings row is missing');
         }
 
         return [

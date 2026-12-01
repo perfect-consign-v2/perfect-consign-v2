@@ -367,14 +367,14 @@ final class GiftIssueTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('isolated')->willReturnCallback(static function () use (&$tries): void {
             $tries++;
-            throw new DatabaseRefusal('the mall has no clock');
+            throw new DatabaseRefusal('the store settings row is missing');
         });
         $gifts = new GiftIssue($statements, $this->createStub(LedgerStore::class));
         try {
             $gifts->issue('sess', '2026-10-01', '', 100, 'cash', null, formToken: self::FORM_TOKEN);
             self::fail('a mall refusal was retried');
         } catch (DatabaseRefusal $error) {
-            self::assertSame('the mall has no clock', $error->getMessage());
+            self::assertSame('the store settings row is missing', $error->getMessage());
         }
         self::assertSame(1, $tries);
     }

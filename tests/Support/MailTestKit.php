@@ -11,6 +11,7 @@ use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
+use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Database\Statements;
 use PDO;
@@ -30,9 +31,17 @@ final class MailTestKit
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             new LetterMailbox(new ReceiptMailSettings($statements), $mail, new GmailSender($notices, $log)),
+            self::platformMailbox($log),
             $log,
             $notices,
         );
+    }
+
+    public static function platformMailbox(LoggerInterface $log): PlatformMailbox
+    {
+        $notices = new PlatformOperatorNotice($log);
+
+        return new PlatformMailbox(new OutboundMail($log), new GmailSender($notices, $log), $notices);
     }
 
     public static function letterMailbox(Statements $statements, OutboundMail $mail, ?LoggerInterface $log = null): LetterMailbox

@@ -52,7 +52,7 @@ final class PasswordBoundaryTest extends TestCase
 
     }
 
-    public function testMailThatIsNotReadyNeverIssuesAToken(): void
+    public function testWhenNeitherTheStoreNorThePlatformHasMailNoTokenIsIssued(): void
     {
         $log = new class extends AbstractLogger {
             public string $message = '';
@@ -62,8 +62,9 @@ final class PasswordBoundaryTest extends TestCase
                 $this->message = (string) $message;
             }
         };
-        $pdo = $this->createStub(PDO::class);
+        $pdo = $this->createMock(PDO::class);
         $pdo->method('exec')->willReturn(1);
+        $pdo->expects($this->never())->method('beginTransaction');
         $mailbox = $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class);
         $mailbox->method('ready')->willReturn(false);
         $letters = new ResetLetter(
@@ -71,17 +72,66 @@ final class PasswordBoundaryTest extends TestCase
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             $mailbox,
+            MailTestKit::platformMailbox($log),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
 
-        self::assertTrue($letters->sendReset(
+        $sent = $this->withEnv(['STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
             $this->tenant(),
             new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
             'https://example.test',
             new LoginAccounts($pdo, new DatabaseRole($pdo)),
         ));
-        self::assertSame('the reset mailbox could not be read', $log->message);
+
+        self::assertTrue($sent);
+        self::assertSame('no mailbox can send the password reset', $log->message);
+    }
+
+    public function testAStoreWithoutMailSendsTheResetFromThePlatformMailbox(): void
+    {
+        $log = new class extends AbstractLogger {
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+            }
+        };
+        $statement = $this->createStub(\PDOStatement::class);
+        $statement->method('execute')->willReturn(true);
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('exec')->willReturn(1);
+        $pdo->method('beginTransaction')->willReturn(true);
+        $pdo->method('commit')->willReturn(true);
+        $pdo->method('prepare')->willReturn($statement);
+        $mailbox = $this->createMock(\PerfectConsign\Shared\Mail\LetterMailbox::class);
+        $mailbox->method('ready')->willReturn(false);
+        $mailbox->expects($this->never())->method('send');
+        $letters = new ResetLetter(
+            $pdo,
+            new DatabaseRole($pdo),
+            new ResetTokens($pdo),
+            $mailbox,
+            MailTestKit::platformMailbox($log),
+            $log,
+            new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
+        );
+        $file = tempnam(sys_get_temp_dir(), 'reset-mail-');
+        self::assertIsString($file);
+        try {
+            $sent = $this->withEnv(['STALL_MAIL_FILE' => $file], fn (): bool => $letters->sendReset(
+                $this->tenant(),
+                new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
+                'https://example.test',
+                new LoginAccounts($pdo, new DatabaseRole($pdo)),
+            ));
+            $letter = (string) file_get_contents($file);
+        } finally {
+            unlink($file);
+        }
+
+        self::assertTrue($sent);
+        self::assertStringContainsString("To: owner@example.test\nSubject: Reset your password\n", $letter);
+        self::assertStringContainsString('at Demo Mall.', $letter);
+        self::assertMatchesRegularExpression('#https://example\.test/demo/reset/[A-Za-z0-9_-]{43}\n#', $letter);
     }
 
     public function testABadTenantSchemaIsRefusedBeforeMailIsSent(): void
@@ -98,6 +148,7 @@ final class PasswordBoundaryTest extends TestCase
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
+            MailTestKit::platformMailbox($log),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -142,6 +193,7 @@ final class PasswordBoundaryTest extends TestCase
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
+            MailTestKit::platformMailbox($log),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -165,7 +217,7 @@ final class PasswordBoundaryTest extends TestCase
             }
         };
         $letter = MailTestKit::resetLetter($this->createStub(PDO::class), $log);
-        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.com'), 'not-a-url');
+        $letter->deliver($this->tenant(), new LoginAccount('staff', '01900000-0000-7000-8000-0000000000c1', 'cashier', 'c@example.com'), 'not-a-url', MailTestKit::platformMailbox($log));
         self::assertSame('reset link origin is missing', $log->message);
     }
 
@@ -223,6 +275,7 @@ final class PasswordBoundaryTest extends TestCase
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
             $mailbox,
+            MailTestKit::platformMailbox($log),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -450,6 +503,31 @@ final class PasswordBoundaryTest extends TestCase
             (new \ReflectionClass(ResetLetter::class))->newInstanceWithoutConstructor(),
             \PerfectConsign\Tests\Support\SignInTestKit::gate($pdo),
         );
+    }
+
+    /**
+     * Runs $work with the named variables set (null unsets one), then puts
+     * every one back as it was.
+     *
+     * @template T
+     * @param array<string, string|null> $vars
+     * @param callable(): T $work
+     * @return T
+     */
+    private function withEnv(array $vars, callable $work): mixed
+    {
+        $previous = [];
+        foreach ($vars as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($value === null ? $name : $name . '=' . $value);
+        }
+        try {
+            return $work();
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
+        }
     }
 
     private function tenant(): TenantRecord

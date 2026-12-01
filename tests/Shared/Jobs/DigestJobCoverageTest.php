@@ -101,7 +101,7 @@ final class DigestJobCoverageTest extends TestCase
     public function testDigestRefusesWhenTheMallRowIsMissing(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('the mall has no clock');
+        $this->expectExceptionMessage('the store settings row is missing');
         $this->job(new ScriptPdo())->digest('mall', '2026-11-08');
     }
 

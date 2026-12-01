@@ -11,19 +11,33 @@ installTestMailbox();
 installTestAdminMfaKey();
 putenv('STALL_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stall-alerts-' . getmypid());
 
+/**
+ * The suite never sends real mail. bootstrap loads the developer's .env, which
+ * can hold the live platform Gmail account and the operator's address; a test
+ * that raises an operator alert would then email the operator for real, once
+ * per alert kind per test process (each process has its own alert throttle).
+ * Every run gets the same placeholder mailbox and no operator address or SMTP
+ * server, exactly as CI has. A test that needs one sets it with putenv and
+ * puts it back.
+ */
 function installTestMailbox(): void
 {
     $key = getenv('STALL_MAIL_KEY');
     if (!is_string($key) || $key === '') {
         putenv('STALL_MAIL_KEY=' . sodium_bin2base64(str_repeat('k', SODIUM_CRYPTO_SECRETBOX_KEYBYTES), SODIUM_BASE64_VARIANT_ORIGINAL));
     }
-    $address = getenv('STALL_GMAIL_ADDRESS');
-    if (!is_string($address) || $address === '') {
-        putenv('STALL_GMAIL_ADDRESS=ci-mailbox@example.test');
-    }
-    $password = getenv('STALL_GMAIL_APP_PASSWORD');
-    if (!is_string($password) || $password === '') {
-        putenv('STALL_GMAIL_APP_PASSWORD=ci-mailbox-password');
+    putenv('STALL_GMAIL_ADDRESS=ci-mailbox@example.test');
+    putenv('STALL_GMAIL_APP_PASSWORD=ci-mailbox-password');
+    $unset = [
+        'STALL_PLATFORM_ADMIN_EMAIL',
+        'STALL_SMTP_HOST',
+        'STALL_SMTP_PORT',
+        'STALL_SMTP_USERNAME',
+        'STALL_SMTP_PASSWORD',
+        'STALL_SMTP_FROM',
+    ];
+    foreach ($unset as $name) {
+        putenv($name);
     }
 }
 

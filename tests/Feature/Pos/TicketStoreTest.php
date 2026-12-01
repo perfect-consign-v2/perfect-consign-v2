@@ -86,7 +86,7 @@ final class TicketStoreTest extends TestCase
             $mall->invoke($this->store($statements));
             self::fail('an empty mall was accepted');
         } catch (DatabaseRefusal $error) {
-            self::assertSame('the mall has no clock', $error->getMessage());
+            self::assertSame('the store settings row is missing', $error->getMessage());
         }
     }
 

@@ -109,7 +109,7 @@ final class ReceiptMailSettings
         );
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return $row;

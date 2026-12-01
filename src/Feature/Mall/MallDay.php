@@ -25,7 +25,7 @@ final class MallDay
         $rows = $this->statements->rows('SELECT time_zone FROM mall');
         $row = $rows[0] ?? null;
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return RowValue::string($row['time_zone'] ?? null);

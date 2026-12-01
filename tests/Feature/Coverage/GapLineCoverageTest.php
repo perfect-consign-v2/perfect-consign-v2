@@ -509,14 +509,14 @@ final class GapLineCoverageTest extends TestCase
         $statement->method('fetch')->willReturn(false);
         $pdo->method('prepare')->willReturn($statement);
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('the mall has no clock');
+        $this->expectExceptionMessage('the store settings row is missing');
         VendorPortalAccess::portalEnabledIn($pdo, MallDoor::SCHEMA);
     }
 
     public function testAMallWithNoClockRefusesVendorFlags(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('the mall has no clock');
+        $this->expectExceptionMessage('the store settings row is missing');
         $this->mall([])->getVendorFlags();
     }
 

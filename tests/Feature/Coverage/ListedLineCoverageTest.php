@@ -1768,7 +1768,7 @@ final class ListedLineCoverageTest extends TestCase
                 new ResetTokens($pdo),
                 new ResetRequests($pdo, $door->app->request()),
                 new PasswordChoice(),
-                new ResetLetter($pdo, $roles, new ResetTokens($pdo), $mailbox, $logger, new PlatformOperatorNotice($logger)),
+                new ResetLetter($pdo, $roles, new ResetTokens($pdo), $mailbox, $this->platformMailbox(), $logger, new PlatformOperatorNotice($logger)),
                 \PerfectConsign\Tests\Support\SignInTestKit::gate($pdo),
             ),
             new Actor($actorSession),

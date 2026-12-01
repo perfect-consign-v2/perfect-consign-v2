@@ -2,14 +2,14 @@
 title: Email sign-in finds the mall
 category: Platform notes
 hesk: published 2026-11-29
-as_of: 2026-11-28
+as_of: 2026-11-30
 ---
 
 # Email sign-in finds the mall
 
 ## As of
 
-2026-11-28 — a new sign-in email is confirmed by a link mailed to it while signed in; the old address is told. 2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `STALL_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
+2026-11-30 — a store that has not set up mail still gets password reset emails: they come from the platform mailbox. 2026-11-28 — a new sign-in email is confirmed by a link mailed to it while signed in; the old address is told. 2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `STALL_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
 
 ## In one sentence
 
@@ -28,7 +28,7 @@ An owner, manager, cashier, books login, or vendor opens the site root, or uses 
 - Typing the current password there counts as a sign-in try: wrong ones count toward the same lock, and a locked account is refused there too.
 - A new password or a new sign-in email ends every open reset link for that person.
 - Wrong password and unknown email show the same message. Five failures in fifteen minutes for the same email and client address lock that pair. Forty failures from one client address across any emails lock that address. Twenty failures for the same email from any addresses lock the email. Older failure rows are pruned when a new failure is recorded. Mall username and platform admin failure rows prune the same way.
-- `/forgot` looks up the email and, when found, sends the reset email in that request through the mall mailbox in Settings; the success message is always the same whether the email is known or not (anti-enumeration). When the email is known and mail setup or delivery fails, the user still sees that same success flash; operators get a platform notice so the failure is not silent.
+- `/forgot` looks up the email and, when found, sends the reset email in that request through the mall mailbox in Settings, or through the platform mailbox when the store has not set up mail yet; the success message is always the same whether the email is known or not (anti-enumeration). When the email is known and neither mailbox is set up, or delivery fails, the user still sees that same success flash; operators get a platform notice so the failure is not silent.
 - A form whose session check fails shows Try again (a fresh copy of that page) and Sign in. When the session already belongs to a store, the same page also links to that store.
 
 ## What is refused

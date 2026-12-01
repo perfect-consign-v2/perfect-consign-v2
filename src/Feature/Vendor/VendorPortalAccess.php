@@ -68,7 +68,7 @@ final class VendorPortalAccess
         $statement->execute();
         $row = $statement->fetch();
         if (!is_array($row)) {
-            throw new \RuntimeException('the mall has no clock');
+            throw new \RuntimeException('the store settings row is missing');
         }
 
         return PgBool::read($row['vendor_portal_enabled'] ?? null);

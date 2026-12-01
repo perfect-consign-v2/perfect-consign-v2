@@ -41,7 +41,7 @@ final class ReceiptMailSettingsCoverageTest extends TestCase
         $settings = $this->settings([]);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('the mall has no clock');
+        $this->expectExceptionMessage('the store settings row is missing');
         $settings->via();
     }
 

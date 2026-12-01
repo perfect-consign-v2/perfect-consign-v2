@@ -129,20 +129,20 @@ final class MallMissCoverageTest extends TestCase
             $clock->today();
             self::fail('a missing clock answered');
         } catch (\RuntimeException $error) {
-            self::assertSame('the mall has no clock', $error->getMessage());
+            self::assertSame('the store settings row is missing', $error->getMessage());
         }
         $mall = $this->mall($this->routed());
         try {
             $mall->getGmailAddress();
             self::fail('a blank mail row answered');
         } catch (\RuntimeException $error) {
-            self::assertSame('the mall has no clock', $error->getMessage());
+            self::assertSame('the store settings row is missing', $error->getMessage());
         }
         try {
             $mall->boothSize();
             self::fail('a blank mall row answered');
         } catch (\RuntimeException $error) {
-            self::assertSame('the mall has no clock', $error->getMessage());
+            self::assertSame('the store settings row is missing', $error->getMessage());
         }
     }
 
