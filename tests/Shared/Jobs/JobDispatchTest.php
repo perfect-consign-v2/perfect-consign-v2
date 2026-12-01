@@ -14,7 +14,6 @@ use PerfectConsign\Shared\Jobs\JobAttention;
 use PerfectConsign\Shared\Jobs\JobQueue;
 use PerfectConsign\Shared\Jobs\JobRunner;
 use PerfectConsign\Shared\Jobs\JobSchedule;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Jobs\LateFeeJob;
@@ -293,8 +292,6 @@ final class JobDispatchTest extends TestCase
         $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
         $bounce = new MailBounce($this->createStub(Statements::class));
 
-        $notices = new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($logger);
-        $gmail = new \PerfectConsign\Shared\Mail\GmailSender($notices, $logger);
         $mailbox = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($this->createStub(Statements::class), $mail);
 
         return new JobDispatch(
@@ -312,7 +309,7 @@ final class JobDispatchTest extends TestCase
             new OutboundMailJob(
                 new \PerfectConsign\Shared\Mail\MailOutbox($pdo),
                 $mailbox,
-                new \PerfectConsign\Shared\Mail\PlatformMailbox($mail, $notices),
+                new \PerfectConsign\Shared\Mail\PlatformMailbox($mail, new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($logger)),
                 new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
             ),
             new ProbeBanDigestJob($pdo, new \PerfectConsign\Shared\Mail\MailOutbox($pdo)),

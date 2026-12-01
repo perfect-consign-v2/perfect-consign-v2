@@ -6,110 +6,62 @@ namespace PerfectConsign\Tests\Shared\Mail;
 
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Database\Statements;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
-use PerfectConsign\Shared\Mail\SealedSecret;
+use PerfectConsign\Tests\Support\OpenMailGate;
+use PerfectConsign\Tests\Support\TestEnv;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\AbstractLogger;
+use Psr\Log\NullLogger;
 
 final class LetterMailboxTest extends TestCase
 {
-    public function testCapturedMailIsReadyWithoutGmailWhenViaServer(): void
+    public function testAStoreIsReadyWheneverThePlatformMailIsSetUp(): void
     {
-        $path = tempnam(sys_get_temp_dir(), 'pc-letter-ready-');
+        self::assertTrue(TestEnv::with(
+            ['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-letter-ready.txt'],
+            fn (): bool => $this->mailbox()->ready(),
+        ));
+    }
+
+    public function testNoStoreCanSendWhenThePlatformMailIsNotSetUp(): void
+    {
+        self::assertFalse(TestEnv::with(
+            ['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null],
+            fn (): bool => $this->mailbox()->ready(),
+        ));
+    }
+
+    public function testALetterGoesOutUnderTheStoreName(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pc-letter-');
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $path);
         try {
-            $statements = $this->createStub(Statements::class);
-            $statements->method('rows')->willReturn([
-                ['receipt_mail_via' => 'server', 'gmail_address' => null, 'gmail_app_password' => null],
-            ]);
-            $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
-            $mailbox = new LetterMailbox(
-                new ReceiptMailSettings($statements),
-                $mail,
-                new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
+            $held = TestEnv::with(
+                ['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => $path],
+                fn (): ?string => $this->mailbox()->send('ada@shop.example', 'Pickup', 'Your items are ready.'),
             );
-            self::assertTrue($mailbox->ready());
+            $text = file_get_contents($path);
+            self::assertIsString($text);
+            self::assertStringContainsString('Gap Mall', $text);
+            self::assertStringContainsString('desk@gap-mall.example', $text);
+            self::assertStringContainsString('Subject: Pickup', $text);
+            self::assertNull($held);
         } finally {
-            if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
-            } else {
-                putenv('STALL_MAIL_FILE');
-            }
             if (is_file($path)) {
                 unlink($path);
             }
         }
     }
 
-    public function testCapturedGmailViaWithPasswordButNoAddressIsNotReady(): void
+    private function mailbox(): LetterMailbox
     {
-        $path = tempnam(sys_get_temp_dir(), 'pc-letter-gmail-');
-        if ($path === false) {
-            self::fail('the mail file could not be created');
-        }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $path);
-        try {
-            $statements = $this->createStub(Statements::class);
-            $statements->method('rows')->willReturn([
-                [
-                    'receipt_mail_via' => 'gmail',
-                    'gmail_address' => '',
-                    'gmail_app_password' => SealedSecret::seal('abcdefghijklmnop'),
-                ],
-            ]);
-            $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
-            $mailbox = new LetterMailbox(
-                new ReceiptMailSettings($statements),
-                $mail,
-                new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
-            );
-            self::assertFalse($mailbox->ready());
-        } finally {
-            if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
-            } else {
-                putenv('STALL_MAIL_FILE');
-            }
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
-    }
-
-    public function testUncapturedGmailViaRequiresGmailAccount(): void
-    {
-        putenv('STALL_MAIL_FILE');
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([
-            [
-                'receipt_mail_via' => 'gmail',
-                'gmail_address' => 'shop@example.test',
-                'gmail_app_password' => null,
-            ],
+            ['name' => 'Gap Mall', 'email' => 'desk@gap-mall.example', 'phone' => null],
         ]);
-        $mail = new OutboundMail($this->silentLog(), new \PerfectConsign\Tests\Support\OpenMailGate());
-        $mailbox = new LetterMailbox(
-            new ReceiptMailSettings($statements),
-            $mail,
-            new GmailSender(new PlatformOperatorNotice($this->silentLog()), $this->silentLog()),
-        );
-        self::assertFalse($mailbox->ready());
-    }
 
-    private function silentLog(): AbstractLogger
-    {
-        return new class extends AbstractLogger {
-            public function log($level, string|\Stringable $message, array $context = []): void
-            {
-            }
-        };
+        return new LetterMailbox(new ReceiptMailSettings($statements), new OutboundMail(new NullLogger(), new OpenMailGate()));
     }
 }

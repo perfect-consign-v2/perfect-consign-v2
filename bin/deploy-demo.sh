@@ -120,7 +120,7 @@ deploy_migrate() {
     fi
 
     # Platform admin forgot-password and operator notices need a planted admin and
-    # STALL_GMAIL_* (or STALL_SMTP_*) in .env. set-platform-admin.php is idempotent
+    # STALL_MAIL_TRANSPORT (and STALL_SMTP_* for smtp) in .env. set-platform-admin.php is idempotent
     # when the password already matches (no credentials_version bump).
     if grep -Eq '^STALL_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
@@ -381,7 +381,6 @@ export PATH="$(dirname -- "$php_bin"):${PATH:-}"
 # build:routes uses @php so it reuses this interpreter even without PATH.
 "$php_bin" "$composer" --working-dir="$root" build:routes
 
-"$php_bin" "${root}/bin/ensure-mail-key.php"
 "$php_bin" "${root}/bin/ensure-admin-mfa-key.php"
 
 # seed-demo owns wipe + provision + seed-mall; it sets this so deploy can land

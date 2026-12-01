@@ -2782,7 +2782,7 @@ GRANT SELECT, INSERT, DELETE ON TABLE platform.admin_wipe_failures TO stall_app;
 
 -- >>> folded from 102_job_attention.sql
 -- Mail worker queue for platform admin, and one-time notice stamps.
--- stall_app can read platform.jobs but not a store's letters or mail setting.
+-- stall_app can read platform.jobs but not a store's letters.
 
 ALTER TABLE platform.jobs
     ADD COLUMN IF NOT EXISTS overdue_noticed_at timestamp with time zone,
@@ -2799,7 +2799,6 @@ RETURNS TABLE (
     error text,
     subject text,
     recipients text,
-    mail_via text,
     mailbox text,
     payload_date text,
     due boolean
@@ -2815,7 +2814,6 @@ DECLARE
     letter_id uuid;
     found_subject text;
     found_recipients text;
-    found_via text;
     found_mailbox text;
     found_date text;
 BEGIN
@@ -2887,7 +2885,6 @@ BEGIN
     LOOP
         found_subject := '';
         found_recipients := '';
-        found_via := '';
         found_mailbox := '';
         found_date := COALESCE(job.payload ->> 'date', '');
         schema_name := NULL;
@@ -2910,8 +2907,6 @@ BEGIN
                 'SELECT string_agg(copy.email, '', '' ORDER BY copy.email) FROM %I.vendor_letter_copies AS copy WHERE copy.letter_id = $1',
                 schema_name
             ) INTO found_recipients USING letter_id;
-            EXECUTE format('SELECT receipt_mail_via FROM %I.mall LIMIT 1', schema_name)
-                INTO found_via;
         ELSIF job.kind = 'outbound-mail'
               AND COALESCE(job.payload ->> 'mail', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         THEN
@@ -2919,10 +2914,6 @@ BEGIN
             INTO found_subject, found_recipients, found_mailbox
             FROM platform.mail_outbox AS mail
             WHERE mail.id = (job.payload ->> 'mail')::uuid;
-            IF found_mailbox = 'mall' AND schema_name IS NOT NULL THEN
-                EXECUTE format('SELECT receipt_mail_via FROM %I.mall LIMIT 1', schema_name)
-                    INTO found_via;
-            END IF;
         END IF;
         id := job.id::text;
         tenant := job.tenant;
@@ -2933,7 +2924,6 @@ BEGIN
         error := COALESCE(job.error, '');
         subject := COALESCE(found_subject, '');
         recipients := COALESCE(found_recipients, '');
-        mail_via := COALESCE(found_via, '');
         mailbox := COALESCE(found_mailbox, '');
         payload_date := found_date;
         due := job.run_at <= clock_timestamp();
@@ -4319,8 +4309,8 @@ BEGIN
         keeper
     );
     -- What the platform's own SECURITY DEFINER functions read in the store: a
-    -- staff sign-in name an owner may not take, a vendor letter's subject and
-    -- copies, and how the store sends mail; and what the migrator reads to see
+    -- staff sign-in name an owner may not take, and a vendor letter's subject
+    -- and copies; and what the migrator reads to see
     -- that the store is current. A superuser creator needs no grant; any other
     -- creator, which owns those functions, may read these columns and nothing
     -- else in the store.
@@ -4332,7 +4322,6 @@ BEGIN
                 ('staff', 'username'),
                 ('vendor_letters', 'id, subject'),
                 ('vendor_letter_copies', 'letter_id, email'),
-                ('mall', 'receipt_mail_via'),
                 ('schema_migrations', 'filename, checksum')
             ) AS reads(table_name, column_names)
             WHERE to_regclass(format('%I.%I', p_schema, reads.table_name)) IS NOT NULL

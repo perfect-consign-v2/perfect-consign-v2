@@ -70,13 +70,13 @@ final class JobAttentionTest extends TestCase
                  )",
                 [$job, ProbeMall::SLUG, $letter]
             );
-            $found = $pdo->prepare('SELECT subject, recipients, mail_via FROM platform.job_attention(?) WHERE id = ?');
+            $found = $pdo->prepare('SELECT subject, recipients, mailbox FROM platform.job_attention(?) WHERE id = ?');
             $found->execute(['open', $job]);
             $row = $found->fetch(PDO::FETCH_ASSOC);
             self::assertIsArray($row);
             self::assertSame('Queue attention', $row['subject']);
             self::assertSame('ada@example.test', $row['recipients']);
-            self::assertSame('server', $row['mail_via']);
+            self::assertSame('', $row['mailbox']);
         } finally {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();

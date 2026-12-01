@@ -1,5 +1,4 @@
 -- Dev mall rows. Not part of provisioning. php bin/seed-dev-tenant.php loads this into slug dev.
--- The mailbox is planted from STALL_GMAIL_ADDRESS and STALL_GMAIL_APP_PASSWORD on each reset.
 
 SELECT stall_seed_vendor(
     '01900000-0000-7000-8000-000000000e01'::uuid,

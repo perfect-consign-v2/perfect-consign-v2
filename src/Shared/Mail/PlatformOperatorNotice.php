@@ -8,7 +8,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Emails STALL_PLATFORM_ADMIN_EMAIL when mail or a server fault needs an operator.
- * Uses the one platform transport (MailSettings), never the store Gmail row, so a bad store password can still alert.
+ * Uses the one platform transport (MailSettings) directly, past the safety lists.
  * A repeat of the same alert (same subject and origin) inside OperatorAlertThrottle::WINDOW_SECONDS
  * is held back and counted; the next one sent says how many were held.
  */

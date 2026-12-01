@@ -32,7 +32,6 @@ use PerfectConsign\Feature\Inventory\StoreTake;
 use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Feature\Mall\MallDay;
 use PerfectConsign\Feature\Mall\MallSettings;
-use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Feature\Party\AssignmentBook;
 use PerfectConsign\Feature\Party\PartyIdentity;
 use PerfectConsign\Feature\Party\PartyStore;
@@ -99,7 +98,6 @@ use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\RequestTrace;
 use PerfectConsign\Shared\Http\View;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
@@ -388,7 +386,7 @@ final class PosMissLinesTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $settings = new RoutedStatements($this->createStub(PDO::class));
         $mailbox = new ReadyMailbox($logger, $settings);
-        $mailer = new ReceiptMailer(new ReceiptMailSettings($settings), $mailbox, new ReceiptLetter(), \PerfectConsign\Tests\Support\MailTestKit::refusingFallback());
+        $mailer = new ReceiptMailer($mailbox, new ReceiptLetter(), \PerfectConsign\Tests\Support\MailTestKit::refusingFallback());
         $receipt = $this->mailReceipt();
         try {
             $mailer->send($receipt, 'not-an-email', 'Gap', [], '', 'mall');
@@ -397,22 +395,6 @@ final class PosMissLinesTest extends TestCase
             self::assertStringContainsString('email', $error->getMessage());
         }
         $mailbox->open = false;
-        $settings->rowRoutes[] = ['match' => 'receipt_mail_via', 'rows' => [[
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => '',
-            'gmail_app_password' => '',
-        ]]];
-        try {
-            $mailer->send($receipt, 'ada@example.test', 'Gap', [], '', 'mall');
-            self::fail('gmail must be refused');
-        } catch (\InvalidArgumentException $error) {
-            self::assertSame('Gmail is not set up', $error->getMessage());
-        }
-        $settings->rowRoutes[0] = ['match' => 'receipt_mail_via', 'rows' => [[
-            'receipt_mail_via' => 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => '',
-        ]]];
         try {
             $mailer->send($receipt, 'ada@example.test', 'Gap', [], '', 'mall');
             self::fail('smtp must be refused');

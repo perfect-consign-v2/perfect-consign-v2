@@ -51,7 +51,6 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\ResponseSent;
 use PerfectConsign\Shared\Http\View;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -106,7 +105,18 @@ final class ReceiptEmailCoverageTest extends TestCase
 
     public function testAReceiptEmailShowsTheBooksRefusal(): void
     {
-        $html = $this->page('ada@mall.test', 'refuse');
+        $saved = $this->snapshot();
+        $file = tempnam(sys_get_temp_dir(), 'pc-receipt-');
+        self::assertIsString($file);
+        try {
+            putenv('STALL_MAIL_FILE=' . $file);
+            $html = $this->capture(function (): void {
+                $this->controller($this->request('ada@mall.test'), 'refuse')['controller']->email('harbor', self::SALE);
+            });
+        } finally {
+            $this->restore($saved);
+            unlink($file);
+        }
 
         self::assertStringContainsString('the books refused that post', $html);
         self::assertStringContainsString('Sale', $html);
@@ -117,13 +127,6 @@ final class ReceiptEmailCoverageTest extends TestCase
         $html = $this->page('not-an-email', 'server');
 
         self::assertStringContainsString('that email is not an email address', $html);
-    }
-
-    public function testAReceiptEmailShowsWhenGmailIsNotSetUp(): void
-    {
-        $html = $this->page('ada@mall.test', 'gmail');
-
-        self::assertStringContainsString('Gmail is not set up', $html);
     }
 
     public function testAReceiptEmailShowsWhenTheServerMailboxIsDown(): void
@@ -364,11 +367,9 @@ final class ReceiptEmailCoverageTest extends TestCase
     {
         $settings = new ReceiptMailSettings(new ReceiptMailRows($this->createStub(PDO::class), $mode));
         $logger = $this->createStub(LoggerInterface::class);
-        $notice = new PlatformOperatorNotice($logger);
 
         return new ReceiptMailer(
-            $settings,
-            new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender($notice, $logger)),
+            new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate())),
             new ReceiptLetter(),
             \PerfectConsign\Tests\Support\MailTestKit::refusingFallback(),
         );
@@ -470,9 +471,6 @@ final class ReceiptMailRows extends Statements
             'name' => 'Harbor',
             'email' => null,
             'phone' => '555-0100',
-            'receipt_mail_via' => $this->mode === 'gmail' ? 'gmail' : 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => null,
         ]];
     }
 }

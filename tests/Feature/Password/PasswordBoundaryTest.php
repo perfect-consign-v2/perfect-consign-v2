@@ -6,7 +6,6 @@ namespace PerfectConsign\Tests\Feature\Password;
 
 use PDO;
 use PerfectConsign\Bootstrap\DatabaseRole;
-use PerfectConsign\Shared\Mail\SealedSecret;
 use PerfectConsign\Feature\Password\CurrentPasswordCheck;
 use PerfectConsign\Feature\Password\LoginAccount;
 use PerfectConsign\Feature\Password\LoginAccounts;
@@ -16,7 +15,6 @@ use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
@@ -54,7 +52,7 @@ final class PasswordBoundaryTest extends TestCase
 
     }
 
-    public function testWhenNeitherTheStoreNorThePlatformHasMailNoTokenIsIssued(): void
+    public function testWhenThePlatformMailIsNotSetUpNoTokenIsIssued(): void
     {
         $log = new class extends AbstractLogger {
             public string $message = '';
@@ -73,12 +71,12 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            $mailbox,
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
 
-        $sent = TestEnv::with(['STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
+        $sent = TestEnv::with(['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
             $this->tenant(),
             new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
             'https://example.test',
@@ -89,7 +87,7 @@ final class PasswordBoundaryTest extends TestCase
         self::assertSame('no mailbox can send the password reset', $log->message);
     }
 
-    public function testAStoreWithoutMailSendsTheResetFromThePlatformMailbox(): void
+    public function testTheResetGoesOutUnderTheStoreName(): void
     {
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
@@ -103,15 +101,14 @@ final class PasswordBoundaryTest extends TestCase
         $pdo->method('beginTransaction')->willReturn(true);
         $pdo->method('commit')->willReturn(true);
         $pdo->method('prepare')->willReturn($statement);
-        $mailbox = $this->createMock(\PerfectConsign\Shared\Mail\LetterMailbox::class);
-        $mailbox->method('ready')->willReturn(false);
-        $mailbox->method('sender')->willReturn(\PerfectConsign\Shared\Mail\SenderIdentity::store('Demo Mall', null, '555-0100'));
-        $mailbox->expects($this->never())->method('send');
+        $store = $this->createStub(\PerfectConsign\Shared\Database\Statements::class);
+        $store->method('rows')->willReturn([['name' => 'Demo Mall', 'email' => 'desk@demo-mall.test', 'phone' => null]]);
+        $mailbox = MailTestKit::letterMailbox($store, new \PerfectConsign\Shared\Mail\OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate()));
         $letters = new ResetLetter(
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            $mailbox,
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -132,6 +129,7 @@ final class PasswordBoundaryTest extends TestCase
         self::assertTrue($sent);
         self::assertStringContainsString("To: owner@example.test\nSubject: Reset your password\n", $letter);
         self::assertStringContainsString('at Demo Mall.', $letter);
+        self::assertStringContainsString('Reply-To: <desk@demo-mall.test>', $letter);
         self::assertMatchesRegularExpression('#https://example\.test/demo/reset/[A-Za-z0-9_-]{43}\n#', $letter);
     }
 
@@ -148,7 +146,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
+            $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -192,7 +190,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
+            $this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -230,28 +228,6 @@ final class PasswordBoundaryTest extends TestCase
         self::assertNotNull($saved);
         self::assertSame('owner@example.test', $saved->email);
 
-        $gmail = new ReflectionMethod(LoginAccounts::class, 'gmail');
-        $sealed = SealedSecret::seal('abcdefghijklmnop');
-        self::assertNull($gmail->invoke($accounts, [
-            'receipt_mail_via' => 'server',
-            'gmail_address' => 'shop@gmail.com',
-            'gmail_app_password' => $sealed,
-        ]));
-        $account = $gmail->invoke($accounts, [
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => 'shop@gmail.com',
-            'gmail_app_password' => $sealed,
-        ]);
-        self::assertIsArray($account);
-        self::assertSame('smtp.gmail.com', $account['host']);
-        self::assertSame(587, $account['port']);
-        self::assertSame('shop@gmail.com', $account['from']);
-        self::assertSame('abcdefghijklmnop', $account['password']);
-        self::assertNull($gmail->invoke($accounts, [
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => 'not-an-email',
-            'gmail_app_password' => $sealed,
-        ]));
     }
 
     public function testAPlainMailboxDoesNotRevealTheAccount(): void
@@ -273,7 +249,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            $mailbox,
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );

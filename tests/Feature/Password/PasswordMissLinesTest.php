@@ -16,11 +16,9 @@ use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetController;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Http\Request;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -43,23 +41,6 @@ final class PasswordMissLinesTest extends TestCase
     use CapturesPage;
 
     private const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-
-    public function testCompanyMailResetsTheRoleAfterTheMailboxIsRead(): void
-    {
-        $pdo = new ScriptPdo();
-        $pdo->onQuery('FROM ' . MallDoor::SCHEMA . '.mall', [[
-            'email' => 'ada@example.test',
-            'receipt_mail_via' => 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => '',
-        ]]);
-        $accounts = new LoginAccounts($pdo, new DatabaseRole($pdo));
-
-        $mail = $accounts->companyMail($this->tenant());
-
-        self::assertSame('ada@example.test', $mail['email']);
-        self::assertNull($mail['gmail']);
-    }
 
     public function testATakenOwnerEmailAndAMissingOwnerAreRefused(): void
     {
@@ -110,7 +91,7 @@ final class PasswordMissLinesTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox($mailbox, MailTestKit::platformMailbox($logger)),
+            $mailbox,
             $logger,
             new PlatformOperatorNotice($logger),
         );
@@ -169,7 +150,7 @@ final class PasswordMissLinesTest extends TestCase
             $door->pdo,
             $door->roles,
             new ResetTokens($door->pdo),
-            new AccountMailbox(new ReadyMailbox($this->createStub(LoggerInterface::class), new RoutedStatements($door->pdo)), MailTestKit::platformMailbox($this->createStub(LoggerInterface::class))),
+            new ReadyMailbox($this->createStub(LoggerInterface::class), new RoutedStatements($door->pdo)),
             $this->createStub(LoggerInterface::class),
             new PlatformOperatorNotice($this->createStub(LoggerInterface::class)),
         );
@@ -252,7 +233,6 @@ final class ReadyMailbox extends LetterMailbox
         parent::__construct(
             new ReceiptMailSettings($statements),
             new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
-            new GmailSender(new PlatformOperatorNotice($logger), $logger),
         );
     }
 

@@ -21,25 +21,20 @@ final class ProbeServer
 
     public static function start(string $root): self
     {
-        return self::open($root, self::PORT, true);
-    }
-
-    public static function startWithoutMailKey(string $root): self
-    {
-        return self::open($root, 8123, false);
+        return self::open($root, self::PORT);
     }
 
     public static function startIsolated(string $root): self
     {
-        return self::open($root, 8098, true);
+        return self::open($root, 8098);
     }
 
     public static function startOn(string $root, int $port): self
     {
-        return self::open($root, $port, true);
+        return self::open($root, $port);
     }
 
-    private static function open(string $root, int $port, bool $mailKey): self
+    private static function open(string $root, int $port): self
     {
         self::assertPortFree($port);
         $logFile = tempnam(sys_get_temp_dir(), 'pc-http-');
@@ -59,7 +54,7 @@ final class ProbeServer
             ],
             $pipes,
             $root,
-            self::environment($port, $mailKey),
+            self::environment($port),
             ['bypass_shell' => true]
         );
         if (!is_resource($process)) {
@@ -129,7 +124,7 @@ final class ProbeServer
     /**
      * @return array<string, string>
      */
-    private static function environment(int $port, bool $mailKey): array
+    private static function environment(int $port): array
     {
         $mail = self::mailFile();
         $created = fopen($mail, 'ab');
@@ -156,9 +151,6 @@ final class ProbeServer
             $env['APP_ENV'] = 'coverage';
         } else {
             $env['APP_ENV'] = $env['APP_ENV'] ?? 'local';
-        }
-        if (!$mailKey) {
-            $env['STALL_MAIL_KEY'] = 'missing';
         }
 
         return $env;

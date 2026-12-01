@@ -273,7 +273,6 @@ final class ShopDemo
             'UPDATE mall SET commission_bps = ?, tax_bps = ?, floor_days = ?',
             [2500, 8750, 90]
         );
-        \PerfectConsign\Shared\Mail\MailboxSeed::plant($this->pdo);
         $this->statements->change('UPDATE registers SET name = ? WHERE id = ?::uuid', ['Front desk', self::REGISTER]);
         $this->brands();
         $this->people();

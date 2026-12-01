@@ -577,7 +577,7 @@ final class ListedLineCoverageTest extends TestCase
             new AdminPath(\PerfectConsign\Tests\Support\AdminDoor::prefix()),
         );
         $row = ['id' => self::ACCOUNT, 'email' => 'admin@example.test', 'hash' => 'hash'];
-        $this->withEnv(['STALL_MAIL_FILE' => null, 'STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_SMTP_HOST' => null], function () use ($mail, $row): void {
+        $this->withEnv(['STALL_MAIL_FILE' => null, 'STALL_MAIL_TRANSPORT' => null, 'STALL_SMTP_HOST' => null], function () use ($mail, $row): void {
             try {
                 $mail->send($row, 'https://admin.example.test');
                 self::fail('a cold mailbox sent mail');

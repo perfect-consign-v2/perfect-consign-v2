@@ -28,7 +28,6 @@ use PerfectConsign\Shared\Jobs\WorkerRuns;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
 use PerfectConsign\Shared\Mail\DatabaseMailGate;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailOutbox;
@@ -61,10 +60,9 @@ try {
 $queue = new JobQueue();
 $mail = new OutboundMail($logger, new DatabaseMailGate($pdo));
 $notices = new PlatformOperatorNotice($logger);
-$gmail = new GmailSender($notices, $logger);
 $statements = new Statements($pdo);
 $bounce = new MailBounce($statements);
-$mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail, $gmail);
+$mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail);
 $runner = new JobRunner(
     $pdo,
     $queue,

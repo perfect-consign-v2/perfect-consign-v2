@@ -53,9 +53,9 @@ final class PostgresToolsTest extends TestCase
             'PGPASSFILE' => '/home/stall/.pgpass',
             'STALL_DB_PASSWORD' => 'owner-secret',
             'STALL_APP_PASSWORD' => 'app-secret',
-            'STALL_MAIL_KEY' => 'mail-key',
+            'STALL_SMTP_PASSWORD' => 'mail-secret',
             'STALL_SOURCE_DB_PASSWORD' => 'source-secret',
-            'STALL_GMAIL_APP_PASSWORD' => 'gmail-secret',
+            'STALL_POSTMARK_TOKEN' => 'mail-token',
         ], 'this-connection');
 
         self::assertSame([

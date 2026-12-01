@@ -261,24 +261,22 @@ final class CopyBranchesTest extends TestCase
         self::assertStringContainsString('Booth:', $rent);
     }
 
-    public function testSettingsKeepTheCheckedMailboxAndTheFloorDays(): void
+    public function testSettingsKeepTheCheckedBoxesAndTheFloorDays(): void
     {
-        $onMoney = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'gmail', true, 'money'));
+        $onMoney = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'money'));
         self::assertStringContainsString('id="store_stock_enabled" name="store_stock_enabled" type="checkbox" value="1" checked', $onMoney);
-        $onBuilding = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'gmail', true, 'building'));
+        $onBuilding = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'building'));
         self::assertStringContainsString('id="floor_days"', $onBuilding);
-        $onReceipt = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'gmail', true, 'receipt'));
-        self::assertStringContainsString('value="gmail" selected', $onReceipt);
-        self::assertStringNotContainsString('value="server" selected', $onReceipt);
-        self::assertStringContainsString('An app password is saved', $onReceipt);
+        $onReceipt = $this->render('Feature/Mall/settings.php', $this->settings('both', true, true, 'receipt'));
+        self::assertStringContainsString('There is nothing to set up.', $onReceipt);
+        self::assertStringNotContainsString('receipt_mail_via', $onReceipt);
 
-        $offMoney = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'server', false, 'money'));
+        $offMoney = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'money'));
         self::assertStringNotContainsString('checked', $offMoney);
-        $offBuilding = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'server', false, 'building'));
+        $offBuilding = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'building'));
         self::assertStringNotContainsString('id="floor_days"', $offBuilding);
-        $offReceipt = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'server', false, 'receipt'));
-        self::assertStringContainsString('value="server" selected', $offReceipt);
-        self::assertStringContainsString('Create an app password', $offReceipt);
+        $offReceipt = $this->render('Feature/Mall/settings.php', $this->settings('booth_mall', false, true, 'receipt'));
+        self::assertStringNotContainsString('app password', $offReceipt);
     }
 
     /**
@@ -514,7 +512,7 @@ final class CopyBranchesTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function settings(string $mode, bool $stock, bool $consignment, string $via, bool $saved, string $part = 'money'): array
+    private function settings(string $mode, bool $stock, bool $consignment, string $part = 'money'): array
     {
         return [
             'slug' => 'demo',
@@ -541,8 +539,6 @@ final class CopyBranchesTest extends TestCase
             'cycleFrozen' => false,
             'storeStockEnabled' => $stock,
             'consignmentEnabled' => $consignment,
-            'receiptMailVia' => $via,
-            'gmailPasswordSaved' => $saved,
             'boothRentals' => true,
             'rentPrepaid' => false,
         ];

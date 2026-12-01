@@ -24,10 +24,6 @@ final class MallController
 
     private ?string $postedFooter = null;
 
-    private ?string $postedMailVia = null;
-
-    private ?string $postedGmail = null;
-
     private ?string $postedPortal = null;
 
     private ?string $postedInventory = null;
@@ -147,19 +143,8 @@ final class MallController
         $this->settingsPart = 'receipt';
         $footer = $this->app->request()->field('receipt_footer');
         $this->postedFooter = $footer;
-        $mailVia = $this->app->request()->field('receipt_mail_via');
-        $gmail = $this->app->request()->field('gmail_address');
-        $this->postedMailVia = $mailVia;
-        $this->postedGmail = $gmail;
-        $error = $this->rentDraft->keep(function () use ($footer, $mailVia, $gmail): void {
+        $error = $this->rentDraft->keep(function () use ($footer): void {
             $this->mall->setReceiptFooter($footer);
-            if ($mailVia !== '') {
-                $this->mall->setReceiptMail(
-                    $mailVia,
-                    $gmail,
-                    $this->app->request()->raw('gmail_app_password'),
-                );
-            }
         }, $this->app->open($slug, true)->id);
         if ($error !== null) {
             $this->showError($slug, $error, 'receipt');
@@ -326,9 +311,6 @@ final class MallController
             'requireSecondSignature' => $this->payouts->isSecondSignatureRequired(),
             'labelStock' => $this->postedStock ?? $this->mall->getLabelStock(),
             'receiptFooter' => $this->postedFooter ?? $this->mall->getReceiptFooter(),
-            'receiptMailVia' => $this->postedMailVia ?? $this->mall->getReceiptMailVia(),
-            'gmailAddress' => $this->postedGmail ?? $this->mall->getGmailAddress(),
-            'gmailPasswordSaved' => $this->mall->hasGmailPassword(),
             'stocks' => $this->stocks->choices(),
             'catalogs' => $this->postedCatalogs ?? [
                 'use_color' => $this->mall->enabled('use_color'),

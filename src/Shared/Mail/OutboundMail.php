@@ -89,20 +89,6 @@ final class OutboundMail
         return null;
     }
 
-    /**
-     * The safety checks alone, for a store still sending through its own Gmail
-     * account (GmailSender) until that choice is removed. Null when the mail
-     * may go; the reason, already logged and copied to the mail file, when not.
-     */
-    public function holdBack(string $to, string $subject, string $body, SenderIdentity $sender): ?string
-    {
-        if ($this->delivery !== null) {
-            return null;
-        }
-
-        return $this->hold($this->message($to, $subject, $body, $sender));
-    }
-
     private function message(string $to, string $subject, string $body, SenderIdentity $sender): MailMessage
     {
         if ($this->unsafe($subject) || !MailAddress::deliverable($to)) {

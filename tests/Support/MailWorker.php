@@ -21,7 +21,6 @@ use PerfectConsign\Shared\Jobs\SaleNoticeJob;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
 use PerfectConsign\Shared\Log\PrivateLog;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailOutbox;
@@ -56,10 +55,9 @@ final class MailWorker
             $queue = new JobQueue();
             $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
             $notices = new PlatformOperatorNotice($logger);
-            $gmail = new GmailSender($notices, $logger);
             $statements = new Statements($pdo);
             $bounce = new MailBounce($statements);
-            $mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail, $gmail);
+            $mailbox = new LetterMailbox(new ReceiptMailSettings($statements), $mail);
             $runner = new JobRunner(
                 $pdo,
                 $queue,

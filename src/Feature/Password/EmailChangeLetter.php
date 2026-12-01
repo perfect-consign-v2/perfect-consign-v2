@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Password;
 
 use PerfectConsign\Bootstrap\DatabaseRole;
+use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Tenant\TenantRecord;
@@ -13,8 +14,8 @@ use Psr\Log\LoggerInterface;
 /**
  * The two letters an email change sends: the confirm link to the new address,
  * and a notice to the address in use now, so a change someone else started on
- * a signed-in browser does not go unseen. They go through the store's mailbox,
- * or the platform mailbox when the store has not set up mail (AccountMailbox).
+ * a signed-in browser does not go unseen. They go out under the store's name
+ * through the one platform transport (LetterMailbox).
  * The confirm letter holds a live link, so it is only ever sent now; the
  * notice holds none, so a passing failure files it for the worker to try again
  * (MailFallback).
@@ -28,7 +29,7 @@ final class EmailChangeLetter
 
     public function __construct(
         private readonly DatabaseRole $roles,
-        private readonly AccountMailbox $mailbox,
+        private readonly LetterMailbox $mailbox,
         private readonly LoggerInterface $logger,
         private readonly MailFallback $fallback,
     ) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Pos;
 
-use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Mail\OutboundMail;
@@ -18,7 +17,6 @@ use PerfectConsign\Shared\Mail\OutboundMail;
 final class ReceiptMailer
 {
     public function __construct(
-        private readonly ReceiptMailSettings $settings,
         private readonly LetterMailbox $mailbox,
         private readonly ReceiptLetter $letter,
         private readonly MailFallback $fallback,
@@ -44,9 +42,6 @@ final class ReceiptMailer
             throw new \InvalidArgumentException('that email is not an email address');
         }
         if (!$this->mailbox->ready()) {
-            if ($this->settings->via() === 'gmail') {
-                throw new \InvalidArgumentException('Gmail is not set up');
-            }
             throw new \RuntimeException(OutboundMail::SMTP_NOT_CONFIGURED);
         }
         $this->fallback->send(

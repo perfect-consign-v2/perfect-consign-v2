@@ -19,8 +19,6 @@ use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Mall\MallRentDraft;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Mall\ReceiptFooter;
-use PerfectConsign\Feature\Mall\ReceiptMailDraft;
-use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Feature\MallSale\MallSaleController;
 use PerfectConsign\Feature\Offer\OfferController;
 use PerfectConsign\Feature\Offer\OfferStore;
@@ -34,7 +32,6 @@ use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\View;
-use PerfectConsign\Shared\Mail\SealedSecret;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
 use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
@@ -73,16 +70,13 @@ final class MallMissCoverageTest extends TestCase
         self::assertSame('The signed-in person is missing.', $door->bag['notice'] ?? null);
     }
 
-    public function testAReceiptMailboxIsSavedWithTheFooter(): void
+    public function testTheReceiptFooterIsSaved(): void
     {
         $statements = $this->routed();
         $this->routeMall($statements);
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/settings/receipt', [], [
             'csrf' => 'csrf-token',
             'receipt_footer' => 'Thanks',
-            'receipt_mail_via' => 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => '',
         ]));
         $pdo = $this->createStub(PDO::class);
         $controller = new MallController(
@@ -105,7 +99,6 @@ final class MallMissCoverageTest extends TestCase
         $receipt = $this->settings('receipt', [
             'csrf' => 'csrf-token',
             'receipt_footer' => 'Thanks',
-            'receipt_mail_via' => '',
         ]);
         self::assertStringContainsString('the books refused', $receipt);
 
@@ -122,7 +115,7 @@ final class MallMissCoverageTest extends TestCase
         self::assertStringContainsString('the books refused', $building);
     }
 
-    public function testAMissingClockAndABlankMailRowAreRefused(): void
+    public function testAMissingClockAndABlankMallRowAreRefused(): void
     {
         $clock = new MallDay($this->routed());
         try {
@@ -133,12 +126,6 @@ final class MallMissCoverageTest extends TestCase
         }
         $mall = $this->mall($this->routed());
         try {
-            $mall->getGmailAddress();
-            self::fail('a blank mail row answered');
-        } catch (\RuntimeException $error) {
-            self::assertSame('the store settings row is missing', $error->getMessage());
-        }
-        try {
             $mall->boothSize();
             self::fail('a blank mall row answered');
         } catch (\RuntimeException $error) {
@@ -146,7 +133,7 @@ final class MallMissCoverageTest extends TestCase
         }
     }
 
-    public function testReceiptMailAndFooterRefusals(): void
+    public function testAnUnmeasuredFooterIsRefused(): void
     {
         ReceiptFooter::refuseMeasuredHeads(true);
         try {
@@ -155,30 +142,6 @@ final class MallMissCoverageTest extends TestCase
         } catch (\InvalidArgumentException $error) {
             self::assertSame('receipt footer is 400 characters or less', $error->getMessage());
         }
-        try {
-            ReceiptMailDraft::password('not a password');
-            self::fail('a short app password was kept');
-        } catch (\InvalidArgumentException $error) {
-            self::assertSame('a Gmail app password is 16 letters or digits', $error->getMessage());
-        }
-
-        $empty = new ReceiptMailSettings($this->mailStatements(false));
-        $empty->save('server', '', '');
-        $sealed = SealedSecret::seal('abcdefghijklmnop');
-        $kept = new ReceiptMailSettings($this->mailStatements(true, $sealed));
-        $kept->save('gmail', 'owner@gmail.com', '');
-        $fresh = new ReceiptMailSettings($this->mailStatements(false));
-        $fresh->save('gmail', 'owner@gmail.com', 'abcdefghijklmnop');
-        try {
-            (new ReceiptMailSettings($this->mailStatements(false)))->save('gmail', '', '');
-            self::fail('gmail without a password was saved');
-        } catch (\InvalidArgumentException $error) {
-            self::assertSame('Gmail needs an address and an app password', $error->getMessage());
-        }
-
-        $statements = $this->routed();
-        $this->routeMall($statements);
-        $this->mall($statements)->setReceiptMail('server', '', '');
     }
 
     public function testMoneyWritesAndRentDraftBranches(): void
@@ -429,18 +392,6 @@ final class MallMissCoverageTest extends TestCase
         ];
     }
 
-    private function mailStatements(bool $password, string $sealed = ''): RoutedStatements
-    {
-        $statements = $this->routed();
-        $statements->rowRoutes[] = ['match' => 'receipt_mail_via', 'rows' => [[
-            'receipt_mail_via' => 'server',
-            'gmail_address' => 'owner@gmail.com',
-            'gmail_app_password' => $password ? $sealed : '',
-        ]]];
-
-        return $statements;
-    }
-
     /**
      * @return array<string, mixed>
      */
@@ -487,11 +438,6 @@ final class MallMissCoverageTest extends TestCase
         $statements->rowRoutes[] = ['match' => 'vendor_portal_enabled', 'rows' => [[
             'vendor_portal_enabled' => true,
             'vendor_inventory_enabled' => true,
-        ]]];
-        $statements->rowRoutes[] = ['match' => 'receipt_mail_via', 'rows' => [[
-            'receipt_mail_via' => 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => '',
         ]]];
         $statements->rowRoutes[] = ['match' => 'payout_cadence', 'rows' => [[
             'operating_mode' => 'both',

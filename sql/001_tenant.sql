@@ -4798,9 +4798,6 @@ CREATE TABLE public.mall (
     receipt_footer text DEFAULT 'Thank you'::text NOT NULL,
     consignment_enabled boolean DEFAULT true NOT NULL,
     store_stock_enabled boolean DEFAULT false NOT NULL,
-    receipt_mail_via text DEFAULT 'server'::text NOT NULL,
-    gmail_address text,
-    gmail_app_password text,
     late_fee_effective_on date,
     cash_round_minor integer DEFAULT 0 NOT NULL,
     booth_deposits_enabled boolean DEFAULT false NOT NULL,
@@ -4823,7 +4820,6 @@ CREATE TABLE public.mall (
     CONSTRAINT mall_phone_chk CHECK (((phone IS NULL) OR ((phone = btrim(phone)) AND (phone <> ''::text) AND (char_length(phone) <= 40)))),
     CONSTRAINT mall_postal_chk CHECK (((postal IS NULL) OR ((postal = btrim(postal)) AND (postal <> ''::text) AND (char_length(postal) <= 20)))),
     CONSTRAINT mall_receipt_footer_chk CHECK (((receipt_footer = btrim(receipt_footer, E' \t\n\r')) AND (char_length(receipt_footer) <= 400))),
-    CONSTRAINT mall_receipt_mail_chk CHECK (((receipt_mail_via = ANY (ARRAY['server'::text, 'gmail'::text])) AND ((gmail_address IS NULL) OR ((gmail_address = btrim(gmail_address)) AND (char_length(gmail_address) <= 200) AND (gmail_address ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text))) AND ((gmail_app_password IS NULL) OR ((gmail_app_password = btrim(gmail_app_password)) AND (char_length(gmail_app_password) >= 20) AND (char_length(gmail_app_password) <= 200) AND (gmail_app_password ~ '^v1:[A-Za-z0-9+/]+=*$'::text))) AND ((receipt_mail_via = 'server'::text) OR ((gmail_address IS NOT NULL) AND (gmail_app_password IS NOT NULL))))),
     CONSTRAINT mall_rent_cycle_day_chk CHECK (((rent_cycle_day >= 1) AND (rent_cycle_day <= 28))),
     CONSTRAINT mall_state_chk CHECK (((state IS NULL) OR ((state = btrim(state)) AND (state <> ''::text) AND (char_length(state) <= 40)))),
     CONSTRAINT mall_street2_chk CHECK (((street2 IS NULL) OR ((street2 = btrim(street2)) AND (street2 <> ''::text) AND (char_length(street2) <= 200)))),
@@ -10394,7 +10390,7 @@ INSERT INTO public.export_accounts (system, role, external_code) VALUES ('xero',
 
 INSERT INTO public.ledger_books (id, code, name, currency, currency_scale, is_default, created_at) VALUES ('01900000-0000-7000-8000-000000000001', 'mall', 'Mall', 'USD', 2, true, '2026-10-21 00:42:50.440076+00');
 
-INSERT INTO public.mall (id, time_zone, booth_width_ft, booth_depth_ft, floor_width_ft, floor_depth_ft, commission_bps, floor_days, tax_bps, operating_mode, payout_cadence, rent_prepaid_from_prior_sales, use_color, use_category, use_size, use_condition, use_department, label_stock, use_brand, booth_rentals_enabled, rent_cycle_day, street, street2, city, state, postal, phone, email, late_fees_enabled, late_fee_grace_days, late_fee_first_minor, late_fee_next_minor, receipt_footer, consignment_enabled, store_stock_enabled, receipt_mail_via, gmail_address, gmail_app_password, late_fee_effective_on, cash_round_minor) VALUES (true, 'America/Los_Angeles', 10, 10, 120, 90, 0, NULL, 0, 'both', 'monthly', false, true, true, true, true, true, 'avery_8160', true, true, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, 0, 0, 0, 'Thank you', true, false, 'server', NULL, NULL, NULL, 0);
+INSERT INTO public.mall (id, time_zone, booth_width_ft, booth_depth_ft, floor_width_ft, floor_depth_ft, commission_bps, floor_days, tax_bps, operating_mode, payout_cadence, rent_prepaid_from_prior_sales, use_color, use_category, use_size, use_condition, use_department, label_stock, use_brand, booth_rentals_enabled, rent_cycle_day, street, street2, city, state, postal, phone, email, late_fees_enabled, late_fee_grace_days, late_fee_first_minor, late_fee_next_minor, receipt_footer, consignment_enabled, store_stock_enabled, late_fee_effective_on, cash_round_minor) VALUES (true, 'America/Los_Angeles', 10, 10, 120, 90, 0, NULL, 0, 'both', 'monthly', false, true, true, true, true, true, 'avery_8160', true, true, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, 0, 0, 0, 'Thank you', true, false, NULL, 0);
 
 INSERT INTO public.map_floors (id, name, sort_order) VALUES ('01a15be9-2e20-73a5-85ed-43ebc7a867f3', 'Main Floor', 0);
 

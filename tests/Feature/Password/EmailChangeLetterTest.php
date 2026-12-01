@@ -6,10 +6,11 @@ namespace PerfectConsign\Tests\Feature\Password;
 
 use PDO;
 use PerfectConsign\Bootstrap\DatabaseRole;
-use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\EmailChangeLetter;
 use PerfectConsign\Shared\Mail\LetterMailbox;
-use PerfectConsign\Shared\Mail\SenderIdentity;
+use PerfectConsign\Shared\Database\Statements;
+use PerfectConsign\Shared\Mail\OutboundMail;
+use PerfectConsign\Tests\Support\OpenMailGate;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PerfectConsign\Tests\Support\MailTestKit;
 use PerfectConsign\Tests\Support\TestEnv;
@@ -18,13 +19,11 @@ use Psr\Log\NullLogger;
 
 final class EmailChangeLetterTest extends TestCase
 {
-    public function testAStoreWithoutMailSendsBothLettersFromThePlatformMailbox(): void
+    public function testBothLettersGoOutUnderTheStoreName(): void
     {
-        $store = $this->createMock(LetterMailbox::class);
-        $store->method('ready')->willReturn(false);
-        $store->method('sender')->willReturn(SenderIdentity::store('Demo Mall', null, '555-0100'));
-        $store->expects($this->never())->method('send');
-        $letters = $this->letters($store);
+        $rows = $this->createStub(Statements::class);
+        $rows->method('rows')->willReturn([['name' => 'Demo Mall', 'email' => null, 'phone' => '555-0100']]);
+        $letters = $this->letters(MailTestKit::letterMailbox($rows, new OutboundMail(new NullLogger(), new OpenMailGate())));
         $file = tempnam(sys_get_temp_dir(), 'email-change-');
         self::assertIsString($file);
         try {
@@ -43,9 +42,11 @@ final class EmailChangeLetterTest extends TestCase
         self::assertStringContainsString("To: new@example.test\nSubject: Confirm your new sign-in email\n", $mail);
         self::assertStringContainsString('https://example.test/demo/email-change/' . str_repeat('t', 43) . "\n", $mail);
         self::assertStringContainsString("To: old@example.test\nSubject: Your sign-in email may change\n", $mail);
+        self::assertStringContainsString('"Demo Mall"', $mail);
+        self::assertStringContainsString('555-0100', $mail);
     }
 
-    public function testAStoreWithItsOwnMailboxSendsThroughIt(): void
+    public function testBothLettersGoThroughTheStoreMailbox(): void
     {
         $store = $this->createMock(LetterMailbox::class);
         $store->method('ready')->willReturn(true);
@@ -54,15 +55,14 @@ final class EmailChangeLetterTest extends TestCase
         $this->letters($store)->send($this->tenant(), 'owner', 'old@example.test', 'new@example.test', 'https://example.test', str_repeat('t', 43));
     }
 
-    public function testWhenNeitherTheStoreNorThePlatformHasMailTheChangeIsNotReady(): void
+    public function testWhenThePlatformMailIsNotSetUpTheChangeIsNotReady(): void
     {
         $store = $this->createStub(LetterMailbox::class);
         $store->method('ready')->willReturn(false);
-        $store->method('sender')->willReturn(SenderIdentity::store('Demo Mall', null, '555-0100'));
         $letters = $this->letters($store);
 
         $ready = TestEnv::with(
-            ['STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_MAIL_FILE' => null],
+            ['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null],
             fn (): bool => $letters->ready($this->tenant()),
         );
 
@@ -78,7 +78,7 @@ final class EmailChangeLetterTest extends TestCase
 
         return new EmailChangeLetter(
             new DatabaseRole($pdo),
-            new AccountMailbox($store, MailTestKit::platformMailbox($logger)),
+            $store,
             $logger,
             new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($pdo), new \Psr\Log\NullLogger()),
         );

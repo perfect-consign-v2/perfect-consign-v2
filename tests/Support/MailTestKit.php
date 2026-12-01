@@ -7,9 +7,7 @@ namespace PerfectConsign\Tests\Support;
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetTokens;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailFallback;
@@ -18,7 +16,6 @@ use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Database\Statements;
 use PDO;
-use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -34,10 +31,7 @@ final class MailTestKit
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new AccountMailbox(
-                new LetterMailbox(new ReceiptMailSettings($statements), $mail, new GmailSender($notices, $log)),
-                self::platformMailbox($log),
-            ),
+            new LetterMailbox(new ReceiptMailSettings($statements), $mail),
             $log,
             $notices,
         );
@@ -64,19 +58,8 @@ final class MailTestKit
         return new PlatformMailbox(new OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate()), $notices);
     }
 
-    public static function letterMailbox(Statements $statements, OutboundMail $mail, ?LoggerInterface $log = null): LetterMailbox
+    public static function letterMailbox(Statements $statements, OutboundMail $mail): LetterMailbox
     {
-        $log ??= new class extends AbstractLogger {
-            public function log($level, string|\Stringable $message, array $context = []): void
-            {
-            }
-        };
-        $notices = new PlatformOperatorNotice($log);
-
-        return new LetterMailbox(
-            new ReceiptMailSettings($statements),
-            $mail,
-            new GmailSender($notices, $log),
-        );
+        return new LetterMailbox(new ReceiptMailSettings($statements), $mail);
     }
 }

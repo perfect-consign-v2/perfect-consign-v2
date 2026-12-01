@@ -38,30 +38,6 @@ const ALLOWED = [
     'tests/Integration/Jobs/MailDevRecipientsTest.php' => [
         'mail.perfectconsign.com' => 'the dev recipient list refuses test addresses, so the check needs a real-looking one; it is only listed, never mailed',
     ],
-    'tests/Feature/Mall/ReceiptMailDraftTest.php' => [
-        'gmail.com' => 'the store Gmail setting only takes a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/Mall/ReceiptMailSettingsCoverageTest.php' => [
-        'gmail.com' => 'the store Gmail setting only takes a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/Mall/MallMissCoverageTest.php' => [
-        'gmail.com' => 'the store Gmail setting only takes a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Shared/Mail/GmailSenderCoverageTest.php' => [
-        'gmail.com' => 'the store Gmail account signs in as a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/Coverage/ListedLineCoverageTest.php' => [
-        'gmail.com' => 'a stored store Gmail setting is a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/Password/PasswordBoundaryTest.php' => [
-        'gmail.com' => 'a stored store Gmail setting is a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/Password/PasswordRequestTest.php' => [
-        'gmail.com' => 'a stored store Gmail setting is a gmail.com address; it is the sender, never a recipient',
-    ],
-    'tests/Feature/SurvivorPinsTest.php' => [
-        'gmail.com' => 'a stored store Gmail setting is a gmail.com address; it is the sender, never a recipient',
-    ],
 ];
 
 const SKIPPED_FOLDERS = ['tests/Codeception/Support/_generated'];

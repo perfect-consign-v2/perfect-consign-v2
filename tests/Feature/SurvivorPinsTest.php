@@ -483,36 +483,6 @@ final class SurvivorPinsTest extends TestCase
         }
     }
 
-    public function testReceiptMailViaOnlyNamesGmailWhenAsked(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('rows')->willReturnOnConsecutiveCalls(
-            [['receipt_mail_via' => 'gmail', 'gmail_address' => '', 'gmail_app_password' => null]],
-            [['receipt_mail_via' => 'server', 'gmail_address' => '', 'gmail_app_password' => null]],
-            [['receipt_mail_via' => 'other', 'gmail_address' => '', 'gmail_app_password' => null]],
-        );
-
-        self::assertSame('gmail', (new ReceiptMailSettings($statements))->via());
-        self::assertSame('server', (new ReceiptMailSettings($statements))->via());
-        self::assertSame('server', (new ReceiptMailSettings($statements))->via());
-    }
-
-    public function testReceiptMailPasswordPresenceRequiresANonEmptyString(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('rows')->willReturnOnConsecutiveCalls(
-            [['gmail_app_password' => 'secret']],
-            [['gmail_app_password' => '']],
-            [['gmail_app_password' => null]],
-            [['gmail_app_password' => 1]],
-        );
-
-        self::assertTrue((new ReceiptMailSettings($statements))->hasGmailPassword());
-        self::assertFalse((new ReceiptMailSettings($statements))->hasGmailPassword());
-        self::assertFalse((new ReceiptMailSettings($statements))->hasGmailPassword());
-        self::assertFalse((new ReceiptMailSettings($statements))->hasGmailPassword());
-    }
-
     public function testAZoneWithoutACityKeepsTheRawName(): void
     {
         self::assertSame('Pacific Time (Los Angeles)', ZoneName::label('America/Los_Angeles'));
@@ -691,39 +661,7 @@ final class SurvivorPinsTest extends TestCase
         self::assertStringNotContainsString('stall_payout_run_quote', $seen);
     }
 
-    public function testGmailLeavesTheCapturedMailboxAlone(): void
-    {
-        $path = tempnam(sys_get_temp_dir(), 'pc-box-');
-        if ($path === false) {
-            self::fail('the mail file could not be created');
-        }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $path);
-        $statements = $this->createStub(Statements::class);
-        $statements->method('rows')->willReturn([
-            ['name' => 'Gap Mall', 'receipt_mail_via' => 'gmail', 'gmail_address' => 'shop@gmail.com', 'gmail_app_password' => null],
-        ]);
-        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
-        $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
-        try {
-            self::assertTrue($box->ready());
-            $box->send('ada@example.test', 'Hello', 'Body');
-            $text = file_get_contents($path);
-            self::assertIsString($text);
-            self::assertStringContainsString('To: ada@example.test', $text);
-        } finally {
-            if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
-            } else {
-                putenv('STALL_MAIL_FILE');
-            }
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
-    }
-
-    public function testServerMailDoesNotTakeTheGmailPath(): void
+    public function testStoreMailWaitsForThePlatformMailToBeSetUp(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'pc-box-');
         if ($path === false) {
@@ -732,7 +670,7 @@ final class SurvivorPinsTest extends TestCase
         $previous = getenv('STALL_MAIL_FILE');
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([
-            ['name' => 'Gap Mall', 'receipt_mail_via' => 'server', 'gmail_address' => '', 'gmail_app_password' => null],
+            ['name' => 'Gap Mall', 'email' => null, 'phone' => null],
         ]);
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);

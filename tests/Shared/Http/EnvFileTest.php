@@ -37,11 +37,11 @@ final class EnvFileTest extends TestCase
     public function testQuotesAfterASpacedEqualsAreNotKept(): void
     {
         $vars = EnvFile::parse("STALL_APP_PASSWORD = \"secret\"
-STALL_MAIL_KEY =	'k # not a comment'
+STALL_MAIL_FROM =	'k # not a comment'
 export STALL_OWNER_PASSWORD = \" spaced \"
 ");
         self::assertSame('secret', $vars['STALL_APP_PASSWORD'] ?? null);
-        self::assertSame('k # not a comment', $vars['STALL_MAIL_KEY'] ?? null);
+        self::assertSame('k # not a comment', $vars['STALL_MAIL_FROM'] ?? null);
         self::assertSame(' spaced ', $vars['STALL_OWNER_PASSWORD'] ?? null);
     }
 

@@ -194,15 +194,13 @@ final class DeployDemoScriptTest extends TestCase
         self::assertStringContainsString('set-platform-admin.php', $script);
         self::assertStringContainsString('ensure-admin-mfa-key.php', $script);
         self::assertStringContainsString('STALL_PLATFORM_ADMIN_PASSWORD', $script);
-        $mailKeyAt = strpos($script, 'ensure-mail-key.php');
+        self::assertStringNotContainsString('ensure-mail-key.php', $script);
         $mfaKeyAt = strpos($script, 'ensure-admin-mfa-key.php');
         $ownerAt = strpos($script, 'set-owner.php');
         $adminAt = strpos($script, 'set-platform-admin.php');
-        self::assertNotFalse($mailKeyAt);
         self::assertNotFalse($mfaKeyAt);
         self::assertNotFalse($ownerAt);
         self::assertNotFalse($adminAt);
-        self::assertGreaterThan($mailKeyAt, $mfaKeyAt);
         self::assertGreaterThan($ownerAt, $adminAt);
     }
 

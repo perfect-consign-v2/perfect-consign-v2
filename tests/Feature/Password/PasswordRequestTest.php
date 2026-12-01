@@ -15,22 +15,20 @@ use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\SealedSecret;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
-use ReflectionClass;
 use ReflectionMethod;
 
 final class PasswordRequestTest extends TestCase
 {
-    public function testARealAccountReachesTheAccountMailbox(): void
+    public function testARealAccountReachesTheStoreMailbox(): void
     {
         $log = $this->logger();
         $recovery = $this->recovery($this->requestPdo($this->ownerRow()), $log);
 
         self::assertTrue($recovery->request($this->tenant(), 'owner', 'https://example.test'));
-        self::assertSame('the reset mailbox could not be read', $log->message);
+        self::assertSame('no mailbox can send the password reset', $log->message);
     }
 
     public function testABlankOrUnknownAccountDoesNotAskTheMailbox(): void
@@ -47,35 +45,6 @@ final class PasswordRequestTest extends TestCase
         $missing = $this->logger();
         self::assertTrue($this->recovery($this->requestPdo(false), $missing)->request($this->tenant(), 'owner', 'https://example.test'));
         self::assertSame('', $missing->message);
-    }
-
-    public function testAFailedMailboxReadIsRefused(): void
-    {
-        $read = new ReflectionMethod(LoginAccounts::class, 'readMailbox');
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('query')->willReturn(false);
-        $accounts = new LoginAccounts($pdo, new DatabaseRole($pdo));
-        try {
-            $read->invoke($accounts, 'tenant_00000000000000000000000000000000');
-            self::fail('a failed mailbox read was accepted');
-        } catch (\RuntimeException $error) {
-            self::assertSame('the company email could not be read', $error->getMessage());
-        }
-
-        $row = $this->createStub(PDOStatement::class);
-        $row->method('fetch')->willReturn([
-            'email' => 'shop@example.test',
-            'receipt_mail_via' => 'server',
-            'gmail_address' => '',
-            'gmail_app_password' => null,
-        ]);
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('query')->willReturn($row);
-        $accounts = new LoginAccounts($pdo, new DatabaseRole($pdo));
-        $mailbox = $read->invoke($accounts, 'tenant_00000000000000000000000000000000');
-        self::assertIsArray($mailbox);
-        self::assertSame('shop@example.test', $mailbox['email']);
-        self::assertNull($mailbox['gmail']);
     }
 
     public function testFiveResetsInTheWindowAreRefused(): void
@@ -113,32 +82,6 @@ final class PasswordRequestTest extends TestCase
         self::assertNull($staff->invoke($accounts, $this->tenant(), 'ada'));
     }
 
-    public function testAnEmptyPasswordAndALongAddressAreNotAMailbox(): void
-    {
-        $accounts = (new ReflectionClass(LoginAccounts::class))->newInstanceWithoutConstructor();
-        $gmail = new ReflectionMethod(LoginAccounts::class, 'gmail');
-        $address = new ReflectionMethod(LoginAccounts::class, 'mailAddress');
-        self::assertNull($gmail->invoke($accounts, [
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => 'shop@gmail.com',
-            'gmail_app_password' => '',
-        ]));
-        $fitted = str_repeat('a', 193) . '@b.test';
-        $longer = str_repeat('a', 194) . '@b.test';
-        self::assertSame(200, strlen($fitted));
-        self::assertSame(201, strlen($longer));
-        self::assertSame($fitted, $address->invoke($accounts, $fitted));
-        self::assertSame('', $address->invoke($accounts, $longer));
-        $sealed = SealedSecret::seal('abcdefghijklmnop');
-        $opened = $gmail->invoke($accounts, [
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => $fitted,
-            'gmail_app_password' => $sealed,
-        ]);
-        self::assertIsArray($opened);
-        self::assertSame($fitted, $opened['from']);
-    }
-
     private function requestPdo(mixed $owner): PDO
     {
         $count = $this->createStub(PDOStatement::class);
@@ -151,9 +94,6 @@ final class PasswordRequestTest extends TestCase
         $mailbox = $this->createStub(PDOStatement::class);
         $mailbox->method('fetch')->willReturn([
             'email' => 'shop@example.test',
-            'receipt_mail_via' => 'gmail',
-            'gmail_address' => 'shop@example.test',
-            'gmail_app_password' => 'abcdefghijklmnop',
         ]);
         $lock = $this->createStub(PDOStatement::class);
         $spray = $this->createStub(PDOStatement::class);

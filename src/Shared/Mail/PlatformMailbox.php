@@ -6,8 +6,7 @@ namespace PerfectConsign\Shared\Mail;
 
 /**
  * Platform mail (signup, the admin reset, job notices): the one transport,
- * sent as "Perfect Consign" unless a store is named as the sender. Never the
- * store Settings Gmail row.
+ * sent as "Perfect Consign" unless a store is named as the sender.
  */
 final class PlatformMailbox
 {

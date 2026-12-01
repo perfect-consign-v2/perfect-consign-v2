@@ -7,12 +7,10 @@ namespace PerfectConsign\Tests\Shared\Jobs;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\OutboundMail;
-use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -35,7 +33,6 @@ final class VendorLetterJobTest extends TestCase
             new LoginRefusalMailbox(
                 new ReceiptMailSettings($this->createStub(Statements::class)),
                 new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
-                new GmailSender(new PlatformOperatorNotice($this->createStub(LoggerInterface::class)), $this->createStub(LoggerInterface::class)),
             ),
             new MailBounce($statements),
             $this->createStub(LoggerInterface::class),
@@ -53,9 +50,7 @@ final class VendorLetterJobTest extends TestCase
         putenv('STALL_MAIL_FILE=' . $file);
         try {
             $statements = $this->createMock(Statements::class);
-            $statements->method('rows')->willReturnCallback(static fn (string $sql): array => str_contains($sql, 'store_mail_name')
-                ? [['name' => 'Gap Mall', 'email' => null, 'phone' => '555-0100']]
-                : [['receipt_mail_via' => 'server', 'gmail_address' => null, 'gmail_app_password' => null]]);
+            $statements->method('rows')->willReturn([['name' => 'Gap Mall', 'email' => null, 'phone' => '555-0100']]);
             $statements->expects($this->exactly(2))->method('bound')->willReturnOnConsecutiveCalls(
                 [['subject' => 'Pickup', 'body' => 'Your items are ready.']],
                 [['vendor_id' => '01900000-0000-7000-8000-00000000c101', 'email' => 'ada@example.test']],

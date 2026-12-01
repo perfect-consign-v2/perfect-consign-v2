@@ -126,7 +126,7 @@ final class SignupControllerTest extends TestCase
         self::assertStringContainsString('Self-serve signup is turned off', $this->capture(static fn () => $closed->create()));
 
         $saved = [];
-        foreach (['STALL_MAIL_FILE', 'STALL_SMTP_USERNAME', 'STALL_GMAIL_ADDRESS'] as $name) {
+        foreach (['STALL_MAIL_FILE', 'STALL_SMTP_USERNAME', 'STALL_MAIL_TRANSPORT'] as $name) {
             $saved[$name] = getenv($name);
             putenv($name);
         }

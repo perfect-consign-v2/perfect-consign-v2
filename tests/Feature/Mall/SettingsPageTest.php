@@ -132,8 +132,8 @@ final class SettingsPageTest extends TestCase
             'boothRentals' => false,
             'consignmentEnabled' => true,
         ]);
-        self::assertStringNotContainsString('This mall&#039;s Gmail', $receipt);
-        self::assertStringContainsString('This store&#039;s Gmail', $receipt);
+        self::assertStringNotContainsString('Gmail', $receipt);
+        self::assertStringContainsString('There is nothing to set up.', $receipt);
     }
 
     public function testAnEmptyNightlyLineStaysHidden(): void

@@ -136,7 +136,6 @@ final class JobAttentionTest extends TestCase
             'error' => '',
             'subject' => 'Sweep 5cc961',
             'recipients' => 'ada@example.test',
-            'mail_via' => '',
             'mailbox' => '',
             'payload_date' => '2026-11-18',
             'due' => 't',

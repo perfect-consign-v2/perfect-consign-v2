@@ -40,7 +40,6 @@ use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Feature\Payout\OccupiedPack;
@@ -116,18 +115,15 @@ use PerfectConsign\Shared\Jobs\ReconcileJob;
 use PerfectConsign\Shared\Jobs\SaleNoticeJob;
 use PerfectConsign\Shared\Jobs\VendorLetterJob;
 use PerfectConsign\Shared\Jobs\WorkerRuns;
-use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailAttempt;
 use PerfectConsign\Shared\Mail\MailBounce;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
-use PerfectConsign\Shared\Mail\MailKeyFile;
 use PerfectConsign\Shared\Mail\MailOutbox;
 use PerfectConsign\Shared\Mail\MailProgress;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
-use PerfectConsign\Shared\Mail\SealedSecret;
 use PerfectConsign\Shared\Mail\SmtpClient;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PDO;
@@ -150,11 +146,6 @@ final class ListedLineCoverageTest extends TestCase
     private const ACCOUNT = '01900000-0000-7000-8000-0000000000aa';
 
     private const SCHEMA = 'tenant_abababababababababababababababab';
-
-    protected function tearDown(): void
-    {
-        ReceiptMailSettings::useTransport('smtp.gmail.com', 587);
-    }
 
     public function testErrorShutdownSeesNoErrorAndAWarning(): void
     {
@@ -953,18 +944,6 @@ final class ListedLineCoverageTest extends TestCase
                 } catch (RuntimeException $error) {
                     self::assertStringContainsString('could not be read', $error->getMessage());
                 }
-                try {
-                    MailKeyFile::present('pc2gap://deny');
-                    self::fail('an unreadable key file was read');
-                } catch (RuntimeException $error) {
-                    self::assertSame('the environment file could not be read', $error->getMessage());
-                }
-                try {
-                    MailKeyFile::present('pc2gap://nowrite');
-                    self::fail('a read-only key file was updated');
-                } catch (RuntimeException $error) {
-                    self::assertSame('the environment file could not be updated', $error->getMessage());
-                }
             });
         } finally {
             stream_wrapper_unregister('pc2gap');
@@ -1157,79 +1136,30 @@ final class ListedLineCoverageTest extends TestCase
             $notice->serverFailed('already sending');
             $sending->setValue(null, false);
             putenv('STALL_PLATFORM_ADMIN_EMAIL=ada@mall.test');
-            putenv('STALL_GMAIL_ADDRESS');
-            putenv('STALL_GMAIL_APP_PASSWORD');
             putenv('STALL_SMTP_HOST');
             putenv('STALL_SMTP_USERNAME');
             putenv('STALL_SMTP_PASSWORD');
             putenv('STALL_MAIL_FROM');
             $notice->serverFailed('no mailbox');
-
-            $this->expectException(\InvalidArgumentException::class);
-            SealedSecret::seal('');
         } finally {
             $this->restoreMailEnv($env);
         }
     }
 
-    public function testASealedSecretThatIsNotBase64IsRefused(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('the mail password is not sealed');
-        SealedSecret::open('v1:!!!');
-    }
-
-    public function testLetterMailboxGmailAndSaleNoticeRecord(): void
+    public function testLetterMailboxAndSaleNoticeRecord(): void
     {
         $env = $this->holdMailEnv();
-        ReceiptMailSettings::useTransport('127.0.0.1', 1);
         try {
             $settings = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
                 return [[
                     'name' => 'Gap Mall',
-                    'receipt_mail_via' => 'server',
-                    'gmail_address' => '',
-                    'gmail_app_password' => null,
+                    'email' => null,
+                    'phone' => '555-0100',
                 ]];
             }));
             $logger = $this->createStub(LoggerInterface::class);
-            $mailbox = new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
+            $mailbox = new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()));
             self::assertFalse($mailbox->ready());
-            $gmail = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
-                return [[
-                    'name' => 'Gap Mall',
-                    'receipt_mail_via' => 'gmail',
-                    'gmail_address' => '',
-                    'gmail_app_password' => null,
-                ]];
-            }));
-            $letters = new LetterMailbox($gmail, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
-            try {
-                $letters->send('ada@mall.test', 'Hello', 'Body');
-                self::fail('missing gmail was sent');
-            } catch (RuntimeException $error) {
-                self::assertSame('Gmail is not set up', $error->getMessage());
-            }
-            $key = sodium_bin2base64(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES), SODIUM_BASE64_VARIANT_ORIGINAL);
-            putenv('STALL_MAIL_KEY=' . $key);
-            $sealed = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function () : array {
-                return [[
-                    'name' => 'Gap Mall',
-                    'receipt_mail_via' => 'gmail',
-                    'gmail_address' => 'ada@gmail.com',
-                    'gmail_app_password' => SealedSecret::seal('app-password'),
-                ]];
-            }));
-            $sender = new LetterMailbox($sealed, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender(new PlatformOperatorNotice($logger), $logger));
-            try {
-                $this->swallow(static function () use ($sender): void {
-                    $sender->send('ada@mall.test', 'Hello', 'Body');
-                });
-                self::fail('a closed gmail port delivered');
-            } catch (\Throwable $error) {
-                self::assertNotSame('', $error->getMessage());
-            }
-
             $file = tempnam(sys_get_temp_dir(), 'pc2mail');
             self::assertNotFalse($file);
             putenv('STALL_MAIL_FILE=' . $file);
@@ -1254,7 +1184,6 @@ final class ListedLineCoverageTest extends TestCase
             ))->notice('gapmall', '2026-06-15');
             unlink($file);
         } finally {
-            ReceiptMailSettings::useTransport('smtp.gmail.com', 587);
             $this->restoreMailEnv($env);
         }
     }
@@ -1775,7 +1704,7 @@ final class ListedLineCoverageTest extends TestCase
                 new ResetTokens($pdo),
                 new ResetRequests($pdo, $door->app->request()),
                 new PasswordChoice(),
-                new ResetLetter($pdo, $roles, new ResetTokens($pdo), new AccountMailbox($mailbox, $this->platformMailbox()), $logger, new PlatformOperatorNotice($logger)),
+                new ResetLetter($pdo, $roles, new ResetTokens($pdo), $mailbox, $logger, new PlatformOperatorNotice($logger)),
                 \PerfectConsign\Tests\Support\SignInTestKit::gate($pdo),
             ),
             new Actor($actorSession),
@@ -1954,9 +1883,7 @@ final class ListedLineCoverageTest extends TestCase
             'STALL_SMTP_PASSWORD',
             'STALL_MAIL_FROM',
             'STALL_PLATFORM_ADMIN_EMAIL',
-            'STALL_GMAIL_ADDRESS',
-            'STALL_GMAIL_APP_PASSWORD',
-            'STALL_MAIL_KEY',
+            'STALL_MAIL_TRANSPORT',
         ] as $name) {
             $held[$name] = getenv($name);
             putenv($name);

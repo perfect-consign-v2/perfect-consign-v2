@@ -883,16 +883,9 @@ final class OwnerActionSweep
         if (preg_match('/name="receipt_footer"[^>]*>(.*?)<\/textarea>/s', $receipt->body, $match) === 1) {
             $footer = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5);
         }
-        $via = 'server';
-        if (preg_match('/<option value="(server|gmail)" selected>/', $receipt->body, $match) === 1) {
-            $via = $match[1];
-        }
-        $gmail = $this->input($receipt->body, 'gmail_address');
         $this->http->post('/settings/receipt', [
             'settings_part' => 'receipt',
             'receipt_footer' => $footer,
-            'receipt_mail_via' => $via,
-            'gmail_address' => $gmail,
         ], ['Receipt saved.']);
         $company = $this->http->get('/company');
         $this->http->post('/company', [

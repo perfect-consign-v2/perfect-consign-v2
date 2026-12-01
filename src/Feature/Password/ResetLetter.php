@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Password;
 
 use PerfectConsign\Bootstrap\DatabaseRole;
+use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 use PerfectConsign\Shared\Tenant\TenantRecord;
@@ -12,9 +13,10 @@ use PDO;
 use Psr\Log\LoggerInterface;
 
 /**
- * Mails a password reset link through the store's mailbox, or the platform
- * mailbox when the store has not set one up (AccountMailbox). The operator is
- * told only when neither can send, or a send is refused.
+ * Mails a password reset link under the store's name through the one platform
+ * transport (LetterMailbox). The operator is told when the platform's mail is
+ * not set up, or a send is refused. A failed reset is never queued: a stored
+ * live link would be a credential at rest, and a new one is cheap to ask for.
  */
 final class ResetLetter
 {
@@ -22,7 +24,7 @@ final class ResetLetter
         private readonly PDO $pdo,
         private readonly DatabaseRole $roles,
         private readonly ResetTokens $tokens,
-        private readonly AccountMailbox $mailbox,
+        private readonly LetterMailbox $mailbox,
         private readonly LoggerInterface $logger,
         private readonly PlatformOperatorNotice $notices,
     ) {
@@ -45,7 +47,7 @@ final class ResetLetter
                 $this->logger->error('no mailbox can send the password reset', ['slug' => $tenant->slug]);
                 $this->notices->mailFailed(
                     'no mailbox can send the password reset',
-                    new \RuntimeException('Neither the store nor the platform has a mailbox set up.'),
+                    new \RuntimeException('The platform mail is not set up.'),
                     ['slug' => $tenant->slug],
                 );
 

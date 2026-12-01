@@ -7,40 +7,9 @@ require dirname(__DIR__) . '/bin/load-env.php';
 
 loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 PerfectConsign\Tests\Support\AdminDoor::ensure();
-installTestMailbox();
+PerfectConsign\Tests\Support\TestMailEnv::clear();
 installTestAdminMfaKey();
 putenv('STALL_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stall-alerts-' . getmypid());
-
-/**
- * The suite never sends real mail. bootstrap loads the developer's .env, which
- * can hold the live platform mail settings and the operator's address; a test
- * that raises an operator alert would then email the operator for real, once
- * per alert kind per test process (each process has its own alert throttle).
- * Every run gets the same placeholder mailbox and no operator address or SMTP
- * server, exactly as CI has. A test that needs one sets it with putenv and
- * puts it back.
- */
-function installTestMailbox(): void
-{
-    $key = getenv('STALL_MAIL_KEY');
-    if (!is_string($key) || $key === '') {
-        putenv('STALL_MAIL_KEY=' . sodium_bin2base64(str_repeat('k', SODIUM_CRYPTO_SECRETBOX_KEYBYTES), SODIUM_BASE64_VARIANT_ORIGINAL));
-    }
-    putenv('STALL_GMAIL_ADDRESS=ci-mailbox@example.test');
-    putenv('STALL_GMAIL_APP_PASSWORD=ci-mailbox-password');
-    $unset = [
-        'STALL_PLATFORM_ADMIN_EMAIL',
-        'STALL_SMTP_HOST',
-        'STALL_SMTP_PORT',
-        'STALL_SMTP_USERNAME',
-        'STALL_SMTP_PASSWORD',
-        'STALL_MAIL_FROM',
-        'STALL_MAIL_TRANSPORT',
-    ];
-    foreach ($unset as $name) {
-        putenv($name);
-    }
-}
 
 function installTestAdminMfaKey(): void
 {

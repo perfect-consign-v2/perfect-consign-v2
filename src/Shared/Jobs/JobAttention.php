@@ -199,7 +199,6 @@ final class JobAttention
         }
         $kind = RowValue::string($row['kind'] ?? null);
         $mailbox = RowValue::string($row['mailbox'] ?? null);
-        $mailVia = RowValue::string($row['mail_via'] ?? null);
 
         return [
             'id' => RowValue::string($row['id'] ?? null),
@@ -211,37 +210,21 @@ final class JobAttention
             'error' => RowValue::string($row['error'] ?? null),
             'subject' => $subject,
             'recipients' => RowValue::string($row['recipients'] ?? null),
-            'transport' => $this->label($kind, $mailbox, $mailVia),
+            'transport' => $this->label($kind, $mailbox),
             'due' => PgBool::read($row['due'] ?? false),
         ];
     }
 
-    private function label(string $kind, string $mailbox, string $mailVia): string
+    /**
+     * Every mail job, the platform's and each store's, leaves through the one
+     * platform transport.
+     */
+    private function label(string $kind, string $mailbox): string
     {
-        if ($this->usesSiteSmtp($kind) || ($kind === 'outbound-mail' && $mailbox === MailOutbox::MAILBOX_PLATFORM)) {
-            return $this->siteLabel();
-        }
-        if ($this->usesStoreMailbox($kind, $mailbox)) {
-            return $this->storeLabel($mailVia);
-        }
+        $sends = in_array($kind, ['sale-notice', 'vendor-digest', 'rent-reminder', 'vendor-letter'], true)
+            || ($kind === 'outbound-mail' && in_array($mailbox, [MailOutbox::MAILBOX_PLATFORM, MailOutbox::MAILBOX_MALL], true));
 
-        return '';
-    }
-
-    private function usesSiteSmtp(string $kind): bool
-    {
-        return in_array($kind, ['sale-notice', 'vendor-digest', 'rent-reminder'], true);
-    }
-
-    private function usesStoreMailbox(string $kind, string $mailbox): bool
-    {
-        return $kind === 'vendor-letter'
-            || ($kind === 'outbound-mail' && $mailbox === MailOutbox::MAILBOX_MALL);
-    }
-
-    private function storeLabel(string $mailVia): string
-    {
-        return $mailVia === 'gmail' ? 'store Gmail' : $this->siteLabel();
+        return $sends ? $this->siteLabel() : '';
     }
 
     private function siteLabel(): string

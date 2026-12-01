@@ -108,15 +108,13 @@ final class PlatformMailboxTest extends TestCase
         }
     }
 
-    public function testPlatformMailIgnoresTheOldGmailSettingsAndGoesThroughTheOneTransport(): void
+    public function testPlatformMailGoesThroughTheOneTransport(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'pc-platform-send-');
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
         $this->setEnv('STALL_MAIL_FILE', $path);
-        $this->setEnv('STALL_GMAIL_ADDRESS', 'ops@example.test');
-        $this->setEnv('STALL_GMAIL_APP_PASSWORD', 'secret');
         $log = $this->silentLog();
         $mailbox = new PlatformMailbox(
             new OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate()),

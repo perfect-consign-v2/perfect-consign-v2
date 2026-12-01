@@ -337,24 +337,7 @@ if (!in_array($settingsPart, ['money', 'building', 'receipt', 'backup'], true)) 
                 ? 'Printed at the bottom of a sale receipt. Leave this empty and those receipts have no footer.'
                 : 'Printed at the bottom of a sale receipt and a rent receipt. Leave this empty and those receipts have no footer.' ?></p>
         </div>
-        <div class="field">
-            <label for="receipt_mail_via">Mail Server</label>
-            <select class="input" id="receipt_mail_via" name="receipt_mail_via">
-                <?php foreach (['server' => 'Mail Server', 'gmail' => $consignmentOnly ? 'This store\'s Gmail' : 'This mall\'s Gmail'] as $value => $label): ?>
-                    <option value="<?= View::text($value) ?>"<?= ($receiptMailVia ?? 'server') === $value ? ' selected' : '' ?>><?= View::text($label) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <p class="muted text-sm">This setting is used for receipts, password resets, and other system email. Mail Server uses the mailbox configured for this site. Gmail sends through smtp.gmail.com as a @gmail.com or @googlemail.com address, with an app password.</p>
-        </div>
-        <div class="field">
-            <label for="gmail_address">Gmail address</label>
-            <input class="input" id="gmail_address" name="gmail_address" type="email" maxlength="200" value="<?= View::text(is_string($gmailAddress ?? null) ? $gmailAddress : '') ?>">
-        </div>
-        <div class="field">
-            <label for="gmail_app_password">Gmail app password</label>
-            <?php View::passwordField(id: 'gmail_app_password', name: 'gmail_app_password', autocomplete: 'new-password', value: ''); ?>
-            <p class="muted text-sm"><?= !empty($gmailPasswordSaved) ? 'An app password is saved. Leave this blank to keep it.' : 'Create an app password in the Google account. Spaces are ignored.' ?></p>
-        </div>
+        <p class="muted text-sm">Receipts and other email go out under this store's name. Replies go to the email on the Company page. There is nothing to set up.</p>
     </div>
     <div class="card-foot">
         <button class="btn btn-primary" type="submit">Save receipt</button>

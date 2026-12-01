@@ -958,16 +958,16 @@ final class MissedReportLinesTest extends TestCase
         $id = '01900000-0000-7000-8000-0000000000aa';
 
         return [
-            $this->attentionRow($id, 'sale-notice', '', '2026-11-01', '', ''),
-            $this->attentionRow($id, 'outbound-mail', 'Reset', '', 'platform', ''),
-            $this->attentionRow($id, 'vendor-letter', 'Letter', '', 'mall', 'gmail'),
+            $this->attentionRow($id, 'sale-notice', '', '2026-11-01', ''),
+            $this->attentionRow($id, 'outbound-mail', 'Reset', '', 'platform'),
+            $this->attentionRow($id, 'vendor-letter', 'Letter', '', 'mall'),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function attentionRow(string $id, string $kind, string $subject, string $date, string $mailbox, string $via): array
+    private function attentionRow(string $id, string $kind, string $subject, string $date, string $mailbox): array
     {
         return [
             'id' => $id,
@@ -976,7 +976,6 @@ final class MissedReportLinesTest extends TestCase
             'subject' => $subject,
             'payload_date' => $date,
             'mailbox' => $mailbox,
-            'mail_via' => $via,
             'attempts' => 1,
             'error' => 'down',
             'recipients' => 'ada@example.test',
