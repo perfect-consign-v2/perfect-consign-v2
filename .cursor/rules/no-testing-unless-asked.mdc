@@ -1,0 +1,26 @@
+---
+description: Run no tests, proofs or checks of any kind unless the owner asks for them in that request. This rule overrides every other rule that says to run something.
+alwaysApply: true
+---
+
+# No testing unless the owner asks (owner, 2026-11-30)
+
+Do not run any testing unless the owner's request asks for it. This covers:
+
+- `composer check`, `composer test` and every other `composer` test, proof or check script
+- PHPUnit, Codeception and the browser suite
+- `php bin/prove-suite.php`, any `sql/prove_*.sql`, the race and tenant proofs
+- PHPStan, PHPMD, PHPCS, `check:max-lines`, `prove:obligations`, the migration freeze, mutation runs
+- running an edited path by hand to see that it works (a script, a job pass, a page request against the dev server)
+- starting a GitHub Actions run, or waiting on one
+
+CI still runs on its own when a branch or `master` is pushed. That is not a reason to wait: a finished change is merged to `master`, pushed, pulled to the PC, and its branch deleted, without waiting for CI. If a CI failure is seen anyway, tell the owner.
+
+Where another rule (`catch-it-yourself`, `deploy-and-auth-abuse`, `hostile-bootstrap`, `maintain-proven-level`, `prove-before-advance`) says a change is unfinished until something has run, that run waits for the owner to ask. When reporting a change, say plainly that it was not tested.
+
+```text
+BAD: finished the edit, ran composer test to be safe
+BAD: pushed the branch, waited 20 minutes for CI before merging
+GOOD: finished the edit, merged, pulled to the PC, deleted the branch; "not tested; say the word and I'll run composer check"
+GOOD: owner asked "run the checks"; composer check exits 0, then stop
+```

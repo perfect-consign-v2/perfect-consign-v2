@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Deploy and auth abuse (PC2)
 
-Edits that touch deploy scripts, route registration / feature manifests, email or owner sign-in, lockouts, or credential plant/reset are unfinished until the permanent vectors below are green after the latest edit. A green unit happy path or a local GET probe is not enough.
+Edits that touch deploy scripts, route registration / feature manifests, email or owner sign-in, lockouts, or credential plant/reset are unfinished until the permanent vectors below exist. Running them waits for the owner to ask (`no-testing-unless-asked`); when asked, they must be green after the latest edit. A green unit happy path or a local GET probe is not enough.
 
 ## Deploy / route manifest
 

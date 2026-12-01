@@ -1,11 +1,11 @@
 ---
-description: A change is not done until the path that was edited has been executed against its real dependency, including the case that breaks the fix.
+description: When the owner asks for testing, execute the edited path against its real dependency, including the case that breaks the fix. No run happens unless the owner asks (no-testing-unless-asked).
 alwaysApply: true
 ---
 
 # Catch it in this session
 
-A hostile review is late. The session that edits a path executes that path before calling the work done. `php -l`, a rendered page, PHPStan, and a test that only checks `method_exists` or a hardcoded string are not a run.
+A hostile review is late. When the owner asks for testing, the session executes the path it edited. `php -l`, a rendered page, PHPStan, and a test that only checks `method_exists` or a hardcoded string are not a run.
 
 Execute the changed behavior through the same entry the product uses:
 
@@ -15,7 +15,7 @@ Execute the changed behavior through the same entry the product uses:
 - A money edit includes the abuse case: a release larger than the amount held, a missing booth on the posted lines, a double submit, an actor taken from the form.
 - A deploy, route-manifest, or sign-in/lockout edit follows `.cursor/rules/deploy-and-auth-abuse.mdc`: rebuild in the deploy script, spray/distributed lockout vectors, idempotent credential plant.
 
-`maintain-proven-level` and `prove-before-advance` withhold the full `composer check` until this message asks for it. They do not withhold the execution above. A failed run is fixed in this session. If a run cannot be started, name the command and the reason before calling the work done.
+**Every run above waits for the owner to ask** (`no-testing-unless-asked`, owner 2026-11-30). When the owner asks, run it through the product's own entry as described here. A failed run is fixed in this session. If a run cannot be started, name the command and the reason. Until then, report the change as not tested.
 
 ```text
 BAD: ON CONFLICT added, php -l clean, worker never started
