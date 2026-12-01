@@ -40,7 +40,7 @@ use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\ResetMailbox;
+use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Feature\Payout\OccupiedPack;
@@ -1769,7 +1769,7 @@ final class ListedLineCoverageTest extends TestCase
                 new ResetTokens($pdo),
                 new ResetRequests($pdo, $door->app->request()),
                 new PasswordChoice(),
-                new ResetLetter($pdo, $roles, new ResetTokens($pdo), new ResetMailbox($mailbox, $this->platformMailbox()), $logger, new PlatformOperatorNotice($logger)),
+                new ResetLetter($pdo, $roles, new ResetTokens($pdo), new AccountMailbox($mailbox, $this->platformMailbox()), $logger, new PlatformOperatorNotice($logger)),
                 \PerfectConsign\Tests\Support\SignInTestKit::gate($pdo),
             ),
             new Actor($actorSession),

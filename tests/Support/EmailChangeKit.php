@@ -7,6 +7,7 @@ namespace PerfectConsign\Tests\Support;
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Bootstrap\SignInDirectory;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
+use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\EmailChangeLetter;
 use PerfectConsign\Feature\Password\EmailChangeRequest;
 use PerfectConsign\Feature\Password\EmailChanges;
@@ -43,7 +44,7 @@ final class EmailChangeKit
             new RecoveryAddress(),
             new SignInDirectory($pdo),
             new EmailChanges($pdo),
-            new EmailChangeLetter($roles, $mailbox, $logger),
+            new EmailChangeLetter($roles, new AccountMailbox($mailbox, MailTestKit::platformMailbox($logger)), $logger),
             new SignInEmail($pdo, $roles),
         );
     }

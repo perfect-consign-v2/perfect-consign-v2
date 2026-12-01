@@ -7,7 +7,7 @@ namespace PerfectConsign\Tests\Support;
 use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\ResetMailbox;
+use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Mail\GmailSender;
 use PerfectConsign\Shared\Mail\LetterMailbox;
@@ -31,7 +31,7 @@ final class MailTestKit
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox(
+            new AccountMailbox(
                 new LetterMailbox(new ReceiptMailSettings($statements), $mail, new GmailSender($notices, $log)),
                 self::platformMailbox($log),
             ),

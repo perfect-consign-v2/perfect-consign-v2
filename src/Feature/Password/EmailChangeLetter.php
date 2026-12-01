@@ -5,27 +5,26 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Password;
 
 use PerfectConsign\Bootstrap\DatabaseRole;
-use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use Psr\Log\LoggerInterface;
 
 /**
- * The two letters an email change sends through the store's mailbox: the
- * confirm link to the new address, and a notice to the address in use now,
- * so a change someone else started on a signed-in browser does not go
- * unseen. Runs with the mall role, which is what reads the store's mail
- * settings.
+ * The two letters an email change sends: the confirm link to the new address,
+ * and a notice to the address in use now, so a change someone else started on
+ * a signed-in browser does not go unseen. They go through the store's mailbox,
+ * or the platform mailbox when the store has not set up mail (AccountMailbox).
+ * Runs with the mall role, which is what reads the store's mail settings.
  */
 final class EmailChangeLetter
 {
-    public const NO_MAIL = 'This store cannot send mail yet, so a new sign-in email cannot be confirmed.';
+    public const NO_MAIL = 'Mail is not set up yet, so a new sign-in email cannot be confirmed.';
 
     public const REFUSED = 'The confirmation email could not be sent. Try again.';
 
     public function __construct(
         private readonly DatabaseRole $roles,
-        private readonly LetterMailbox $mailbox,
+        private readonly AccountMailbox $mailbox,
         private readonly LoggerInterface $logger,
     ) {
     }

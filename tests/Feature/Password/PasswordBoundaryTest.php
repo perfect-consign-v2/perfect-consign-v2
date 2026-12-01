@@ -16,7 +16,7 @@ use PerfectConsign\Feature\Password\PasswordRecovery;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Password\SignInEmail;
 use PerfectConsign\Feature\Password\ResetLetter;
-use PerfectConsign\Feature\Password\ResetMailbox;
+use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetNotice;
 use PerfectConsign\Feature\Password\ResetRequests;
 use PerfectConsign\Feature\Password\ResetTokens;
@@ -24,6 +24,7 @@ use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PerfectConsign\Tests\Support\MailTestKit;
+use PerfectConsign\Tests\Support\TestEnv;
 use PerfectConsign\Tests\Support\SignInTestKit;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -72,12 +73,12 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
 
-        $sent = $this->withEnv(['STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
+        $sent = TestEnv::with(['STALL_GMAIL_ADDRESS' => null, 'STALL_GMAIL_APP_PASSWORD' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
             $this->tenant(),
             new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
             'https://example.test',
@@ -109,14 +110,14 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
         $file = tempnam(sys_get_temp_dir(), 'reset-mail-');
         self::assertIsString($file);
         try {
-            $sent = $this->withEnv(['STALL_MAIL_FILE' => $file], fn (): bool => $letters->sendReset(
+            $sent = TestEnv::with(['STALL_MAIL_FILE' => $file], fn (): bool => $letters->sendReset(
                 $this->tenant(),
                 new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
                 'https://example.test',
@@ -146,7 +147,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
+            new AccountMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -190,7 +191,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
+            new AccountMailbox($this->createStub(\PerfectConsign\Shared\Mail\LetterMailbox::class), MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -271,7 +272,7 @@ final class PasswordBoundaryTest extends TestCase
             $pdo,
             new DatabaseRole($pdo),
             new ResetTokens($pdo),
-            new ResetMailbox($mailbox, MailTestKit::platformMailbox($log)),
+            new AccountMailbox($mailbox, MailTestKit::platformMailbox($log)),
             $log,
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
@@ -499,31 +500,6 @@ final class PasswordBoundaryTest extends TestCase
             (new \ReflectionClass(ResetLetter::class))->newInstanceWithoutConstructor(),
             \PerfectConsign\Tests\Support\SignInTestKit::gate($pdo),
         );
-    }
-
-    /**
-     * Runs $work with the named variables set (null unsets one), then puts
-     * every one back as it was.
-     *
-     * @template T
-     * @param array<string, string|null> $vars
-     * @param callable(): T $work
-     * @return T
-     */
-    private function withEnv(array $vars, callable $work): mixed
-    {
-        $previous = [];
-        foreach ($vars as $name => $value) {
-            $previous[$name] = getenv($name);
-            putenv($value === null ? $name : $name . '=' . $value);
-        }
-        try {
-            return $work();
-        } finally {
-            foreach ($previous as $name => $value) {
-                putenv($value === false ? $name : $name . '=' . $value);
-            }
-        }
     }
 
     private function tenant(): TenantRecord

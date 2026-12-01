@@ -8,13 +8,14 @@ use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 
 /**
- * The mailbox a password reset goes out through: the store's own mailbox when
- * the store has set one up, otherwise the platform mailbox, as sign-up and the
- * admin reset use, so a store that has not set up mail can still let someone
- * back in. The caller is inside the store's role, since the store's mail
- * settings are read from its schema.
+ * The mailbox account mail goes out through (a password reset, a sign-in email
+ * change): the store's own mailbox when the store has set one up, otherwise the
+ * platform mailbox, as sign-up and the admin reset use, so a store that has not
+ * set up mail can still let someone back in or move their sign-in. The caller
+ * is inside the store's role, since the store's mail settings are read from
+ * its schema.
  */
-final class ResetMailbox
+final class AccountMailbox
 {
     public function __construct(
         private readonly LetterMailbox $store,

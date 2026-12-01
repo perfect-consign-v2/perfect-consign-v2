@@ -24,7 +24,7 @@ use ReflectionMethod;
 
 final class PasswordRequestTest extends TestCase
 {
-    public function testARealAccountReachesTheResetMailbox(): void
+    public function testARealAccountReachesTheAccountMailbox(): void
     {
         $log = $this->logger();
         $recovery = $this->recovery($this->requestPdo($this->ownerRow()), $log);

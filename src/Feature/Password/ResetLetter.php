@@ -13,7 +13,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Mails a password reset link through the store's mailbox, or the platform
- * mailbox when the store has not set one up (ResetMailbox). The operator is
+ * mailbox when the store has not set one up (AccountMailbox). The operator is
  * told only when neither can send, or a send is refused.
  */
 final class ResetLetter
@@ -22,7 +22,7 @@ final class ResetLetter
         private readonly PDO $pdo,
         private readonly DatabaseRole $roles,
         private readonly ResetTokens $tokens,
-        private readonly ResetMailbox $mailbox,
+        private readonly AccountMailbox $mailbox,
         private readonly LoggerInterface $logger,
         private readonly PlatformOperatorNotice $notices,
     ) {
