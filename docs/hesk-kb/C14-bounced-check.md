@@ -1,7 +1,7 @@
 ---
 title: A check bounced
 category: Sales and register
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-27
 ---
 

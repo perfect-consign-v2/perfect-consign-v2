@@ -1,7 +1,7 @@
 ---
 title: When mail sends (web vs worker)
 category: Platform notes
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-30
 ---
 

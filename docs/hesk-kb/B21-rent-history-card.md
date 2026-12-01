@@ -1,7 +1,7 @@
 ---
 title: Rent history on the vendor page
 category: Rent
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-27
 ---
 

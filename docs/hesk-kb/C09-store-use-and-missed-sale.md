@@ -1,7 +1,7 @@
 ---
 title: Store use and sold but not rung up
 category: Sales and register
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-28
 ---
 

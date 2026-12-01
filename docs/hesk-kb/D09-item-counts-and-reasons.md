@@ -1,7 +1,7 @@
 ---
 title: Why an item count goes down
 category: Inventory
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-27
 ---
 

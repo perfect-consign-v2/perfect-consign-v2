@@ -1,7 +1,7 @@
 ---
 title: What a rent charge posts; what a rent payment posts
 category: Rent
-hesk: pending
+hesk: published 2026-12-01
 as_of: 2026-11-29
 ---
 
