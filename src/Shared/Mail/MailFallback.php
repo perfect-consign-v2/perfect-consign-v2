@@ -44,6 +44,40 @@ final class MailFallback
     }
 
     /**
+     * A worker letter: the first try under the store's name, then the outbox
+     * when that try fails for a passing reason. True when the letter was sent,
+     * refused for good, or filed for another try; false when it could not even
+     * be filed, which is logged and leaves the job waiting.
+     */
+    public function attempt(
+        OutboundMail $mail,
+        MailBounce $bounce,
+        SenderIdentity $sender,
+        string $slug,
+        string $to,
+        string $subject,
+        string $body,
+        string $purpose,
+    ): bool {
+        try {
+            try {
+                MailAttempt::send($mail, $bounce, $this->logger, $to, $subject, $body, $sender);
+            } catch (\RuntimeException $failed) {
+                $this->afterFailure($failed, $slug, $to, $subject, $body, $purpose);
+            }
+        } catch (\RuntimeException $failed) {
+            $this->logger->error('a letter is still waiting', MailDeliveryFailed::context($failed, [
+                'email' => $to,
+                'error' => $failed->getMessage(),
+            ]));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * For a caller that made the first try itself. Throws $error again unless
      * the letter was filed for another try.
      */
@@ -67,9 +101,18 @@ final class MailFallback
             'purpose' => $purpose,
             'message' => $error->getMessage(),
         ]));
-        $this->statements->bound(
-            'SELECT platform.file_outbound_mail(?::text, ?::text, ?::text, ?::text, ?::text, ?::text) AS id',
-            [$slug, MailOutbox::MAILBOX_MALL, $purpose, strtolower(trim($to)), $subject, $body]
-        );
+        try {
+            $this->statements->bound(
+                'SELECT platform.file_outbound_mail(?::text, ?::text, ?::text, ?::text, ?::text, ?::text) AS id',
+                [$slug, MailOutbox::MAILBOX_MALL, $purpose, strtolower(trim($to)), $subject, $body]
+            );
+        } catch (\RuntimeException $filing) {
+            $this->logger->error('mail could not be filed to try again', [
+                'slug' => $slug,
+                'purpose' => $purpose,
+                'message' => $filing->getMessage(),
+            ]);
+            throw $error;
+        }
     }
 }

@@ -105,6 +105,7 @@ final class PasswordBoundaryTest extends TestCase
         $pdo->method('prepare')->willReturn($statement);
         $mailbox = $this->createMock(\PerfectConsign\Shared\Mail\LetterMailbox::class);
         $mailbox->method('ready')->willReturn(false);
+        $mailbox->method('sender')->willReturn(\PerfectConsign\Shared\Mail\SenderIdentity::store('Demo Mall', null, '555-0100'));
         $mailbox->expects($this->never())->method('send');
         $letters = new ResetLetter(
             $pdo,

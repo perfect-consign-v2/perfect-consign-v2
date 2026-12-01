@@ -35,38 +35,17 @@ final class SmtpClient
      */
     public function send(string $to, string $subject, string $body, ?SenderIdentity $sender = null): void
     {
-        if (!MailAddress::deliverable($to) || !MailAddress::deliverable($this->from)) {
-            throw new \InvalidArgumentException('mail was refused');
+        foreach ([$to, $this->from, $sender->replyTo ?? $to] as $address) {
+            if (!MailAddress::deliverable($address)) {
+                throw new \InvalidArgumentException('mail was refused');
+            }
         }
         $from = $this->mailbox($sender !== null ? $sender->name : '', $this->from);
         $replyTo = $sender?->replyTo;
-        if ($replyTo !== null && !MailAddress::deliverable($replyTo)) {
-            throw new \InvalidArgumentException('mail was refused');
-        }
         $subject = $this->line($subject);
         $username = $this->line($this->username);
         $password = $this->line($this->password);
-        $errno = 0;
-        $error = '';
-        $socket = stream_socket_client(
-            'tcp://' . $this->host . ':' . $this->port,
-            $errno,
-            $error,
-            15,
-            STREAM_CLIENT_CONNECT,
-            stream_context_create([
-                'ssl' => [
-                    'peer_name' => $this->host,
-                    'verify_peer' => true,
-                    'verify_peer_name' => true,
-                    'SNI_enabled' => true,
-                ],
-            ])
-        );
-        if ($socket === false || $errno !== 0 || $error !== '') {
-            throw new \RuntimeException('smtp send failed');
-        }
-        stream_set_timeout($socket, 15);
+        $socket = $this->connect();
         try {
             $this->expect($socket, 220, 'greeting');
             $this->command($socket, 'EHLO perfectconsign', 250, 'ehlo');
@@ -91,6 +70,36 @@ final class SmtpClient
         } finally {
             fclose($socket);
         }
+    }
+
+    /**
+     * @return resource
+     */
+    private function connect(): mixed
+    {
+        $errno = 0;
+        $error = '';
+        $socket = stream_socket_client(
+            'tcp://' . $this->host . ':' . $this->port,
+            $errno,
+            $error,
+            15,
+            STREAM_CLIENT_CONNECT,
+            stream_context_create([
+                'ssl' => [
+                    'peer_name' => $this->host,
+                    'verify_peer' => true,
+                    'verify_peer_name' => true,
+                    'SNI_enabled' => true,
+                ],
+            ])
+        );
+        if ($socket === false || $errno !== 0 || $error !== '') {
+            throw new \RuntimeException('smtp send failed');
+        }
+        stream_set_timeout($socket, 15);
+
+        return $socket;
     }
 
     /**

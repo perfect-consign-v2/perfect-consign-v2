@@ -114,6 +114,7 @@ final class DigestJobCoverageTest extends TestCase
         $pdo->onQuery('vendor_weekly_mail_enabled', [['vendor_weekly_mail_enabled' => true]]);
         $pdo->onQuery('FROM vendors', $vendors);
         $pdo->onQuery('rent_cycle_day', [['rent_cycle_day' => 1]]);
+        $pdo->onQuery('store_mail_name', [['name' => 'Gap Mall', 'email' => 'desk@gap-mall.test', 'phone' => null]]);
 
         return $pdo;
     }

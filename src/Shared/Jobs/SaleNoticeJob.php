@@ -88,17 +88,7 @@ final class SaleNoticeJob
                 continue;
             }
             $body = $letter['name'] . "\n" . implode("\n", $letter['lines']);
-            try {
-                try {
-                    MailAttempt::send($this->mail, $this->bounce, $this->logger, $email, 'Sold today', $body, $sender);
-                } catch (\RuntimeException $failed) {
-                    $fallback->afterFailure($failed, $tenant, $email, 'Sold today', $body, 'sale-notice');
-                }
-            } catch (\RuntimeException $failed) {
-                $this->logger->error('a letter is still waiting', MailDeliveryFailed::context($failed, [
-                    'email' => $email,
-                    'error' => $failed->getMessage(),
-                ]));
+            if (!$fallback->attempt($this->mail, $this->bounce, $sender, $tenant, $email, 'Sold today', $body, 'sale-notice')) {
                 $waiting = true;
                 continue;
             }

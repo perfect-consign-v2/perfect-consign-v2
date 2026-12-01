@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
-use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Feature\Payout\VendorQuote;
 use PerfectConsign\Feature\Vendor\VendorLetter;
 use PerfectConsign\Shared\Database\Statements;
-use PerfectConsign\Shared\Mail\MailAttempt;
 use PerfectConsign\Shared\Mail\MailBounce;
-use PerfectConsign\Shared\Mail\MailDeliveryFailed;
 use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Mail\MailProgress;
 use PerfectConsign\Shared\Mail\OutboundMail;
@@ -34,6 +31,7 @@ final class DigestLetters
         private readonly LoggerInterface $logger,
         private readonly MailProgress $progress,
         private readonly string $slug,
+        private readonly SenderIdentity $sender,
     ) {
     }
 
@@ -42,7 +40,6 @@ final class DigestLetters
         $statements = new Statements($this->pdo);
         // Payable and rent are the database's payout quote, never a second sum here.
         $quotes = new VendorQuote($this->pdo, $statements);
-        $sender = (new ReceiptMailSettings($statements))->sender();
         $waiting = false;
         foreach ($this->vendors($statements) as $vendor) {
             $email = RowValue::optionalString($vendor['email'] ?? null);
@@ -54,7 +51,7 @@ final class DigestLetters
                 continue;
             }
             $body = VendorLetter::body(RowValue::string($vendor['name'] ?? null), $numbers['payable'], $numbers['rent']);
-            if (!$this->deliver($statements, $kind, $date, $email, $subject, $body, $sender)) {
+            if (!$this->deliver($statements, $kind, $date, $email, $subject, $body)) {
                 $waiting = true;
             }
         }
@@ -85,20 +82,9 @@ final class DigestLetters
         string $email,
         string $subject,
         string $body,
-        SenderIdentity $sender,
     ): bool {
-        try {
-            try {
-                MailAttempt::send($this->mail, $this->bounce, $this->logger, $email, $subject, $body, $sender);
-            } catch (\RuntimeException $failed) {
-                (new MailFallback($statements, $this->logger))->afterFailure($failed, $this->slug, $email, $subject, $body, $kind);
-            }
-        } catch (\RuntimeException $failed) {
-            $this->logger->error('a letter is still waiting', MailDeliveryFailed::context($failed, [
-                'email' => $email,
-                'error' => $failed->getMessage(),
-            ]));
-
+        $fallback = new MailFallback($statements, $this->logger);
+        if (!$fallback->attempt($this->mail, $this->bounce, $this->sender, $this->slug, $email, $subject, $body, $kind)) {
             return false;
         }
         $this->progress->record($statements, $kind, $date, $email);

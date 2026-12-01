@@ -1186,6 +1186,7 @@ final class ListedLineCoverageTest extends TestCase
         try {
             $settings = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
                 return [[
+                    'name' => 'Gap Mall',
                     'receipt_mail_via' => 'server',
                     'gmail_address' => '',
                     'gmail_app_password' => null,
@@ -1196,6 +1197,7 @@ final class ListedLineCoverageTest extends TestCase
             self::assertFalse($mailbox->ready());
             $gmail = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function (): array {
                 return [[
+                    'name' => 'Gap Mall',
                     'receipt_mail_via' => 'gmail',
                     'gmail_address' => '',
                     'gmail_app_password' => null,
@@ -1212,6 +1214,7 @@ final class ListedLineCoverageTest extends TestCase
             putenv('STALL_MAIL_KEY=' . $key);
             $sealed = new ReceiptMailSettings(new FlexibleStatements(static fn (): array => [], static function () : array {
                 return [[
+                    'name' => 'Gap Mall',
                     'receipt_mail_via' => 'gmail',
                     'gmail_address' => 'ada@gmail.com',
                     'gmail_app_password' => SealedSecret::seal('app-password'),
@@ -1241,7 +1244,7 @@ final class ListedLineCoverageTest extends TestCase
                     'code' => '100',
                     'net_minor' => 100,
                 ]];
-            });
+            }, static fn (): array => [['name' => 'Gap Mall', 'email' => null, 'phone' => '555-0100']]);
             (new SaleNoticeJob(
                 $statements,
                 new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()),
@@ -1280,6 +1283,7 @@ final class ListedLineCoverageTest extends TestCase
             'subject' => 'Hello',
             'body' => 'Body',
             'sent_at' => '',
+            'closed_at' => '',
         ]]));
         try {
             (new OutboundMailJob(

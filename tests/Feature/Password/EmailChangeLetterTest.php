@@ -9,6 +9,7 @@ use PerfectConsign\Bootstrap\DatabaseRole;
 use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\EmailChangeLetter;
 use PerfectConsign\Shared\Mail\LetterMailbox;
+use PerfectConsign\Shared\Mail\SenderIdentity;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 use PerfectConsign\Tests\Support\MailTestKit;
 use PerfectConsign\Tests\Support\TestEnv;
@@ -21,6 +22,7 @@ final class EmailChangeLetterTest extends TestCase
     {
         $store = $this->createMock(LetterMailbox::class);
         $store->method('ready')->willReturn(false);
+        $store->method('sender')->willReturn(SenderIdentity::store('Demo Mall', null, '555-0100'));
         $store->expects($this->never())->method('send');
         $letters = $this->letters($store);
         $file = tempnam(sys_get_temp_dir(), 'email-change-');
@@ -56,6 +58,7 @@ final class EmailChangeLetterTest extends TestCase
     {
         $store = $this->createStub(LetterMailbox::class);
         $store->method('ready')->willReturn(false);
+        $store->method('sender')->willReturn(SenderIdentity::store('Demo Mall', null, '555-0100'));
         $letters = $this->letters($store);
 
         $ready = TestEnv::with(

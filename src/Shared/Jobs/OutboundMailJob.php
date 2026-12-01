@@ -38,21 +38,13 @@ final class OutboundMailJob
         if ($row['sent_at'] !== '' || $row['closed_at'] !== '') {
             return;
         }
-        if ($row['mailbox'] !== MailOutbox::MAILBOX_MALL && $row['mailbox'] !== MailOutbox::MAILBOX_PLATFORM) {
+        if (!in_array($row['mailbox'], [MailOutbox::MAILBOX_MALL, MailOutbox::MAILBOX_PLATFORM], true)) {
             throw new RuntimeException('the mailbox is not a mailbox');
         }
         try {
-            $held = $row['mailbox'] === MailOutbox::MAILBOX_MALL
-                ? $this->mailbox->send($row['address'], $row['subject'], $row['body'], $row['purpose'])
-                : $this->platform->attempt($row['address'], $row['subject'], $row['body']);
+            $held = $this->deliver($row);
         } catch (MailDeliveryFailed $failed) {
-            if (!$failed->permanent()) {
-                $this->later($row, $failed);
-
-                return;
-            }
-            $this->outbox->suppress($row['address'], 'outbound mail ' . $row['id']);
-            $this->outbox->close($row['id'], MailOutbox::REFUSED);
+            $failed->permanent() ? $this->refused($row) : $this->later($row, $failed);
 
             return;
         } catch (RuntimeException $failed) {
@@ -66,6 +58,26 @@ final class OutboundMailJob
             return;
         }
         $this->outbox->markSent($row['id']);
+    }
+
+    /**
+     * @param array{mailbox: string, purpose: string, address: string, subject: string, body: string} $row
+     * @return string|null why the mail was stopped, or null when it was sent
+     */
+    private function deliver(array $row): ?string
+    {
+        return $row['mailbox'] === MailOutbox::MAILBOX_MALL
+            ? $this->mailbox->send($row['address'], $row['subject'], $row['body'], $row['purpose'])
+            : $this->platform->attempt($row['address'], $row['subject'], $row['body']);
+    }
+
+    /**
+     * @param array{id: string, address: string} $row
+     */
+    private function refused(array $row): void
+    {
+        $this->outbox->suppress($row['address'], 'outbound mail ' . $row['id']);
+        $this->outbox->close($row['id'], MailOutbox::REFUSED);
     }
 
     /**

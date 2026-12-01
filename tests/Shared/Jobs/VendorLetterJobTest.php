@@ -18,14 +18,18 @@ use Psr\Log\LoggerInterface;
 
 final class VendorLetterJobTest extends TestCase
 {
-    public function testALoginFailureDoesNotBounceTheAddress(): void
+    public function testALoginFailureDoesNotBounceTheAddressAndFilesTheLetterToTryAgain(): void
     {
         $statements = $this->createMock(Statements::class);
-        $statements->expects($this->exactly(2))->method('bound')->willReturnOnConsecutiveCalls(
+        $statements->expects($this->exactly(3))->method('bound')->willReturnOnConsecutiveCalls(
             [['subject' => 'Pickup', 'body' => 'Your items are ready.']],
             [['vendor_id' => '01900000-0000-7000-8000-00000000c101', 'email' => 'ada@example.test']],
+            [['id' => '01900000-0000-7000-8000-00000000c301']],
         );
-        $statements->expects($this->never())->method('change');
+        $statements->expects($this->once())->method('change')->with(
+            $this->stringContains('UPDATE vendor_letter_copies SET sent_at'),
+            $this->anything(),
+        );
         $job = new VendorLetterJob(
             $statements,
             new LoginRefusalMailbox(
@@ -37,7 +41,6 @@ final class VendorLetterJobTest extends TestCase
             $this->createStub(LoggerInterface::class),
         );
 
-        $this->expectException(MailDeliveryFailed::class);
         $job->send('01900000-0000-7000-8000-00000000c201', 'mall');
     }
 
@@ -50,9 +53,9 @@ final class VendorLetterJobTest extends TestCase
         putenv('STALL_MAIL_FILE=' . $file);
         try {
             $statements = $this->createMock(Statements::class);
-            $statements->method('rows')->willReturn([
-                ['receipt_mail_via' => 'server', 'gmail_address' => null, 'gmail_app_password' => null],
-            ]);
+            $statements->method('rows')->willReturnCallback(static fn (string $sql): array => str_contains($sql, 'store_mail_name')
+                ? [['name' => 'Gap Mall', 'email' => null, 'phone' => '555-0100']]
+                : [['receipt_mail_via' => 'server', 'gmail_address' => null, 'gmail_app_password' => null]]);
             $statements->expects($this->exactly(2))->method('bound')->willReturnOnConsecutiveCalls(
                 [['subject' => 'Pickup', 'body' => 'Your items are ready.']],
                 [['vendor_id' => '01900000-0000-7000-8000-00000000c101', 'email' => 'ada@example.test']],
@@ -89,7 +92,7 @@ final class LoginRefusalMailbox extends LetterMailbox
         string $subject,
         string $body,
         string $purpose = 'vendor letter mail was refused',
-    ): void {
+    ): ?string {
         throw new MailDeliveryFailed(535, 'auth');
     }
 }

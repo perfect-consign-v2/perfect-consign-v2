@@ -10,7 +10,9 @@ use PerfectConsign\Feature\Password\ResetLetter;
 use PerfectConsign\Feature\Password\AccountMailbox;
 use PerfectConsign\Feature\Password\ResetTokens;
 use PerfectConsign\Shared\Mail\GmailSender;
+use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Mail\LetterMailbox;
+use PerfectConsign\Shared\Mail\MailFallback;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
@@ -18,6 +20,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PDO;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 final class MailTestKit
 {
@@ -38,6 +41,20 @@ final class MailTestKit
             $log,
             $notices,
         );
+    }
+
+    /**
+     * A fallback whose outbox refuses every filing, as a database that is
+     * down would: a failed first try reaches the caller as it was.
+     */
+    public static function refusingFallback(): MailFallback
+    {
+        return new MailFallback(new class (new PDO('sqlite::memory:')) extends Statements {
+            public function bound(string $sql, array $params): array
+            {
+                throw new DatabaseRefusal('the outbox is not reachable');
+            }
+        }, new NullLogger());
     }
 
     public static function platformMailbox(LoggerInterface $log): PlatformMailbox

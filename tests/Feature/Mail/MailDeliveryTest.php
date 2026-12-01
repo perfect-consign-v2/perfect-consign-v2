@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Feature\Mail;
 
+use PerfectConsign\Shared\Mail\MailSettings;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\SmtpClient;
 use PHPUnit\Framework\TestCase;
@@ -171,16 +172,15 @@ final class MailDeliveryTest extends TestCase
 
     public function testAMissingPieceIsNotConfigured(): void
     {
-        $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
-        $settings = new \ReflectionMethod(OutboundMail::class, 'settings');
+        $mail = new MailSettings();
         foreach (['STALL_SMTP_USERNAME', 'STALL_SMTP_PASSWORD', 'STALL_MAIL_FROM'] as $blank) {
             $env = $this->smtp('127.0.0.1', '587');
             $env[$blank] = '';
-            $this->withEnv($env, function () use ($mail, $settings): void {
-                self::assertNull($settings->invoke($mail));
+            $this->withEnv($env, function () use ($mail): void {
+                self::assertNull($mail->smtp());
             });
         }
-        $port = new \ReflectionMethod(OutboundMail::class, 'port');
+        $port = new \ReflectionMethod(MailSettings::class, 'port');
         $this->withEnv($this->smtp('127.0.0.1', '1'), function () use ($mail, $port): void {
             self::assertSame(1, $port->invoke($mail));
         });

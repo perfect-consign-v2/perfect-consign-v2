@@ -370,7 +370,7 @@ final class ReceiptEmailCoverageTest extends TestCase
             $settings,
             new LetterMailbox($settings, new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate()), new GmailSender($notice, $logger)),
             new ReceiptLetter(),
-            new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($this->createStub(\PDO::class)), new \Psr\Log\NullLogger()),
+            \PerfectConsign\Tests\Support\MailTestKit::refusingFallback(),
         );
     }
 
@@ -467,6 +467,9 @@ final class ReceiptMailRows extends Statements
         }
 
         return [[
+            'name' => 'Harbor',
+            'email' => null,
+            'phone' => '555-0100',
             'receipt_mail_via' => $this->mode === 'gmail' ? 'gmail' : 'server',
             'gmail_address' => '',
             'gmail_app_password' => null,

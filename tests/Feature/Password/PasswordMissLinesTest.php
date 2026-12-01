@@ -261,11 +261,13 @@ final class ReadyMailbox extends LetterMailbox
         return $this->open;
     }
 
-    public function send(string $to, string $subject, string $body, string $purpose = 'vendor letter mail was refused'): void
+    public function send(string $to, string $subject, string $body, string $purpose = 'vendor letter mail was refused'): ?string
     {
         unset($to, $subject, $body, $purpose);
         if ($this->fail) {
             throw new \RuntimeException('refused');
         }
+
+        return null;
     }
 }

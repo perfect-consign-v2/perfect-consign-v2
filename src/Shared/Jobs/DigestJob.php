@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Jobs;
 
 use PDO;
+use PerfectConsign\Feature\Mall\ReceiptMailSettings;
 use PerfectConsign\Shared\Database\PgBool;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Mail\MailBounce;
@@ -38,7 +39,9 @@ final class DigestJob
 
     private function letters(string $tenant): DigestLetters
     {
-        return new DigestLetters($this->pdo, $this->mail, $this->bounce, $this->logger, $this->progress, $tenant);
+        $sender = (new ReceiptMailSettings(new Statements($this->pdo)))->sender();
+
+        return new DigestLetters($this->pdo, $this->mail, $this->bounce, $this->logger, $this->progress, $tenant, $sender);
     }
 
     private function weeklyMailOn(): bool

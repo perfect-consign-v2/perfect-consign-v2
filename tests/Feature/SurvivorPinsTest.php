@@ -701,7 +701,7 @@ final class SurvivorPinsTest extends TestCase
         putenv('STALL_MAIL_FILE=' . $path);
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([
-            ['receipt_mail_via' => 'gmail', 'gmail_address' => 'shop@gmail.com', 'gmail_app_password' => null],
+            ['name' => 'Gap Mall', 'receipt_mail_via' => 'gmail', 'gmail_address' => 'shop@gmail.com', 'gmail_app_password' => null],
         ]);
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
@@ -732,7 +732,7 @@ final class SurvivorPinsTest extends TestCase
         $previous = getenv('STALL_MAIL_FILE');
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([
-            ['receipt_mail_via' => 'server', 'gmail_address' => '', 'gmail_app_password' => null],
+            ['name' => 'Gap Mall', 'receipt_mail_via' => 'server', 'gmail_address' => '', 'gmail_app_password' => null],
         ]);
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);

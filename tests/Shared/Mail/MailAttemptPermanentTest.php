@@ -28,6 +28,11 @@ final class MailAttemptPermanentTest extends TestCase
             public function change(string $sql, array $params): void
             {
             }
+
+            public function bound(string $sql, array $params): array
+            {
+                return [['done' => true]];
+            }
         });
         $mail->useDelivery(static function (): void {
             throw new MailDeliveryFailed(550, 'rcpt');

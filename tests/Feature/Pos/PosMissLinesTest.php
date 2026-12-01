@@ -388,7 +388,7 @@ final class PosMissLinesTest extends TestCase
         $logger = $this->createStub(LoggerInterface::class);
         $settings = new RoutedStatements($this->createStub(PDO::class));
         $mailbox = new ReadyMailbox($logger, $settings);
-        $mailer = new ReceiptMailer(new ReceiptMailSettings($settings), $mailbox, new ReceiptLetter(), new \PerfectConsign\Shared\Mail\MailFallback(new \PerfectConsign\Shared\Database\Statements($this->createStub(\PDO::class)), new \Psr\Log\NullLogger()));
+        $mailer = new ReceiptMailer(new ReceiptMailSettings($settings), $mailbox, new ReceiptLetter(), \PerfectConsign\Tests\Support\MailTestKit::refusingFallback());
         $receipt = $this->mailReceipt();
         try {
             $mailer->send($receipt, 'not-an-email', 'Gap', [], '', 'mall');

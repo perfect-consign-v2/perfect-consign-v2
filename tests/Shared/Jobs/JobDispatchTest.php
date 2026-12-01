@@ -151,10 +151,13 @@ final class JobDispatchTest extends TestCase
         $empty = $this->emptyRows();
         $weekly = $this->weeklyMailEnabled();
         $pdo = $this->createMock(PDO::class);
-        $pdo->expects($this->exactly(3))->method('query')->willReturnCallback(
+        $pdo->expects($this->exactly(5))->method('query')->willReturnCallback(
             static function (string $sql) use ($weekly, $empty): PDOStatement {
                 if (str_contains($sql, 'vendor_weekly_mail_enabled')) {
                     return $weekly;
+                }
+                if (str_contains($sql, 'store_mail_name')) {
+                    return self::storeName();
                 }
 
                 return $empty;
@@ -199,6 +202,7 @@ final class JobDispatchTest extends TestCase
             [['email' => 'ada@example.test', 'name' => 'Ada', 'code' => 'A1', 'net_minor' => 500]],
             [],
         );
+        $statements->method('rows')->willReturn([['name' => 'Gap Mall', 'email' => null, 'phone' => null]]);
         $statements->expects($this->never())->method('change');
         $logger = $this->createStub(LoggerInterface::class);
         $notice = new SaleNoticeJob(
@@ -239,6 +243,15 @@ final class JobDispatchTest extends TestCase
     {
         $sqlite = new PDO('sqlite::memory:');
         $statement = $sqlite->query('SELECT 1 AS id WHERE 0');
+        self::assertInstanceOf(PDOStatement::class, $statement);
+
+        return $statement;
+    }
+
+    private static function storeName(): PDOStatement
+    {
+        $sqlite = new PDO('sqlite::memory:');
+        $statement = $sqlite->query("SELECT 'Gap Mall' AS name, NULL AS email, NULL AS phone");
         self::assertInstanceOf(PDOStatement::class, $statement);
 
         return $statement;
