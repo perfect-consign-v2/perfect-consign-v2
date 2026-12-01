@@ -27,6 +27,7 @@ if (run([$php, $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'muta
 }
 
 $procs = [];
+$failed = false;
 for ($index = 0; $index < $shards; $index++) {
     $dir = $trees . DIRECTORY_SEPARATOR . 's' . $index;
     if (!clearShardDir($dir, $root)) {
@@ -90,9 +91,21 @@ foreach ($procs as $proc) {
     $copied = is_file($shardFile) && copy($shardFile, $out . DIRECTORY_SEPARATOR . 'shard-' . $proc['index'] . '.json');
     if (!$copied) {
         fwrite(STDERR, "shard {$proc['index']} could not be copied\n");
-        exit(1);
+        $failed = true;
     }
 }
+
+for ($index = 0; $index < $shards; $index++) {
+    if (!clearShardDir($trees . DIRECTORY_SEPARATOR . 's' . $index, $root)) {
+        fwrite(STDERR, "shard {$index} worktree could not be removed\n");
+        $failed = true;
+    }
+}
+run(['git', 'worktree', 'prune'], $root, processEnv());
+if ($failed) {
+    exit(1);
+}
+rmdir($trees);
 
 $merge = processEnv();
 $merge['PC_MUTATE_MERGE'] = '1';
@@ -104,6 +117,10 @@ function clearShardDir(string $dir, string $root): bool
     if (!is_dir($dir)) {
         return true;
     }
+    // Drop the vendor junction first so no removal can follow it into the real vendor.
+    if (!dropVendorLink($dir . DIRECTORY_SEPARATOR . 'vendor')) {
+        return false;
+    }
     $listed = listedWorktrees($root);
     if (isset($listed[strtolower(str_replace('\\', '/', $dir))])) {
         run(['git', 'worktree', 'remove', '--force', $dir], $root, processEnv());
@@ -111,9 +128,6 @@ function clearShardDir(string $dir, string $root): bool
             return true;
         }
         run(['git', 'worktree', 'prune'], $root, processEnv());
-    }
-    if (!dropVendorLink($dir . DIRECTORY_SEPARATOR . 'vendor')) {
-        return false;
     }
 
     return removeTree($dir);
