@@ -1,7 +1,7 @@
 ---
 title: Email sign-in finds the mall
 category: Platform notes
-hesk: published 2026-11-29
+hesk: pending
 as_of: 2026-11-30
 ---
 
