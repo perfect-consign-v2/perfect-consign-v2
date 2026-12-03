@@ -55,7 +55,7 @@ $roundText = $round > 0 ? '+' . View::money($round) : View::money($round);
             <p class="h3">Receipt <?= View::text((string) $completed['sale_number']) ?></p>
         <?php endif; ?>
         <p>Review the change with the customer, then start a new sale.</p>
-        <p>Scan and Instant inventory stay locked until you start a new sale.</p>
+        <p>Scan<?= empty($consignmentOnly) ? ' and Instant inventory stay' : ' stays' ?> locked until you start a new sale.</p>
         <div class="table-wrap">
             <table class="table">
                 <thead>

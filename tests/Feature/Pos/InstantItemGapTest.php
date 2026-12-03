@@ -18,6 +18,7 @@ use PerfectConsign\Feature\Pos\InstantAdd;
 use PerfectConsign\Feature\Pos\InstantBrand;
 use PerfectConsign\Feature\Pos\InstantDiscount;
 use PerfectConsign\Feature\Pos\InstantItem;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Pos\TicketBuyer;
 use PerfectConsign\Feature\Pos\TicketCustomer;
 use PerfectConsign\Feature\Pos\TicketLines;
@@ -167,6 +168,7 @@ final class InstantItemGapTest extends TestCase
             new TicketLines($statements, $pricing),
             $ceiling,
             $mall,
+            new VendorItemPlacement($statements, $mall),
         ), $statements];
     }
 }

@@ -49,6 +49,29 @@ final class VendorItemPlacement
         return $chosen;
     }
 
+    /**
+     * Instant inventory has no "where it sits" choice, so the register decides. A vendor with at
+     * least one booth open today gets a booth piece. A booth piece belongs to the vendor, never to
+     * one booth, so a vendor with several booths is fine. Otherwise the piece is consigned when the
+     * store takes consignment. A booth-only store refuses a vendor with no booth open today, the
+     * same rule the items table enforces.
+     */
+    public function forRegister(string $vendorId, string $today): string
+    {
+        $choices = $this->choices();
+        if ($choices === []) {
+            throw new \InvalidArgumentException('This store is not taking vendor items.');
+        }
+        if (in_array('booth', $choices, true) && $this->stayOpen($vendorId, $today)) {
+            return 'booth';
+        }
+        if (in_array('consigned', $choices, true)) {
+            return 'consigned';
+        }
+
+        throw new \InvalidArgumentException('That vendor has no booth open today. Choose a vendor with a booth.');
+    }
+
     public function forEdit(string $stored): string
     {
         if ($stored !== 'booth' && $stored !== 'consigned') {

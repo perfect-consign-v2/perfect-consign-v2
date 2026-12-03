@@ -147,7 +147,9 @@ require $templateDirectory . '/Feature/Pos/register-nav.php';
                         <button class="btn" type="button" data-open-modal="cart-discount">Discount</button>
                         <button class="btn" type="button" data-open-modal="tax-free">Tax-free</button>
                     <?php endif; ?>
-                    <button class="btn btn-primary" type="button" data-open-modal="instant-add">Instant Inventory</button>
+                    <?php if (empty($consignmentOnly)): ?>
+                        <button class="btn btn-primary" type="button" data-open-modal="instant-add">Instant Inventory</button>
+                    <?php endif; ?>
                     <button class="btn" type="button" data-open-modal="gift-sell">Gift Certificate</button>
                     <?php if ($open): ?>
                         <button class="btn" type="button" data-open-modal="suspend-sale">Suspend Sale (<?= View::text((string) $parkedCount) ?>)</button>
@@ -159,7 +161,7 @@ require $templateDirectory . '/Feature/Pos/register-nav.php';
                 <button class="btn" type="button" data-open-modal="sale-completed">Sale completed</button>
             <?php endif; ?>
             <?php if ($lines === []): ?>
-                <p class="muted"><?php if ($locked): ?>Scan and Instant inventory stay locked until you start a new sale.<?php else: ?>Cart is empty. Scan a barcode, search by code, or use <strong>Instant inventory</strong>.<?php endif; ?></p>
+                <p class="muted"><?php if ($locked): ?>Scan<?= empty($consignmentOnly) ? ' and Instant inventory stay' : ' stays' ?> locked until you start a new sale.<?php elseif (!empty($consignmentOnly)): ?>Cart is empty. Scan a barcode or search by code.<?php else: ?>Cart is empty. Scan a barcode, search by code, or use <strong>Instant inventory</strong>.<?php endif; ?></p>
             <?php else: ?>
                 <div class="table-wrap">
                     <table class="table register-cart">
@@ -439,7 +441,9 @@ require $templateDirectory . '/Feature/Pos/register-nav.php';
     </div>
 </div>
 <?php endif; ?>
+<?php if (empty($consignmentOnly)): ?>
 <?php require $templateDirectory . '/Feature/Pos/instant-modal.php'; ?>
+<?php endif; ?>
 <?php require $templateDirectory . '/Feature/Pos/gift-sell.php'; ?>
 <?php require $templateDirectory . '/Feature/Pos/register-ui.php'; ?>
 <script src="<?= View::asset('/assets/js/ticket-commands.js') ?>"></script>

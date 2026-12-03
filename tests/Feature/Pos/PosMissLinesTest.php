@@ -49,6 +49,7 @@ use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\GiftIssuePosting;
 use PerfectConsign\Feature\Pos\InstantItem;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\LayawaySlip;
 use PerfectConsign\Feature\Pos\PosAddController;
@@ -1113,6 +1114,7 @@ final class PosMissLinesTest extends TestCase
             new TicketLines($statements, $pricing),
             new SaleCeiling($statements, $door->actor, QuietAudit::journal($statements, $door->actor), $door->app->request()),
             $mall,
+            new VendorItemPlacement($statements, $mall),
         );
 
         return new PosAddController($door->app, $door->mall, $this->gate($door), $this->page($door, $door->statements, $ledger), $item, new SaleHold($door->session));

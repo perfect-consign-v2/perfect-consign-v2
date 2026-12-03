@@ -8,9 +8,13 @@ use PerfectConsign\Bootstrap\SaleCeiling;
 use PerfectConsign\Feature\Inventory\InventoryStore;
 use PerfectConsign\Feature\Inventory\ItemWriter;
 use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 
+/** Instant inventory belongs to vendor malls. A consignment-only store does not offer it. */
 final class InstantItem
 {
+    public const CONSIGNMENT_ONLY = 'Instant inventory is for vendor malls. Enter consigned items on the Inventory page.';
+
     public function __construct(
         private readonly ItemWriter $writer,
         private readonly InventoryStore $items,
@@ -18,6 +22,7 @@ final class InstantItem
         private readonly TicketLines $lines,
         private readonly SaleCeiling $ceiling,
         private readonly MallSettings $mall,
+        private readonly VendorItemPlacement $placement,
     ) {
     }
 
@@ -28,6 +33,9 @@ final class InstantItem
      */
     public function add(string $session, string $today, InstantAdd $item): void
     {
+        if ($this->mall->isConsignmentOnly()) {
+            throw new \InvalidArgumentException(self::CONSIGNMENT_ONLY);
+        }
         $vendorId = $item->vendorId;
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $vendorId) !== 1) {
             throw new \InvalidArgumentException(
@@ -46,6 +54,7 @@ final class InstantItem
         if ($quantity === '') {
             throw new \InvalidArgumentException('Enter a quantity.');
         }
+        $placement = $this->placement->forRegister($vendorId, $today);
         $saved = $this->writer->entry([
             'id' => '',
             'code' => $this->code(),
@@ -62,6 +71,7 @@ final class InstantItem
             'intake_on' => $today,
             'expires_on' => '',
             'fill_expire' => '',
+            'placement' => $placement,
             'tax_exempt' => '',
         ]);
         $this->items->add($saved, $today);

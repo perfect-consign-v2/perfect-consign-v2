@@ -75,7 +75,7 @@ $sellersJsonUrl = is_string($sellersJsonUrl ?? null) && $sellersJsonUrl !== ''
                 <label for="instant_discount_kind">Line discount</label>
                 <div class="register-line">
                     <select class="input" id="instant_discount_kind" name="discount_kind" aria-label="Line discount type">
-                        <?php foreach (['consignor_default' => 'Consignor default', 'none' => 'None', 'percent' => '%', 'flat' => '$'] as $discountKind => $discountLabel): ?>
+                        <?php foreach (['consignor_default' => $sellerWord . ' default', 'none' => 'None', 'percent' => '%', 'flat' => '$'] as $discountKind => $discountLabel): ?>
                             <option value="<?= View::text($discountKind) ?>"<?= $instantDiscountKind === $discountKind ? ' selected' : '' ?>><?= View::text($discountLabel) ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -83,7 +83,7 @@ $sellersJsonUrl = is_string($sellersJsonUrl ?? null) && $sellersJsonUrl !== ''
                 </div>
                 <p class="muted text-sm"><?= !empty($consignmentOnly)
                     ? 'Consignor default applies the consignor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.'
-                    : 'Consignor default applies the vendor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.' ?></p>
+                    : 'Vendor default applies the vendor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.' ?></p>
                 <div class="field">
                     <label for="instant_override_user">Second person</label>
                     <input class="input" id="instant_override_user" name="override_user" autocomplete="off">
