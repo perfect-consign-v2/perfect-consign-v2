@@ -12,7 +12,7 @@ if (!class_exists('TenantProvisioner', false)) {
 
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__FILE__)) {
     require_once __DIR__ . '/load-env.php';
-    loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+    loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
     $slug = $argv[1] ?? '';
     $displayName = $argv[2] ?? '';
     $timeZone = $argv[3] ?? '';
@@ -21,11 +21,11 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         exit(1);
     }
 
-    $host = getenv('STALL_DB_HOST');
-    $port = getenv('STALL_DB_PORT');
-    $name = getenv('STALL_DB_NAME');
-    $user = getenv('STALL_DB_USER');
-    $password = getenv('STALL_DB_PASSWORD');
+    $host = getenv('PC2_DB_HOST');
+    $port = getenv('PC2_DB_PORT');
+    $name = getenv('PC2_DB_NAME');
+    $user = getenv('PC2_DB_USER');
+    $password = getenv('PC2_DB_PASSWORD');
     if (
         !is_string($host) || $host === ''
         || !is_string($port) || $port === ''
@@ -33,7 +33,7 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         || !is_string($user) || $user === ''
         || !is_string($password) || $password === ''
     ) {
-        fwrite(STDERR, "STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, STALL_DB_USER, and STALL_DB_PASSWORD are required\n");
+        fwrite(STDERR, "PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, PC2_DB_USER, and PC2_DB_PASSWORD are required\n");
         exit(1);
     }
 

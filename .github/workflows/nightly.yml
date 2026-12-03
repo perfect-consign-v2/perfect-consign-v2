@@ -16,15 +16,15 @@ jobs:
   list:
     runs-on: ubuntu-latest
     env:
-      STALL_DB_HOST: 127.0.0.1
-      STALL_DB_PORT: '5436'
-      STALL_DB_NAME: consign
-      STALL_DB_USER: stall
-      STALL_DB_PASSWORD: stall
-      STALL_APP_PASSWORD: ci-app-password
-      STALL_OWNER_PASSWORD: ci-owner-password
-      STALL_BACKUP_PASSWORD: ci-backup-password
-      STALL_WORKER_PASSWORD: ci-worker-password
+      PC2_DB_HOST: 127.0.0.1
+      PC2_DB_PORT: '5436'
+      PC2_DB_NAME: consign
+      PC2_DB_USER: pc2
+      PC2_DB_PASSWORD: pc2
+      PC2_APP_PASSWORD: ci-app-password
+      PC2_OWNER_PASSWORD: ci-owner-password
+      PC2_BACKUP_PASSWORD: ci-backup-password
+      PC2_WORKER_PASSWORD: ci-worker-password
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -37,14 +37,14 @@ jobs:
       - name: Wait for Postgres
         run: |
           for _ in $(seq 1 30); do
-            docker exec perfect-consign-postgres pg_isready -U stall -d consign && exit 0
+            docker exec perfect-consign-postgres pg_isready -U pc2 -d consign && exit 0
             sleep 2
           done
           exit 1
       - name: Apply the platform schema
         run: php bin/provision-platform.php
-      - name: Enable stall_app, stall_backup, and stall_worker logins
-        run: php bin/enable-stall-app.php
+      - name: Enable pc2_app, pc2_backup, and pc2_worker logins
+        run: php bin/enable-app-logins.php
       - run: php bin/mutate.php
         env:
           PC_MUTATE_LIST: '1'
@@ -61,15 +61,15 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
-      STALL_DB_HOST: 127.0.0.1
-      STALL_DB_PORT: '5436'
-      STALL_DB_NAME: consign
-      STALL_DB_USER: stall
-      STALL_DB_PASSWORD: stall
-      STALL_APP_PASSWORD: ci-app-password
-      STALL_OWNER_PASSWORD: ci-owner-password
-      STALL_BACKUP_PASSWORD: ci-backup-password
-      STALL_WORKER_PASSWORD: ci-worker-password
+      PC2_DB_HOST: 127.0.0.1
+      PC2_DB_PORT: '5436'
+      PC2_DB_NAME: consign
+      PC2_DB_USER: pc2
+      PC2_DB_PASSWORD: pc2
+      PC2_APP_PASSWORD: ci-app-password
+      PC2_OWNER_PASSWORD: ci-owner-password
+      PC2_BACKUP_PASSWORD: ci-backup-password
+      PC2_WORKER_PASSWORD: ci-worker-password
       PC_MUTATE_FROM: var/mutation/mutants.json
       PC_MUTATE_SHARDS: '8'
       PC_MUTATE_SHARD: ${{ matrix.shard }}
@@ -84,14 +84,14 @@ jobs:
       - name: Wait for Postgres
         run: |
           for _ in $(seq 1 30); do
-            docker exec perfect-consign-postgres pg_isready -U stall -d consign && exit 0
+            docker exec perfect-consign-postgres pg_isready -U pc2 -d consign && exit 0
             sleep 2
           done
           exit 1
       - name: Apply the platform schema
         run: php bin/provision-platform.php
-      - name: Enable stall_app, stall_backup, and stall_worker logins
-        run: php bin/enable-stall-app.php
+      - name: Enable pc2_app, pc2_backup, and pc2_worker logins
+        run: php bin/enable-app-logins.php
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: mutants
@@ -108,15 +108,15 @@ jobs:
     if: always() && needs.score.result != 'skipped'
     runs-on: ubuntu-latest
     env:
-      STALL_DB_HOST: 127.0.0.1
-      STALL_DB_PORT: '5436'
-      STALL_DB_NAME: consign
-      STALL_DB_USER: stall
-      STALL_DB_PASSWORD: stall
-      STALL_APP_PASSWORD: ci-app-password
-      STALL_OWNER_PASSWORD: ci-owner-password
-      STALL_BACKUP_PASSWORD: ci-backup-password
-      STALL_WORKER_PASSWORD: ci-worker-password
+      PC2_DB_HOST: 127.0.0.1
+      PC2_DB_PORT: '5436'
+      PC2_DB_NAME: consign
+      PC2_DB_USER: pc2
+      PC2_DB_PASSWORD: pc2
+      PC2_APP_PASSWORD: ci-app-password
+      PC2_OWNER_PASSWORD: ci-owner-password
+      PC2_BACKUP_PASSWORD: ci-backup-password
+      PC2_WORKER_PASSWORD: ci-worker-password
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -129,14 +129,14 @@ jobs:
       - name: Wait for Postgres
         run: |
           for _ in $(seq 1 30); do
-            docker exec perfect-consign-postgres pg_isready -U stall -d consign && exit 0
+            docker exec perfect-consign-postgres pg_isready -U pc2 -d consign && exit 0
             sleep 2
           done
           exit 1
       - name: Apply the platform schema
         run: php bin/provision-platform.php
-      - name: Enable stall_app, stall_backup, and stall_worker logins
-        run: php bin/enable-stall-app.php
+      - name: Enable pc2_app, pc2_backup, and pc2_worker logins
+        run: php bin/enable-app-logins.php
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: shard-*

@@ -119,7 +119,7 @@ final class CloseOut
     public function open(string $vendorId): array
     {
         $open = [];
-        foreach ($this->statements->bound('SELECT reason, sentence FROM stall_vendor_open_reasons(?::uuid)', [$vendorId]) as $row) {
+        foreach ($this->statements->bound('SELECT reason, sentence FROM vendor_open_reasons(?::uuid)', [$vendorId]) as $row) {
             $open[RowValue::string($row['reason'] ?? null)] = RowValue::string($row['sentence'] ?? null);
         }
 

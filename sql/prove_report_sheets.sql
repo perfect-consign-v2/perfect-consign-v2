@@ -6,7 +6,7 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8097-000000000101', 'rpt', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8097-000000000101', 'rpt', 'Ada', 'Lane');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -100,12 +100,12 @@ DECLARE
 BEGIN
     SELECT sheet.label, sheet.merchandise_minor
     INTO first_label, first_amount
-    FROM stall_report_sales(DATE '2097-04-01', DATE '2097-04-02', 'day')
+    FROM report_sales(DATE '2097-04-01', DATE '2097-04-02', 'day')
         WITH ORDINALITY AS sheet(label, merchandise_minor, tax_minor, receipt_count, taken_minor, ordinal)
     WHERE sheet.ordinal = 1;
     SELECT sheet.label, sheet.merchandise_minor
     INTO second_label, second_amount
-    FROM stall_report_sales(DATE '2097-04-01', DATE '2097-04-02', 'day')
+    FROM report_sales(DATE '2097-04-01', DATE '2097-04-02', 'day')
         WITH ORDINALITY AS sheet(label, merchandise_minor, tax_minor, receipt_count, taken_minor, ordinal)
     WHERE sheet.ordinal = 2;
     IF first_label IS DISTINCT FROM '2097-04-01' OR first_amount IS DISTINCT FROM 1000
@@ -150,7 +150,7 @@ DECLARE
     taken bigint;
 BEGIN
     SELECT COALESCE(sum(taken_minor), 0) INTO taken
-    FROM stall_report_sales(DATE '2097-05-15', DATE '2097-05-15', 'tender')
+    FROM report_sales(DATE '2097-05-15', DATE '2097-05-15', 'tender')
     WHERE label = 'cash';
     IF taken IS DISTINCT FROM 5000 THEN
         RAISE EXCEPTION 'cash tender did not start at the sale';
@@ -198,7 +198,7 @@ DECLARE
     taken bigint;
 BEGIN
     SELECT COALESCE(sum(taken_minor), 0) INTO taken
-    FROM stall_report_sales(DATE '2097-05-15', DATE '2097-05-15', 'tender')
+    FROM report_sales(DATE '2097-05-15', DATE '2097-05-15', 'tender')
     WHERE label = 'cash';
     IF taken IS DISTINCT FROM 0 THEN
         RAISE EXCEPTION 'a cash return did not reduce the tender';
@@ -278,25 +278,25 @@ DECLARE
 BEGIN
     SELECT COALESCE(sum(merchandise_minor), 0), COALESCE(sum(tax_minor), 0)
     INTO merchandise, tax
-    FROM stall_report_sales(DATE '2097-07-01', DATE '2097-07-31', 'day');
+    FROM report_sales(DATE '2097-07-01', DATE '2097-07-31', 'day');
     IF merchandise <> 0 OR tax <> 0 THEN
         RAISE EXCEPTION 'a same-month void did not net merchandise and tax';
     END IF;
     SELECT COALESCE(sum(subtotal_minor - discount_minor), 0) INTO taxable
-    FROM stall_sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
+    FROM sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
     WHERE section = 'taxable' OR section = 'void';
     SELECT COALESCE(sum(tax_minor), 0) INTO collected
-    FROM stall_sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
+    FROM sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
     WHERE section IN ('taxable', 'exempt', 'return', 'void', 'void_exempt');
     SELECT COALESCE(sum(-(subtotal_minor - discount_minor)), 0) INTO returns
-    FROM stall_sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
+    FROM sales_tax_sheet(DATE '2097-07-01', DATE '2097-07-31')
     WHERE section IN ('return', 'void', 'void_exempt');
     IF taxable <> 0 OR collected <> 0 OR returns <> 10000 THEN
         RAISE EXCEPTION 'a same-month void did not net the filing strip';
     END IF;
 END $$;
 
-SELECT stall_refuse_tax_drift(DATE '2097-07-01', DATE '2097-07-31');
+SELECT refuse_tax_drift(DATE '2097-07-01', DATE '2097-07-31');
 
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,
@@ -363,18 +363,18 @@ DECLARE
 BEGIN
     SELECT COALESCE(sum(merchandise_minor), 0), COALESCE(sum(tax_minor), 0)
     INTO march_merchandise, march_tax
-    FROM stall_report_sales(DATE '2097-03-01', DATE '2097-03-31', 'day');
+    FROM report_sales(DATE '2097-03-01', DATE '2097-03-31', 'day');
     SELECT COALESCE(sum(merchandise_minor), 0), COALESCE(sum(tax_minor), 0)
     INTO august_merchandise, august_tax
-    FROM stall_report_sales(DATE '2097-08-01', DATE '2097-08-31', 'day');
+    FROM report_sales(DATE '2097-08-01', DATE '2097-08-31', 'day');
     IF march_merchandise <> 10000 OR march_tax <> 800
        OR august_merchandise <> -10000 OR august_tax <> -800 THEN
         RAISE EXCEPTION 'a later void did not leave the sale month and reduce the next';
     END IF;
 END $$;
 
-SELECT stall_refuse_tax_drift(DATE '2097-03-01', DATE '2097-03-31');
-SELECT stall_refuse_tax_drift(DATE '2097-08-01', DATE '2097-08-31');
+SELECT refuse_tax_drift(DATE '2097-03-01', DATE '2097-03-31');
+SELECT refuse_tax_drift(DATE '2097-08-01', DATE '2097-08-31');
 
 UPDATE mall SET store_stock_enabled = true;
 
@@ -411,7 +411,7 @@ VALUES ('01900000-0000-7000-8097-0000000000a6', 'donate');
 DO $$
 BEGIN
     IF (SELECT posted_on FROM item_dispositions WHERE item_id = '01900000-0000-7000-8097-0000000000a6')
-       IS DISTINCT FROM stall_business_date() THEN
+       IS DISTINCT FROM business_date() THEN
         RAISE EXCEPTION 'a disposition was not dated the mall''s today';
     END IF;
 END $$;
@@ -420,7 +420,7 @@ END $$;
 UPDATE item_dispositions SET posted_on = DATE '2097-06-15'
 WHERE item_id = '01900000-0000-7000-8097-0000000000a6';
 
-SELECT stall_change_item_quantity('01900000-0000-7000-8097-0000000000a6', 1, '01900000-0000-7000-8000-0000000000f4', 'staff', 'Proof desk', NULL);
+SELECT change_item_quantity('01900000-0000-7000-8097-0000000000a6', 1, '01900000-0000-7000-8000-0000000000f4', 'staff', 'Proof desk', NULL);
 
 DO $$
 DECLARE
@@ -429,7 +429,7 @@ DECLARE
     live_vendor uuid;
 BEGIN
     SELECT vendor_name, quantity INTO frozen_name, frozen_qty
-    FROM stall_report_donated(DATE '2097-06-15', DATE '2097-06-15');
+    FROM report_donated(DATE '2097-06-15', DATE '2097-06-15');
     SELECT vendor_id INTO live_vendor FROM items WHERE id = '01900000-0000-7000-8097-0000000000a6';
     IF live_vendor IS NOT NULL
        OR frozen_name IS DISTINCT FROM (SELECT name FROM vendors WHERE id = '01900000-0000-7000-8097-000000000101')
@@ -448,7 +448,7 @@ DECLARE
     frozen_qty integer;
 BEGIN
     SELECT vendor_name, quantity INTO frozen_name, frozen_qty
-    FROM stall_report_donated(DATE '2097-06-15', DATE '2097-06-15');
+    FROM report_donated(DATE '2097-06-15', DATE '2097-06-15');
     IF frozen_name IS NOT NULL OR frozen_qty IS NOT NULL THEN
         RAISE EXCEPTION 'an old donation with no vendor did not stay unrecorded';
     END IF;
@@ -566,14 +566,14 @@ VALUES (
 SET CONSTRAINTS ALL IMMEDIATE;
 SET CONSTRAINTS ALL DEFERRED;
 
-SELECT stall_refuse_rent_roll();
+SELECT refuse_rent_roll();
 
 DO $$
 DECLARE
     roll_minor bigint;
     books_minor bigint;
 BEGIN
-    SELECT COALESCE(sum(open_minor), 0) INTO roll_minor FROM stall_report_rent();
+    SELECT COALESCE(sum(open_minor), 0) INTO roll_minor FROM report_rent();
     SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) INTO books_minor
     FROM journal_lines AS line
     JOIN chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable';
@@ -611,7 +611,7 @@ SET LOCAL session_replication_role = origin;
 
 DO $$
 BEGIN
-    PERFORM stall_refuse_rent_roll();
+    PERFORM refuse_rent_roll();
     RAISE EXCEPTION 'a non-booth receivable line was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -620,7 +620,7 @@ EXCEPTION
         END IF;
 END $$;
 
-SELECT stall_refuse_stored_value();
+SELECT refuse_stored_value();
 
 CREATE OR REPLACE VIEW account_balances AS
 SELECT account.book_id,
@@ -646,7 +646,7 @@ GROUP BY account.book_id, account.id, account.code, account.account_type, accoun
 
 DO $$
 BEGIN
-    PERFORM stall_refuse_stored_value();
+    PERFORM refuse_stored_value();
     RAISE EXCEPTION 'a one-cent stored-value gap was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN

@@ -65,12 +65,12 @@ final class ReceiptEmailCoverageTest extends TestCase
     private const SALE = '01900000-0000-7000-8000-0000000000c1';
 
     private const MAIL_ENV = [
-        'STALL_MAIL_FILE',
-        'STALL_SMTP_HOST',
-        'STALL_SMTP_USERNAME',
-        'STALL_SMTP_PASSWORD',
-        'STALL_MAIL_FROM',
-        'STALL_SMTP_PORT',
+        'PC2_MAIL_FILE',
+        'PC2_SMTP_HOST',
+        'PC2_SMTP_USERNAME',
+        'PC2_SMTP_PASSWORD',
+        'PC2_MAIL_FROM',
+        'PC2_SMTP_PORT',
     ];
 
     public function testAReceiptEmailRedirectsWhenTheMailboxAcceptsIt(): void
@@ -81,7 +81,7 @@ final class ReceiptEmailCoverageTest extends TestCase
         }
         $saved = $this->snapshot();
         try {
-            putenv('STALL_MAIL_FILE=' . $file);
+            putenv('PC2_MAIL_FILE=' . $file);
             $door = $this->controller($this->request('ada@mall.test'), 'server');
             ob_start();
             try {
@@ -110,7 +110,7 @@ final class ReceiptEmailCoverageTest extends TestCase
         $file = tempnam(sys_get_temp_dir(), 'pc-receipt-');
         self::assertIsString($file);
         try {
-            putenv('STALL_MAIL_FILE=' . $file);
+            putenv('PC2_MAIL_FILE=' . $file);
             $html = $this->capture(function (): void {
                 $this->controller($this->request('ada@mall.test'), 'refuse')['controller']->email('harbor', self::SALE);
             });
@@ -141,7 +141,7 @@ final class ReceiptEmailCoverageTest extends TestCase
     {
         $saved = $this->snapshot();
         try {
-            putenv('STALL_MAIL_FILE=' . sys_get_temp_dir());
+            putenv('PC2_MAIL_FILE=' . sys_get_temp_dir());
             $html = $this->capture(function (): void {
                 $this->controller($this->request('ada@mall.test'), 'server')['controller']->email('harbor', self::SALE);
             });

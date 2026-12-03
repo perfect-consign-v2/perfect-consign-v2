@@ -21,7 +21,7 @@ CREATE FUNCTION pg_temp.sign_shifts() RETURNS void
     );
 $fn$;
 
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000a501',
     'snapd',
     'Snap',
@@ -100,7 +100,7 @@ DECLARE
     payable uuid;
     evil uuid := '01900000-0000-7000-8000-00000000a599';
 BEGIN
-    SELECT stall_mint_register_snaps(
+    SELECT mint_register_snaps(
         '01900000-0000-7000-8000-00000000a522'::uuid,
         '01900000-0000-7000-8000-00000000a531'::uuid
     ) INTO snap_key;
@@ -179,7 +179,7 @@ BEGIN
             END IF;
     END;
 
-    journal_no := stall_sync_snap(snap_key);
+    journal_no := sync_snap(snap_key);
     IF journal_no IS NULL THEN
         RAISE EXCEPTION 'sync refused: %', (SELECT refusal FROM register_snaps WHERE posting_key = snap_key);
     END IF;

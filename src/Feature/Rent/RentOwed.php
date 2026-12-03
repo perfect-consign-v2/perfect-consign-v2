@@ -144,7 +144,7 @@ final class RentOwed
     private function owedOn(string $vendorId): int
     {
         $rows = $this->statements->bound(
-            'SELECT stall_vendor_open_rent(?::uuid) AS open_minor',
+            'SELECT vendor_open_rent(?::uuid) AS open_minor',
             [$vendorId]
         );
         $row = $rows[0] ?? null;
@@ -177,7 +177,7 @@ final class RentOwed
              FROM booth_assignments AS stay
              JOIN booths AS booth ON booth.id = stay.booth_id
              WHERE stay.vendor_id = ?::uuid
-               AND stall_assignment_open_rent(stay.id) > 0
+               AND assignment_open_rent(stay.id) > 0
              GROUP BY booth.id, booth.code
              ORDER BY booth.code",
             [$vendorId]

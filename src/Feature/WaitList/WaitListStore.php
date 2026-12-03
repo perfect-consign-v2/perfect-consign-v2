@@ -55,9 +55,9 @@ final class WaitListStore
         if ($needle !== '') {
             $where[] = '(strpos(lower(person.first_name), ?) > 0
                 OR strpos(lower(person.last_name), ?) > 0
-                OR strpos(lower(stall_person_display_name(person.first_name, person.last_name, person.display_name)), ?) > 0
-                OR strpos(lower(COALESCE(stall_party_primary_email(entry.party_id), \'\')), ?) > 0
-                OR strpos(lower(COALESCE(stall_party_primary_phone(entry.party_id), \'\')), ?) > 0)';
+                OR strpos(lower(person_display_name(person.first_name, person.last_name, person.display_name)), ?) > 0
+                OR strpos(lower(COALESCE(party_primary_email(entry.party_id), \'\')), ?) > 0
+                OR strpos(lower(COALESCE(party_primary_phone(entry.party_id), \'\')), ?) > 0)';
             array_push($params, $needle, $needle, $needle, $needle, $needle);
         }
         $sql = $this->select();
@@ -257,11 +257,11 @@ final class WaitListStore
     private function select(): string
     {
         return "SELECT entry.party_id AS id, person.first_name, person.last_name,
-                       stall_party_primary_email(entry.party_id) AS email,
-                       stall_party_primary_phone(entry.party_id) AS phone,
+                       party_primary_email(entry.party_id) AS email,
+                       party_primary_phone(entry.party_id) AS phone,
                        entry.width_ft, entry.depth_ft, entry.status, entry.notes,
                        to_char(entry.created_at AT TIME ZONE mall.time_zone, 'YYYY-MM-DD') AS waiting_since,
-                       (stall_business_date()
+                       (business_date()
                            - (entry.created_at AT TIME ZONE mall.time_zone)::date) AS waited_days
                 FROM wait_list AS entry
                 JOIN persons AS person ON person.party_id = entry.party_id

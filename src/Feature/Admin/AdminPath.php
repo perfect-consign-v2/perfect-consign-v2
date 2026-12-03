@@ -7,7 +7,7 @@ namespace PerfectConsign\Feature\Admin;
 use RuntimeException;
 
 /**
- * The platform door is one unlisted path segment from STALL_ADMIN_PATH.
+ * The platform door is one unlisted path segment from PC2_ADMIN_PATH.
  * /admin is never this prefix.
  */
 final class AdminPath
@@ -17,15 +17,15 @@ final class AdminPath
     public function __construct(private readonly string $prefix)
     {
         if (in_array($this->segment($prefix), ['', 'admin'], true) || preg_match(self::PATTERN, $prefix) !== 1) {
-            throw new RuntimeException('STALL_ADMIN_PATH is not a private admin path');
+            throw new RuntimeException('PC2_ADMIN_PATH is not a private admin path');
         }
     }
 
     public static function fromEnv(): self
     {
-        $value = getenv('STALL_ADMIN_PATH');
+        $value = getenv('PC2_ADMIN_PATH');
         if (!is_string($value) || $value === '') {
-            throw new RuntimeException('STALL_ADMIN_PATH is not set');
+            throw new RuntimeException('PC2_ADMIN_PATH is not set');
         }
 
         return new self($value);

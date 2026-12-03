@@ -79,7 +79,7 @@ END $$;
 SET LOCAL session_replication_role = origin;
 ROLLBACK TO SAVEPOINT replica_key;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f401', 'undo', 'Ned', 'Undo');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f401', 'undo', 'Ned', 'Undo');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000f501', 'U1', 'Undo booth');
@@ -199,7 +199,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f902';
 
-SELECT stall_reverse_payout_run(
+SELECT reverse_payout_run(
     '01900000-0000-7000-8000-00000000f902',
     '2034-04-03',
     'owner',
@@ -261,7 +261,7 @@ END $$;
 
 CREATE TEMP TABLE reversal_pack_check (checksum text) ON COMMIT DROP;
 INSERT INTO reversal_pack_check
-SELECT stall_pack_checksum('01900000-0000-7000-8000-00000000f903');
+SELECT pack_checksum('01900000-0000-7000-8000-00000000f903');
 
 SET CONSTRAINTS ALL DEFERRED;
 
@@ -306,7 +306,7 @@ DECLARE
     owed bigint;
 BEGIN
     SELECT checksum INTO before FROM reversal_pack_check;
-    after := stall_pack_checksum('01900000-0000-7000-8000-00000000f903');
+    after := pack_checksum('01900000-0000-7000-8000-00000000f903');
     IF before IS NULL OR before IS DISTINCT FROM after THEN
         RAISE EXCEPTION 'recharging a reversed rent month moved the pack checksum';
     END IF;
@@ -348,7 +348,7 @@ SELECT run_id, vendor_id, journal_id, line_no, item_id, sold_on, item_code, desc
 FROM payout_pack_sales
 WHERE run_id = '01900000-0000-7000-8000-00000000f903';
 
-SELECT stall_assert_frozen_checksum('01900000-0000-7000-8000-00000000f903');
+SELECT assert_frozen_checksum('01900000-0000-7000-8000-00000000f903');
 
 SET CONSTRAINTS ALL IMMEDIATE;
 
@@ -356,7 +356,7 @@ UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f903';
 
-SELECT stall_assert_frozen_checksum('01900000-0000-7000-8000-00000000f903');
+SELECT assert_frozen_checksum('01900000-0000-7000-8000-00000000f903');
 
 UPDATE payout_runs
 SET status = 'paid', paid_at = clock_timestamp()
@@ -371,7 +371,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_reverse_payout_run(
+    PERFORM reverse_payout_run(
         '01900000-0000-7000-8000-00000000f902',
         '2034-04-03',
         'owner',

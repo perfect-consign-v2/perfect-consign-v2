@@ -6,7 +6,7 @@
 | **PC2** | This repository — `C:\laragon\www\perfect-consign`. Greenfield books + mall. Host port **5436**. |
 | **EMP** | Archived Nest/Next mall prototype at `C:\laragon\www\emp`. Not the cutover target. |
 
-**Stall** is an internal PC2 database nickname only (roles, older PLAN text). Prefer **PC2** in plans and chat.
+Database roles, session settings and environment variables start with `pc2_`, `pc2.` and `PC2_`. Database functions and views have no prefix; each store's schema keeps them apart. Say **PC2** in plans and chat.
 
 Cursor agents: see `.cursor/rules/pc1-pc2-naming.mdc`.
 

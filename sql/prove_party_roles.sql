@@ -40,13 +40,13 @@ DECLARE
     party uuid;
     attached uuid;
 BEGIN
-    party := stall_seed_vendor(
+    party := seed_vendor(
         '01900000-0000-7000-8000-00000000a101',
         'dual',
         'Ada',
         'Lane'
     );
-    attached := stall_seed_customer_person('Ada', 'Lane', party);
+    attached := seed_customer_person('Ada', 'Lane', party);
     IF attached IS DISTINCT FROM party THEN
         RAISE EXCEPTION 'customer role was not attached to the vendor party';
     END IF;
@@ -65,7 +65,7 @@ DO $$
 DECLARE
     party uuid;
 BEGIN
-    party := stall_seed_vendor(
+    party := seed_vendor(
         '01900000-0000-7000-8000-00000000a102',
         'twice',
         'Bea',
@@ -121,7 +121,7 @@ BEGIN
     VALUES
         (party, 'physical', '1 Store St', 'Austin', 'TX', '78701', true),
         (party, 'mailing', 'PO Box 9', 'Austin', 'TX', '78702', true);
-    IF stall_party_primary_email(party) IS DISTINCT FROM 'org@example.test' THEN
+    IF party_primary_email(party) IS DISTINCT FROM 'org@example.test' THEN
         RAISE EXCEPTION 'organization primary email was not stored on the party';
     END IF;
     IF (
@@ -137,7 +137,7 @@ DECLARE
     session_id uuid := '01900000-0000-7000-8000-00000000aa22';
     ticket_id uuid := '01900000-0000-7000-8000-00000000aa72';
 BEGIN
-    party := stall_seed_vendor(
+    party := seed_vendor(
         '01900000-0000-7000-8000-00000000aa11',
         'buyer',
         'Bea',
@@ -161,7 +161,7 @@ BEGIN
                 RAISE;
             END IF;
     END;
-    PERFORM stall_seed_customer_person('Bea', 'Buyer', party);
+    PERFORM seed_customer_person('Bea', 'Buyer', party);
     UPDATE tickets SET customer_party_id = party WHERE id = ticket_id;
     IF (SELECT customer_party_id FROM tickets WHERE id = ticket_id) IS DISTINCT FROM party THEN
         RAISE EXCEPTION 'a customer role did not hold the layaway';

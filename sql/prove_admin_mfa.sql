@@ -39,14 +39,14 @@ WHERE id = '01900000-0000-7000-8000-00000000b001';
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         UPDATE platform.admins
         SET mfa_secret = NULL,
             mfa_confirmed_at = NULL,
             mfa_last_used_step = NULL
         WHERE id = '01900000-0000-7000-8000-00000000b001';
-        RAISE EXCEPTION 'stall_app cleared the authenticator';
+        RAISE EXCEPTION 'pc2_app cleared the authenticator';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             IF SQLERRM NOT LIKE '%an admin authenticator cannot be rewritten%' THEN
@@ -273,17 +273,17 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         SET LOCAL session_replication_role = replica;
-        RAISE EXCEPTION 'stall_app replica mode was accepted';
+        RAISE EXCEPTION 'pc2_app replica mode was accepted';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         SET LOCAL event_triggers = false;
-        RAISE EXCEPTION 'stall_app turned event triggers off';
+        RAISE EXCEPTION 'pc2_app turned event triggers off';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

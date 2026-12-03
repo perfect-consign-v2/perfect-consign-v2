@@ -63,7 +63,7 @@ final class DeployDemoScriptTest extends TestCase
         self::assertStringContainsString('DEPLOY_SKIP_MIGRATE=1', $script);
         self::assertStringContainsString('bin/seed-mall.php', $script);
         self::assertStringContainsString('reinstall-empty-database.php', $script);
-        self::assertStringContainsString('STALL_ALLOW_PLATFORM_REINSTALL', $script);
+        self::assertStringContainsString('PC2_ALLOW_PLATFORM_REINSTALL', $script);
         self::assertStringContainsString('set-owner.php', $script);
         self::assertStringContainsString('/opt/plesk/php/8.5/bin/php', $script);
         $skipAt = strpos($script, 'DEPLOY_SKIP_MIGRATE=1');
@@ -92,7 +92,7 @@ final class DeployDemoScriptTest extends TestCase
         self::assertStringContainsString('changed after it was applied', $script);
         self::assertStringContainsString('reinstall-empty-database.php', $script);
         self::assertStringContainsString('provision-platform.php', $script);
-        self::assertStringContainsString('STALL_ALLOW_PLATFORM_REINSTALL', $script);
+        self::assertStringContainsString('PC2_ALLOW_PLATFORM_REINSTALL', $script);
         $migrateAt = strpos($script, 'bin/migrate.php" platform');
         $reinstallAt = strpos($script, 'reinstall-empty-database.php');
         self::assertNotFalse($migrateAt);
@@ -168,7 +168,7 @@ final class DeployDemoScriptTest extends TestCase
             $script,
             'if [[ "$allow_reinstall" -eq 1 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then'
         );
-        $passwordAt = strpos($script, "if grep -Eq '^STALL_OWNER_PASSWORD=.+'", (int) $gateAt);
+        $passwordAt = strpos($script, "if grep -Eq '^PC2_OWNER_PASSWORD=.+'", (int) $gateAt);
         $seedAt = strpos($script, '"$php_bin" "${root}/bin/seed-mall.php"' . "\n            demo_seeded=1");
         $ownerAt = strpos($script, 'bin/set-owner.php" mall owner');
         self::assertNotFalse($reinstallAt);
@@ -183,7 +183,7 @@ final class DeployDemoScriptTest extends TestCase
         self::assertGreaterThan($passwordAt, $seedAt);
         self::assertGreaterThan($seedAt, $ownerAt);
         self::assertSame(1, substr_count($script, 'bin/seed-mall.php'));
-        self::assertStringContainsString('STALL_OWNER_PASSWORD is not set; set it, then run seed-demo', $script);
+        self::assertStringContainsString('PC2_OWNER_PASSWORD is not set; set it, then run seed-demo', $script);
     }
 
     public function testDeployPlantsPlatformAdminWhenEnvPasswordIsSet(): void
@@ -193,7 +193,7 @@ final class DeployDemoScriptTest extends TestCase
         self::assertIsString($script);
         self::assertStringContainsString('set-platform-admin.php', $script);
         self::assertStringContainsString('ensure-admin-mfa-key.php', $script);
-        self::assertStringContainsString('STALL_PLATFORM_ADMIN_PASSWORD', $script);
+        self::assertStringContainsString('PC2_PLATFORM_ADMIN_PASSWORD', $script);
         self::assertStringNotContainsString('ensure-mail-key.php', $script);
         $mfaKeyAt = strpos($script, 'ensure-admin-mfa-key.php');
         $ownerAt = strpos($script, 'set-owner.php');
@@ -221,8 +221,8 @@ final class DeployDemoScriptTest extends TestCase
             $script
         );
         self::assertStringContainsString('Sign-in is only at `/`', $script);
-        self::assertStringContainsString('STALL_TRUSTED_PROXIES', $script);
-        self::assertStringContainsString('STALL_ADMIN_PATH is missing or not a private admin path', $script);
+        self::assertStringContainsString('PC2_TRUSTED_PROXIES', $script);
+        self::assertStringContainsString('PC2_ADMIN_PATH is missing or not a private admin path', $script);
         self::assertStringContainsString('^/[a-z0-9][a-z0-9-]{15,62}$', $script);
         self::assertStringContainsString('Secure cookie', $script);
         self::assertMatchesRegularExpression('/\\[Ss\\]et-\\[Cc\\]ookie/', $script);

@@ -63,7 +63,7 @@ final class InventoryStore
                     color.name AS color_name, category.name AS category_name,
                     size.name AS size_name, condition.name AS condition_name,
                     department.name AS department_name,
-                    stall_sticker_deal(item.id) AS deal_name
+                    sticker_deal(item.id) AS deal_name
              FROM items AS item
              LEFT JOIN vendors AS vendor ON vendor.id = item.vendor_id
              CROSS JOIN mall
@@ -217,7 +217,7 @@ final class InventoryStore
         [$columns, $casts, $params] = ItemWriteColumns::fields($this->mall, $item, $code, $barcode);
         if ($id === null) {
             // A new item starts with its count. Every later change goes
-            // through stall_change_item_quantity, with its reason.
+            // through change_item_quantity, with its reason.
             return $this->inserted([...$columns, 'quantity'], [...$casts, '?'], [...$params, $item->sale->quantity]);
         }
         $assignments = [];

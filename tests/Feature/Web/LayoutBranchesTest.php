@@ -98,7 +98,7 @@ final class LayoutBranchesTest extends TestCase
 
     public function testTheDevOwnerSeesResetTestData(): void
     {
-        putenv('STALL_ALLOW_TENANT_RESET=1');
+        putenv('PC2_ALLOW_TENANT_RESET=1');
         try {
             $html = $this->layout([
                 'slug' => 'dev',
@@ -107,7 +107,7 @@ final class LayoutBranchesTest extends TestCase
                 'activeRegister' => 'Front',
             ]);
         } finally {
-            putenv('STALL_ALLOW_TENANT_RESET');
+            putenv('PC2_ALLOW_TENANT_RESET');
         }
 
         self::assertStringContainsString('action="/dev/reset-test-data"', $html);
@@ -119,7 +119,7 @@ final class LayoutBranchesTest extends TestCase
 
     public function testTheMallOwnerSeesResetTestData(): void
     {
-        putenv('STALL_ALLOW_TENANT_RESET=1');
+        putenv('PC2_ALLOW_TENANT_RESET=1');
         try {
             $html = $this->layout([
                 'slug' => 'mall',
@@ -128,7 +128,7 @@ final class LayoutBranchesTest extends TestCase
                 'activeRegister' => 'Front',
             ]);
         } finally {
-            putenv('STALL_ALLOW_TENANT_RESET');
+            putenv('PC2_ALLOW_TENANT_RESET');
         }
 
         self::assertStringContainsString('action="/mall/reset-test-data"', $html);
@@ -139,7 +139,7 @@ final class LayoutBranchesTest extends TestCase
 
     public function testTheShopOwnerSeesResetTestData(): void
     {
-        putenv('STALL_ALLOW_TENANT_RESET=1');
+        putenv('PC2_ALLOW_TENANT_RESET=1');
         try {
             $html = $this->layout([
                 'slug' => 'shop',
@@ -150,7 +150,7 @@ final class LayoutBranchesTest extends TestCase
                 'boothRentals' => false,
             ]);
         } finally {
-            putenv('STALL_ALLOW_TENANT_RESET');
+            putenv('PC2_ALLOW_TENANT_RESET');
         }
 
         self::assertStringContainsString('action="/shop/reset-test-data"', $html);
@@ -515,7 +515,7 @@ final class LayoutBranchesTest extends TestCase
      */
     public function testADemoOwnerDoesNotSeeResetTestData(): void
     {
-        putenv('STALL_ALLOW_TENANT_RESET=1');
+        putenv('PC2_ALLOW_TENANT_RESET=1');
         try {
             $html = $this->layout([
                 'slug' => 'demo',
@@ -523,7 +523,7 @@ final class LayoutBranchesTest extends TestCase
                 'path' => '/demo/dashboard',
             ]);
         } finally {
-            putenv('STALL_ALLOW_TENANT_RESET');
+            putenv('PC2_ALLOW_TENANT_RESET');
         }
 
         self::assertStringNotContainsString('Reset Test Data', $html);

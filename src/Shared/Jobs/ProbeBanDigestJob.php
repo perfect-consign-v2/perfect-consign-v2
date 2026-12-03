@@ -11,7 +11,7 @@ use PerfectConsign\Shared\Scalar\RowValue;
 use RuntimeException;
 
 /**
- * Files one email a day to STALL_PLATFORM_ADMIN_EMAIL listing the probe bans
+ * Files one email a day to PC2_PLATFORM_ADMIN_EMAIL listing the probe bans
  * that started in the day before the summary hour (platform.probe_rules).
  * Nothing is filed on a day with no bans, or twice for the same day.
  */

@@ -149,7 +149,7 @@ final class SignupPageTest extends TestCase
         $job->execute([$email]);
         $signup = $job->fetchColumn();
         self::assertIsString($signup);
-        $this->pdo->exec('SET SESSION AUTHORIZATION stall_worker');
+        $this->pdo->exec('SET SESSION AUTHORIZATION pc2_worker');
         try {
             (new StoreProvisionJob($this->pdo, new MailOutbox($this->pdo), dirname(__DIR__, 2) . '/sql', $origin))->build($signup);
         } finally {

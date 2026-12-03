@@ -1,5 +1,5 @@
 -- Owners per mall. Username unique per mall. Email unique globally.
--- stall_app reads and updates password/email/credentials_version by id.
+-- pc2_app reads and updates password/email/credentials_version by id.
 -- It cannot INSERT/DELETE directly; add/remove go through SECURITY DEFINER.
 -- The script rolls back.
 
@@ -91,42 +91,42 @@ BEGIN
         RAISE EXCEPTION 'a reset link survived a password change';
     END IF;
 
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     IF (SELECT count(*) FROM platform.owners WHERE tenant_id = mall_id) <> 2 THEN
-        RAISE EXCEPTION 'stall_app could not read the owners';
+        RAISE EXCEPTION 'pc2_app could not read the owners';
     END IF;
     BEGIN
         INSERT INTO platform.owners (id, tenant_id, username, password_hash)
         VALUES ('01900000-0000-7000-8000-00000000c005', mall_id, 'app', 'hash');
-        RAISE EXCEPTION 'stall_app inserted an owner';
+        RAISE EXCEPTION 'pc2_app inserted an owner';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         DELETE FROM platform.owners WHERE id = first_id;
-        RAISE EXCEPTION 'stall_app deleted an owner';
+        RAISE EXCEPTION 'pc2_app deleted an owner';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         UPDATE platform.owners SET username = 'changed' WHERE id = first_id;
-        RAISE EXCEPTION 'stall_app updated an owner username';
+        RAISE EXCEPTION 'pc2_app updated an owner username';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         UPDATE platform.owners SET id = '01900000-0000-7000-8000-00000000c006' WHERE id = first_id;
-        RAISE EXCEPTION 'stall_app updated an owner id';
+        RAISE EXCEPTION 'pc2_app updated an owner id';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         UPDATE platform.owners SET tenant_id = '01900000-0000-7000-8000-00000000c007' WHERE id = first_id;
-        RAISE EXCEPTION 'stall_app updated an owner tenant';
+        RAISE EXCEPTION 'pc2_app updated an owner tenant';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
@@ -151,13 +151,13 @@ BEGIN
     IF (SELECT password_hash FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 'hash-next'
         OR (SELECT email FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 'owner@example.test'
         OR (SELECT credentials_version FROM platform.owners WHERE id = first_id) IS DISTINCT FROM 2 THEN
-        RAISE EXCEPTION 'stall_app could not update the owner password';
+        RAISE EXCEPTION 'pc2_app could not update the owner password';
     END IF;
     BEGIN
         UPDATE platform.owners
         SET username = 'changed', password_hash = 'nope'
         WHERE id = first_id;
-        RAISE EXCEPTION 'stall_app changed the owner username';
+        RAISE EXCEPTION 'pc2_app changed the owner username';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
@@ -170,11 +170,11 @@ BEGIN
     SET can_sign_in = false, credentials_version = credentials_version + 1
     WHERE id = first_id;
     IF (SELECT can_sign_in FROM platform.owners WHERE id = first_id) IS DISTINCT FROM false THEN
-        RAISE EXCEPTION 'stall_app could not suspend the owner';
+        RAISE EXCEPTION 'pc2_app could not suspend the owner';
     END IF;
     UPDATE platform.owners SET can_sign_in = true WHERE id = first_id;
     IF (SELECT can_sign_in FROM platform.owners WHERE id = first_id) IS DISTINCT FROM true THEN
-        RAISE EXCEPTION 'stall_app could not restore the owner';
+        RAISE EXCEPTION 'pc2_app could not restore the owner';
     END IF;
 
     SELECT platform.add_mall_owner(mall_id, 'partner', 'hash-partner', 'partner@example.test')

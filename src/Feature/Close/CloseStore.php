@@ -45,7 +45,7 @@ final class CloseStore
 
     public function closeQuiet(string $periodId): void
     {
-        $this->statements->change('SELECT stall_close_quiet_period(?::uuid)', [$periodId]);
+        $this->statements->change('SELECT close_quiet_period(?::uuid)', [$periodId]);
     }
 
     public function periodEndsOn(string $periodId): string

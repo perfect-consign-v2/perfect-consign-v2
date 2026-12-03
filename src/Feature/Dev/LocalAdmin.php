@@ -11,11 +11,11 @@ final class LocalAdmin
 {
     public static function open(): BackupConnection
     {
-        self::fill('STALL_DB_HOST', '127.0.0.1');
-        self::fill('STALL_DB_PORT', '5436');
-        self::fill('STALL_DB_NAME', 'consign');
-        self::fill('STALL_DB_USER', 'stall');
-        self::fill('STALL_DB_PASSWORD', 'stall');
+        self::fill('PC2_DB_HOST', '127.0.0.1');
+        self::fill('PC2_DB_PORT', '5436');
+        self::fill('PC2_DB_NAME', 'consign');
+        self::fill('PC2_DB_USER', 'pc2');
+        self::fill('PC2_DB_PASSWORD', 'pc2');
         $connection = BackupConnection::admin();
         if (!$connection->isLocalRestoreTarget()) {
             throw new RuntimeException('test data reset is only allowed on the local consign database');

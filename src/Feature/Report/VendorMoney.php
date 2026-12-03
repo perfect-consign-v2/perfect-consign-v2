@@ -40,7 +40,7 @@ final class VendorMoney
             $this->statements->bound(
                 "SELECT row_kind, to_char(posted_on, 'YYYY-MM-DD') AS posted_on, journal_id::text AS journal_id,
                         journal_no::text AS journal_no, what, booth_code, debit_minor, credit_minor, balance_minor
-                 FROM stall_vendor_register(?::uuid, ?::date, ?::date, NULLIF(?, '')::uuid)",
+                 FROM vendor_register(?::uuid, ?::date, ?::date, NULLIF(?, '')::uuid)",
                 [$vendorId, $from, $to, $boothId],
             ) as $row
         ) {
@@ -73,7 +73,7 @@ final class VendorMoney
                         journal_no::text AS journal_no, vendor_id::text AS vendor_id, vendor_code, vendor_name,
                         booth_code, months, paid_by, how, register_name, cashier, run_id::text AS run_id,
                         to_char(run_date, 'YYYY-MM-DD') AS run_date, voided, amount_minor
-                 FROM stall_rent_payments(?::date, ?::date, NULLIF(?, '')::uuid, NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, ''))",
+                 FROM rent_payments(?::date, ?::date, NULLIF(?, '')::uuid, NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, ''))",
                 [$from, $to, $filters['vendor'], $filters['booth'], $filters['paid_by'], $filters['q']],
             ) as $row
         ) {
@@ -110,7 +110,7 @@ final class VendorMoney
         foreach (
             $this->statements->bound(
                 "SELECT total_kind, label, payments, amount_minor
-                 FROM stall_rent_payment_totals(?::date, ?::date, NULLIF(?, '')::uuid, NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, ''))",
+                 FROM rent_payment_totals(?::date, ?::date, NULLIF(?, '')::uuid, NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, ''))",
                 [$from, $to, $filters['vendor'], $filters['booth'], $filters['paid_by'], $filters['q']],
             ) as $row
         ) {
@@ -137,7 +137,7 @@ final class VendorMoney
             $this->statements->bound(
                 "SELECT vendor_id::text AS vendor_id, vendor, code, moved_on::text AS moved_on, moved_minor, paid_minor,
                         remitted_minor, held_minor, days_held, COALESCE(remitted_refs, '') AS refs
-                 FROM stall_unclaimed_balances(?::date)",
+                 FROM unclaimed_balances(?::date)",
                 [$today]
             ) as $row
         ) {
@@ -170,7 +170,7 @@ final class VendorMoney
             $this->statements->bound(
                 "SELECT journal_id::text AS journal_id, posting_date::text AS posting_date, vendor_id::text AS vendor_id, vendor,
                         COALESCE(booth, '') AS booth, kind, amount_minor, recovered_minor, reason, who
-                 FROM stall_bad_debts(?::date, ?::date)",
+                 FROM bad_debts(?::date, ?::date)",
                 [$from, $to]
             ) as $row
         ) {

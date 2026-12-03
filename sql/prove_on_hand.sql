@@ -4,7 +4,7 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-0000000009a0', 'soda', 'Soda', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-0000000009a0', 'soda', 'Soda', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES (

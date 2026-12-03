@@ -178,7 +178,7 @@ final class MigrationBoundaryTest extends TestCase
 
         $joined = implode("\n", $sql);
         self::assertStringContainsString('poster_0123456789abcdef0123456789abcdef', $joined);
-        self::assertStringNotContainsString('stall_poster', $joined);
+        self::assertStringNotContainsString('pc2_poster', $joined);
     }
 
     public function testASchemaThatIsNotATenantIsNotProvisioned(): void
@@ -411,7 +411,7 @@ final class MigrationBoundaryTest extends TestCase
             $statement = $this->createStub(PDOStatement::class);
             $statement->method('execute')->willReturnCallback(static function (array $params) use (&$applied): bool {
                 $file = $params[0];
-                // set_config('stall.migration', ?) names the file and carries no checksum.
+                // set_config('pc2.migration', ?) names the file and carries no checksum.
                 $checksum = $params[1] ?? null;
                 if (is_string($file) && is_string($checksum)) {
                     $applied[$file] = $checksum;

@@ -22,7 +22,7 @@ final class SalesTaxSheet
         foreach (
             $this->statements->bound(
                 'SELECT section, label, sale_count, items_sold, subtotal_minor, discount_minor, tax_minor, total_minor
-             FROM stall_sales_tax_sheet(?::date, ?::date)',
+             FROM sales_tax_sheet(?::date, ?::date)',
                 [$from, $to]
             ) as $row
         ) {

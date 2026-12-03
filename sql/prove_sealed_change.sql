@@ -49,7 +49,7 @@ BEGIN
     END;
     PERFORM set_config('platform.sealed_change', '', true);
     BEGIN
-        SET LOCAL ROLE stall_app;
+        SET LOCAL ROLE pc2_app;
         INSERT INTO platform.guarded_function_changes (function_oid, function_name, old_sha256, new_sha256, reason, migration)
         VALUES (ledger_guard, 'x', repeat('a', 64), repeat('b', 64), 'a forged change row', '999_forged.sql');
         RAISE EXCEPTION 'the app wrote a change row';
@@ -57,13 +57,13 @@ BEGIN
     END;
 
     -- Outside a migration the path is closed.
-    PERFORM set_config('stall.migration', '', true);
+    PERFORM set_config('pc2.migration', '', true);
     BEGIN
         PERFORM platform.replace_guarded_function('platform.reject_admin_audit_mutation()', kept_body, 'proof outside a migration');
         RAISE EXCEPTION 'a guarded change outside a migration was accepted';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
-    PERFORM set_config('stall.migration', '999_sealed_change_proof.sql', true);
+    PERFORM set_config('pc2.migration', '999_sealed_change_proof.sql', true);
 
     -- Bad requests are refused.
     BEGIN
@@ -196,11 +196,11 @@ END $$;
 -- Only the migration role may call the path or read the log.
 DO $$
 BEGIN
-    IF has_function_privilege('stall_app', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
-        OR has_function_privilege('stall_worker', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
-        OR has_function_privilege('stall_provisioner', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
-        OR has_table_privilege('stall_app', 'platform.guarded_function_changes', 'SELECT,INSERT,UPDATE,DELETE')
-        OR has_table_privilege('stall_worker', 'platform.guarded_function_changes', 'SELECT,INSERT,UPDATE,DELETE') THEN
+    IF has_function_privilege('pc2_app', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
+        OR has_function_privilege('pc2_worker', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
+        OR has_function_privilege('pc2_provisioner', 'platform.replace_guarded_function(text, text, text)', 'EXECUTE')
+        OR has_table_privilege('pc2_app', 'platform.guarded_function_changes', 'SELECT,INSERT,UPDATE,DELETE')
+        OR has_table_privilege('pc2_worker', 'platform.guarded_function_changes', 'SELECT,INSERT,UPDATE,DELETE') THEN
         RAISE EXCEPTION 'a non-migration role can reach the sealed path';
     END IF;
 END $$;

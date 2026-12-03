@@ -28,8 +28,8 @@ final class RequestFactoryTest extends TestCase
 
     public function testConfiguredOriginWinsOverHost(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'https://mall.example');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'https://mall.example');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'local');
         $this->setEnv('APP_DEBUG', 'true');
         $request = RequestFactory::from([
@@ -46,12 +46,12 @@ final class RequestFactoryTest extends TestCase
 
     public function testMissingOriginWithoutHostAllowThrows(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', '');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', '');
         $this->setEnv('APP_ENV', 'local');
         $this->setEnv('APP_DEBUG', 'true');
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('STALL_PUBLIC_ORIGIN is required');
+        $this->expectExceptionMessage('PC2_PUBLIC_ORIGIN is required');
         RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '/',
@@ -62,8 +62,8 @@ final class RequestFactoryTest extends TestCase
 
     public function testHostOriginRequiresExplicitAllow(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'local');
         $this->setEnv('APP_DEBUG', '');
         $request = RequestFactory::from([
@@ -77,8 +77,8 @@ final class RequestFactoryTest extends TestCase
 
     public function testProductionRefusesHostOriginEvenWhenAllowed(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'production');
         $this->setEnv('APP_DEBUG', 'true');
         $this->expectException(RuntimeException::class);
@@ -92,7 +92,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testMultiFileUploadFieldIsRefused(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('multi-file uploads are refused');
         RequestFactory::from([
@@ -118,7 +118,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testProtocolRelativeAndAbsoluteUriRequestTargetsAreNormalized(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $relative = RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '//evil.example/foo',
@@ -137,7 +137,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testInvalidRequestMethodFallsBackToGet(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $empty = RequestFactory::from([
             'REQUEST_METHOD' => '',
             'REQUEST_URI' => '/',
@@ -156,7 +156,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testInvalidRemoteAddressIsBlank(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $request = RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '/',
@@ -175,7 +175,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testTrustedProxyUsesForwardedClientAddress(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'https://v2.perfectconsign.com');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'https://v2.perfectconsign.com');
         $request = RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '/',
@@ -196,7 +196,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testAcceptHeaderIsTruncated(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $long = str_repeat('a', 1100);
         $request = RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
@@ -220,7 +220,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testAMultiFileUploadIsARefusedRequestNotAServerError(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $this->expectException(RequestRefused::class);
         RequestFactory::from($this->server('/upload'), [], [], [
             'photos' => ['tmp_name' => ['/tmp/a'], 'error' => [0], 'size' => [1], 'name' => ['a.jpg']],
@@ -229,7 +229,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testHeadersThatAreNotUtf8AreCleanedAndKeptShort(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $request = RequestFactory::from($this->server('/', [
             'HTTP_USER_AGENT' => "Scanner \xFF\xFE/1.0 caf\xC3\xA9 \xE2\x82",
             'HTTP_REFERER' => "http://x.test/\xC0\xAF",
@@ -251,7 +251,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testAQueryFormPathOrUploadNameThatIsNotUtf8IsRefused(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         $cases = [
             'query value' => [$this->server('/'), ['q' => "\xFF"], [], []],
             'query key' => [$this->server('/'), ["\xC3\x28" => 'x'], [], []],
@@ -293,7 +293,7 @@ final class RequestFactoryTest extends TestCase
 
     public function testHttpsRequestRejectsHttpRefererPath(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'https://mall.example');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'https://mall.example');
         $request = RequestFactory::from([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '/x',

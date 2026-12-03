@@ -25,7 +25,7 @@ final class ExportStore
     public function exportCsv(string $system, string $from, string $to, string $taxRate): string
     {
         try {
-            $statement = $this->pdo->prepare('SELECT stall_export_journal_csv(?, ?::date, ?::date, ?)');
+            $statement = $this->pdo->prepare('SELECT export_journal_csv(?, ?::date, ?::date, ?)');
             $statement->execute([$system, $from, $to, $taxRate]);
             $lines = $statement->fetchAll(PDO::FETCH_COLUMN);
         } catch (PDOException $error) {

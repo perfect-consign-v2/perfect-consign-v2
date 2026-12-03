@@ -37,7 +37,7 @@ final class ReceivedChecks
             $this->statements->bound(
                 'SELECT journal_id::text AS journal_id, check_number, received_on::text AS received_on,
                         amount_minor, said, bounced
-                 FROM stall_received_checks(?)',
+                 FROM received_checks(?)',
                 [$number]
             ) as $row
         ) {
@@ -58,7 +58,7 @@ final class ReceivedChecks
     {
         return $this->postings->post(
             $postingDate,
-            'stall_return_check(?::uuid, ?::date)',
+            'return_check(?::uuid, ?::date)',
             [$journalId, $postingDate],
             beforeCommit: function (string $posted): void {
                 $this->audit->record('check.return', 'journal', $posted);

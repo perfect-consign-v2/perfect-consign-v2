@@ -9,10 +9,10 @@ use Psr\Log\LoggerInterface;
 /**
  * The one door every mail leaves through, the platform's and every store's.
  * It checks the address and subject, runs the safety checks (MailGate) and
- * hands the mail to the transport STALL_MAIL_TRANSPORT picks (MailSettings).
+ * hands the mail to the transport PC2_MAIL_TRANSPORT picks (MailSettings).
  *
  * A mail a safety check stops is not an error: deliver() returns the reason in
- * plain words, the mail is logged, and a copy goes to STALL_MAIL_FILE when one
+ * plain words, the mail is logged, and a copy goes to PC2_MAIL_FILE when one
  * is set. The person who caused it sees the same screen as when it is sent.
  */
 final class OutboundMail

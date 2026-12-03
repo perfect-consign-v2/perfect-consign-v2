@@ -45,7 +45,7 @@ final class SaleNoticeJob
     private function letters(string $date): array
     {
         $rows = $this->statements->bound(
-            "SELECT stall_party_primary_email(vendor.party_id) AS email, vendor.name, item.code,
+            "SELECT party_primary_email(vendor.party_id) AS email, vendor.name, item.code,
                     (sale.price_minor * sale.quantity - sale.discount_minor - sale.store_discount_minor) AS net_minor
              FROM journals AS journal
              JOIN sale_lines AS sale ON sale.journal_id = journal.id
@@ -54,8 +54,8 @@ final class SaleNoticeJob
              WHERE journal.source_type = 'sale'
                AND NOT journal.is_reversal
                AND journal.posting_date = ?::date
-               AND stall_party_primary_email(vendor.party_id) IS NOT NULL
-               AND stall_party_primary_email(vendor.party_id) <> ''
+               AND party_primary_email(vendor.party_id) IS NOT NULL
+               AND party_primary_email(vendor.party_id) <> ''
                AND NOT vendor.email_bounced",
             [$date]
         );

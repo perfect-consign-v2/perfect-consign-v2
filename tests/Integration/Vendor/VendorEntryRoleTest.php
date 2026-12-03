@@ -16,7 +16,7 @@ final class VendorEntryRoleTest extends TestCase
         $pdo = $this->appPdo();
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
-        $pdo->exec('SET ROLE stall_vendor_entry');
+        $pdo->exec('SET ROLE pc2_vendor_entry');
         try {
             $insert = $pdo->query("SELECT has_table_privilege('journals', 'INSERT')")->fetchColumn();
             self::assertFalse((bool) $insert);
@@ -33,9 +33,9 @@ final class VendorEntryRoleTest extends TestCase
         $pdo = $this->appPdo();
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
-        $pdo->exec('SET ROLE stall_vendor');
+        $pdo->exec('SET ROLE pc2_vendor');
         try {
-            $count = $pdo->query('SELECT count(*)::int FROM stall_vendor_items')->fetchColumn();
+            $count = $pdo->query('SELECT count(*)::int FROM vendor_items')->fetchColumn();
             self::assertNotFalse($count);
             $journals = $pdo->query("SELECT has_table_privilege('journals', 'INSERT')")->fetchColumn();
             self::assertFalse((bool) $journals);
@@ -57,14 +57,14 @@ final class VendorEntryRoleTest extends TestCase
 
     private function appPdo(): PDO
     {
-        $password = getenv('STALL_APP_PASSWORD');
+        $password = getenv('PC2_APP_PASSWORD');
         if (!is_string($password) || $password === '') {
-            self::fail('STALL_APP_PASSWORD is not set');
+            self::fail('PC2_APP_PASSWORD is not set');
         }
 
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            'stall_app',
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            'pc2_app',
             $password,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );

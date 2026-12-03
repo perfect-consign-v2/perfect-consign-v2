@@ -23,7 +23,7 @@ CREATE FUNCTION pg_temp.sign_shifts() RETURNS void
     );
 $fn$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2000);
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2000);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity, commission_bps)
 VALUES (
@@ -68,16 +68,16 @@ DECLARE
     again bigint;
     expected bigint;
 BEGIN
-    expected := public.stall_half_up(5000, public.stall_commission_for('01900000-0000-7000-8000-0000000005a1', 5000, DATE '2096-03-30'));
+    expected := public.half_up(5000, public.commission_for('01900000-0000-7000-8000-0000000005a1', 5000, DATE '2096-03-30'));
     IF expected IS DISTINCT FROM 1000 THEN
         RAISE EXCEPTION 'the rule engine expected 1000, got %', expected;
     END IF;
-    SELECT public.stall_mint_register_snaps(
+    SELECT public.mint_register_snaps(
         '01900000-0000-7000-8000-000000000d22',
         '01900000-0000-7000-8000-00000000c201'
     ) INTO minted;
     UPDATE register_snaps SET business_date = DATE '2096-03-30' WHERE posting_key = minted;
-    posted := public.stall_sync_snap(minted);
+    posted := public.sync_snap(minted);
     IF posted IS NULL THEN
         RAISE EXCEPTION 'the minted snap was refused';
     END IF;
@@ -90,7 +90,7 @@ BEGIN
           AND role.role = 'commission_revenue') IS DISTINCT FROM expected THEN
         RAISE EXCEPTION 'the commission journal line was wrong';
     END IF;
-    again := public.stall_sync_snap(minted);
+    again := public.sync_snap(minted);
     IF again IS DISTINCT FROM posted OR (SELECT count(*) FROM journals WHERE posting_key = minted) IS DISTINCT FROM 1 THEN
         RAISE EXCEPTION 'a retry created a second journal';
     END IF;
@@ -98,7 +98,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         UPDATE register_snaps SET price_minor = 1 WHERE status = 'posted';
         RAISE EXCEPTION 'poster updated a posted snap';
@@ -158,7 +158,7 @@ INSERT INTO register_snaps (
 
 DO $$
 BEGIN
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000b301') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000b301') IS NOT NULL THEN
         RAISE EXCEPTION 'a tax mismatch posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000b301')
@@ -185,7 +185,7 @@ DECLARE
     minted text;
     posted bigint;
 BEGIN
-    SELECT public.stall_mint_register_snaps(
+    SELECT public.mint_register_snaps(
         '01900000-0000-7000-8000-000000000d22',
         '01900000-0000-7000-8000-00000000c202'
     ) INTO minted;
@@ -196,7 +196,7 @@ BEGIN
     IF (SELECT tax_waiver_reason FROM register_snaps WHERE posting_key = minted) IS DISTINCT FROM 'charity' THEN
         RAISE EXCEPTION 'waiver was not copied onto the snap';
     END IF;
-    posted := public.stall_sync_snap(minted);
+    posted := public.sync_snap(minted);
     IF posted IS NULL THEN
         RAISE EXCEPTION 'a waived snap was refused';
     END IF;

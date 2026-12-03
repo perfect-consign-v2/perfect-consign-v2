@@ -40,19 +40,19 @@ final class SetOwnerIdempotentTest extends TestCase
 
     private function runSetOwner(string $root): void
     {
-        $previousPassword = getenv('STALL_OWNER_PASSWORD');
-        $previousEmail = getenv('STALL_OWNER_EMAIL');
-        $previousPasswordEnv = $_ENV['STALL_OWNER_PASSWORD'] ?? null;
-        $previousEmailEnv = $_ENV['STALL_OWNER_EMAIL'] ?? null;
-        putenv('STALL_OWNER_PASSWORD=' . ProbeMall::PASSWORD);
-        $_ENV['STALL_OWNER_PASSWORD'] = ProbeMall::PASSWORD;
-        putenv('STALL_OWNER_EMAIL=' . ProbeMall::EMAIL);
-        $_ENV['STALL_OWNER_EMAIL'] = ProbeMall::EMAIL;
+        $previousPassword = getenv('PC2_OWNER_PASSWORD');
+        $previousEmail = getenv('PC2_OWNER_EMAIL');
+        $previousPasswordEnv = $_ENV['PC2_OWNER_PASSWORD'] ?? null;
+        $previousEmailEnv = $_ENV['PC2_OWNER_EMAIL'] ?? null;
+        putenv('PC2_OWNER_PASSWORD=' . ProbeMall::PASSWORD);
+        $_ENV['PC2_OWNER_PASSWORD'] = ProbeMall::PASSWORD;
+        putenv('PC2_OWNER_EMAIL=' . ProbeMall::EMAIL);
+        $_ENV['PC2_OWNER_EMAIL'] = ProbeMall::EMAIL;
         try {
             $this->executeSetOwner($root);
         } finally {
-            $this->restoreOwnerEnv('STALL_OWNER_PASSWORD', $previousPassword, $previousPasswordEnv);
-            $this->restoreOwnerEnv('STALL_OWNER_EMAIL', $previousEmail, $previousEmailEnv);
+            $this->restoreOwnerEnv('PC2_OWNER_PASSWORD', $previousPassword, $previousPasswordEnv);
+            $this->restoreOwnerEnv('PC2_OWNER_EMAIL', $previousEmail, $previousEmailEnv);
         }
     }
 
@@ -112,16 +112,16 @@ final class SetOwnerIdempotentTest extends TestCase
 
     private function pdo(): PDO
     {
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $user = getenv('STALL_DB_USER');
-        $password = getenv('STALL_DB_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $user = getenv('PC2_DB_USER');
+        $password = getenv('PC2_DB_PASSWORD');
         $host = is_string($host) && $host !== '' ? $host : '127.0.0.1';
         $port = is_string($port) && $port !== '' ? $port : '5436';
         $name = is_string($name) && $name !== '' ? $name : 'consign';
-        $user = is_string($user) && $user !== '' ? $user : 'stall';
-        $password = is_string($password) && $password !== '' ? $password : 'stall';
+        $user = is_string($user) && $user !== '' ? $user : 'pc2';
+        $password = is_string($password) && $password !== '' ? $password : 'pc2';
 
         return new PDO(
             'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,

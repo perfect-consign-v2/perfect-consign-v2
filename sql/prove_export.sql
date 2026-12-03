@@ -14,7 +14,7 @@ VALUES (
     0
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 UPDATE mall SET tax_bps = 8000;
 
@@ -379,7 +379,7 @@ BEGIN
 
     IF NOT EXISTS (
         SELECT 1
-        FROM stall_export_journal_csv('quickbooks', DATE '2026-03-01', DATE '2026-03-31') AS line
+        FROM export_journal_csv('quickbooks', DATE '2026-03-01', DATE '2026-03-31') AS line
         WHERE line LIKE '%6160%'
     ) THEN
         RAISE EXCEPTION 'a cash-rounded sale did not export';
@@ -387,7 +387,7 @@ BEGIN
 
     IF NOT EXISTS (
         SELECT 1
-        FROM stall_export_journal_csv('xero', DATE '2026-03-01', DATE '2026-03-31') AS line
+        FROM export_journal_csv('xero', DATE '2026-03-01', DATE '2026-03-31') AS line
         WHERE line LIKE '%2230%'
     ) THEN
         RAISE EXCEPTION 'a layaway deposit did not export';
@@ -396,7 +396,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         INSERT INTO export_accounts (system, role, external_code)
         VALUES ('quickbooks', 'cash', '1000');

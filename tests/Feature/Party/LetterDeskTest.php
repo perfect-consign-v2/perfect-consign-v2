@@ -31,7 +31,7 @@ final class LetterDeskTest extends TestCase
         if ($file === false) {
             self::fail('the mail file could not be created');
         }
-        putenv('STALL_MAIL_FILE=' . $file);
+        putenv('PC2_MAIL_FILE=' . $file);
         $pdo = LocalAdmin::open()->pdo();
         $schema = $this->schema($pdo);
         $role = TenantRecord::roleFor($schema);
@@ -88,7 +88,7 @@ final class LetterDeskTest extends TestCase
                 );
                 $job->execute([$id]);
             }
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
             if (is_file($file)) {
                 unlink($file);
             }

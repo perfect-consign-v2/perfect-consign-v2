@@ -90,9 +90,9 @@ final class MallTenantReset
      */
     private function replacementOwner(PDO $pdo): array
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            throw new RuntimeException('STALL_OWNER_PASSWORD is required');
+            throw new RuntimeException('PC2_OWNER_PASSWORD is required');
         }
         return [
             'username' => 'owner',
@@ -103,7 +103,7 @@ final class MallTenantReset
 
     private function ownerEmailFromEnv(?PDO $pdo = null): ?string
     {
-        $email = getenv('STALL_OWNER_EMAIL');
+        $email = getenv('PC2_OWNER_EMAIL');
         if (!is_string($email) || trim($email) === '') {
             return null;
         }
@@ -182,7 +182,7 @@ final class MallTenantReset
         }
         $email = $row['email'] ?? null;
         if (!is_string($email) || trim($email) === '') {
-            // Keep a null email. Filling STALL_OWNER_EMAIL here can steal another
+            // Keep a null email. Filling PC2_OWNER_EMAIL here can steal another
             // tenant's unique address after ProbeMall or set-owner leaves that env set.
             $email = null;
         } else {

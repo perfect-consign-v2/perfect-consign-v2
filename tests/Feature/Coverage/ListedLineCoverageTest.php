@@ -1105,7 +1105,7 @@ final class ListedLineCoverageTest extends TestCase
             $logger = $this->createStub(LoggerInterface::class);
             $mail = new OutboundMail($logger, new \PerfectConsign\Tests\Support\OpenMailGate());
             stream_wrapper_register('pc2gap', GapStream::class);
-            putenv('STALL_MAIL_FILE=pc2gap://nowrite');
+            putenv('PC2_MAIL_FILE=pc2gap://nowrite');
             try {
                 $this->swallow(static function () use ($mail): void {
                     $mail->deliver('ada@mall.test', 'Hello', 'Body');
@@ -1116,12 +1116,12 @@ final class ListedLineCoverageTest extends TestCase
             } finally {
                 stream_wrapper_unregister('pc2gap');
             }
-            putenv('STALL_MAIL_FILE');
-            putenv('STALL_SMTP_HOST=127.0.0.1');
-            putenv('STALL_SMTP_PORT=1');
-            putenv('STALL_SMTP_USERNAME=ada@mall.test');
-            putenv('STALL_SMTP_PASSWORD=secret');
-            putenv('STALL_MAIL_FROM=ada@mall.test');
+            putenv('PC2_MAIL_FILE');
+            putenv('PC2_SMTP_HOST=127.0.0.1');
+            putenv('PC2_SMTP_PORT=1');
+            putenv('PC2_SMTP_USERNAME=ada@mall.test');
+            putenv('PC2_SMTP_PASSWORD=secret');
+            putenv('PC2_MAIL_FROM=ada@mall.test');
             try {
                 $this->swallow(static function () use ($mail): void {
                     $mail->deliver('ada@mall.test', 'Hello', 'Body');
@@ -1136,11 +1136,11 @@ final class ListedLineCoverageTest extends TestCase
             $sending->setValue(null, true);
             $notice->serverFailed('already sending');
             $sending->setValue(null, false);
-            putenv('STALL_PLATFORM_ADMIN_EMAIL=ada@mall.test');
-            putenv('STALL_SMTP_HOST');
-            putenv('STALL_SMTP_USERNAME');
-            putenv('STALL_SMTP_PASSWORD');
-            putenv('STALL_MAIL_FROM');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL=ada@mall.test');
+            putenv('PC2_SMTP_HOST');
+            putenv('PC2_SMTP_USERNAME');
+            putenv('PC2_SMTP_PASSWORD');
+            putenv('PC2_MAIL_FROM');
             $notice->serverFailed('no mailbox');
         } finally {
             $this->restoreMailEnv($env);
@@ -1163,7 +1163,7 @@ final class ListedLineCoverageTest extends TestCase
             self::assertFalse($mailbox->ready());
             $file = tempnam(sys_get_temp_dir(), 'pc2mail');
             self::assertNotFalse($file);
-            putenv('STALL_MAIL_FILE=' . $file);
+            putenv('PC2_MAIL_FILE=' . $file);
             $statements = new FlexibleStatements(static function (string $sql): array {
                 if (str_contains($sql, 'job_mail_sent')) {
                     return [];
@@ -1267,12 +1267,12 @@ final class ListedLineCoverageTest extends TestCase
         $env = $this->holdMailEnv();
         $stand = $this->listen("550 no such user\r\n");
         try {
-            putenv('STALL_MAIL_FILE');
-            putenv('STALL_SMTP_HOST=127.0.0.1');
-            putenv('STALL_SMTP_PORT=' . (string) $stand['port']);
-            putenv('STALL_SMTP_USERNAME=ada@mall.test');
-            putenv('STALL_SMTP_PASSWORD=secret');
-            putenv('STALL_MAIL_FROM=ada@mall.test');
+            putenv('PC2_MAIL_FILE');
+            putenv('PC2_SMTP_HOST=127.0.0.1');
+            putenv('PC2_SMTP_PORT=' . (string) $stand['port']);
+            putenv('PC2_SMTP_USERNAME=ada@mall.test');
+            putenv('PC2_SMTP_PASSWORD=secret');
+            putenv('PC2_MAIL_FROM=ada@mall.test');
             try {
                 MailAttempt::send(
                     new OutboundMail($this->createStub(LoggerInterface::class), new \PerfectConsign\Tests\Support\OpenMailGate()),
@@ -1335,7 +1335,7 @@ final class ListedLineCoverageTest extends TestCase
                 if (str_contains($sql, 'FROM payout_runs')) {
                     return [['id' => MallDoor::RUN]];
                 }
-                if ($quote && str_contains($sql, 'stall_payout_run_quote')) {
+                if ($quote && str_contains($sql, 'payout_run_quote')) {
                     return [[
                         'payable' => 0,
                         'rent' => 0,
@@ -1878,14 +1878,14 @@ final class ListedLineCoverageTest extends TestCase
     {
         $held = [];
         foreach ([
-            'STALL_MAIL_FILE',
-            'STALL_SMTP_HOST',
-            'STALL_SMTP_PORT',
-            'STALL_SMTP_USERNAME',
-            'STALL_SMTP_PASSWORD',
-            'STALL_MAIL_FROM',
-            'STALL_PLATFORM_ADMIN_EMAIL',
-            'STALL_MAIL_TRANSPORT',
+            'PC2_MAIL_FILE',
+            'PC2_SMTP_HOST',
+            'PC2_SMTP_PORT',
+            'PC2_SMTP_USERNAME',
+            'PC2_SMTP_PASSWORD',
+            'PC2_MAIL_FROM',
+            'PC2_PLATFORM_ADMIN_EMAIL',
+            'PC2_MAIL_TRANSPORT',
         ] as $name) {
             $held[$name] = getenv($name);
             putenv($name);

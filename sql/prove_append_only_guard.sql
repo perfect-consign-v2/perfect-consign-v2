@@ -467,7 +467,7 @@ DROP SCHEMA tenant_00000000000000000000000000000000 CASCADE;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';
@@ -488,7 +488,7 @@ END $$;
 -- Dropping a guard's function with CASCADE would drop its trigger with it.
 DO $$
 BEGIN
-    DROP FUNCTION stall_refuse_booth_deposit_overdraw() CASCADE;
+    DROP FUNCTION refuse_booth_deposit_overdraw() CASCADE;
     RAISE EXCEPTION 'a guard function was dropped with its trigger';
 EXCEPTION
     WHEN SQLSTATE '25006' THEN

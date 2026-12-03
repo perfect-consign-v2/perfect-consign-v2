@@ -119,11 +119,11 @@ final class PostgresTools
      */
     private function command(string $tool, BackupConnection $connection, array $arguments, ?string $envFile): array
     {
-        $configured = getenv('STALL_PG_DUMP');
+        $configured = getenv('PC2_PG_DUMP');
         if (is_string($configured) && str_starts_with($configured, 'docker:')) {
             $container = substr($configured, strlen('docker:'));
             if (preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]*$/', $container) !== 1) {
-                throw new BackupException('STALL_PG_DUMP container name is invalid');
+                throw new BackupException('PC2_PG_DUMP container name is invalid');
             }
             if ($envFile === null) {
                 throw new BackupException('could not create the database password file');
@@ -195,7 +195,7 @@ final class PostgresTools
 
     private function psqlBinary(string $pgDump): string
     {
-        $configured = getenv('STALL_PSQL');
+        $configured = getenv('PC2_PSQL');
         if (is_string($configured) && $configured !== '') {
             return $configured;
         }
@@ -209,11 +209,11 @@ final class PostgresTools
 
     private function dockerEnvFile(BackupConnection $connection, ?string $directory = null): ?string
     {
-        $configured = getenv('STALL_PG_DUMP');
+        $configured = getenv('PC2_PG_DUMP');
         if (!is_string($configured) || !str_starts_with($configured, 'docker:')) {
             return null;
         }
-        $path = $this->refuseTemp ? false : tempnam($directory ?? sys_get_temp_dir(), 'stall-pg-');
+        $path = $this->refuseTemp ? false : tempnam($directory ?? sys_get_temp_dir(), 'pc2-pg-');
         if ($path === false) {
             throw new BackupException('could not create the database password file');
         }

@@ -53,7 +53,7 @@ final class LateFeeTest extends TestCase
             $boothId = $ledger->newId();
             $stayId = $ledger->newId();
             $tag = substr(str_replace('-', '', $boothId), 0, 12);
-            $statements->bound('SELECT stall_seed_vendor(?::uuid, ?, ?, ?)', [$vendorId, 'w' . $tag, 'Wanda', 'Waive']);
+            $statements->bound('SELECT seed_vendor(?::uuid, ?, ?, ?)', [$vendorId, 'w' . $tag, 'Wanda', 'Waive']);
             $statements->change('INSERT INTO booths (id, code, name) VALUES (?::uuid, ?, ?)', [$boothId, 'W' . $tag, 'Waive booth']);
             $statements->change(
                 'INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on) VALUES (?::uuid, ?::uuid, ?::uuid, ?::date)',
@@ -65,7 +65,7 @@ final class LateFeeTest extends TestCase
                         late_fee_next_minor = 1000, late_fee_effective_on = '2026-10-01'",
                 []
             );
-            $postings->post('2026-10-01', 'stall_post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, '2026-10-01', '2026-10-01']);
+            $postings->post('2026-10-01', 'post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, '2026-10-01', '2026-10-01']);
 
             self::assertSame(2, $due->apply('2026-10-11'));
             self::assertSame(0, $due->apply('2026-10-11'));
@@ -115,9 +115,9 @@ final class LateFeeTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

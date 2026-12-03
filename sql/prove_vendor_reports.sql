@@ -12,8 +12,8 @@ VALUES
     ('01900000-0000-7000-8000-00000000f201', '12', 'Booth 12'),
     ('01900000-0000-7000-8000-00000000f202', '14', 'Booth 14');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f101', 'mary', 'Mary', 'Smith');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f102', 'joe', 'Joe', 'Brown');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f101', 'mary', 'Mary', 'Smith');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f102', 'joe', 'Joe', 'Brown');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -72,7 +72,7 @@ CREATE FUNCTION pg_temp.pay(cash bigint, card bigint, checks bigint, on_date dat
 DECLARE
     receipt uuid;
 BEGIN
-    receipt := stall_post_rent_payment('01900000-0000-7000-8000-00000000f101', cash, card, checks, on_date);
+    receipt := post_rent_payment('01900000-0000-7000-8000-00000000f101', cash, card, checks, on_date);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000fd22', receipt);
     IF checks > 0 THEN
@@ -117,12 +117,12 @@ DECLARE
     debits bigint := 0;
     credits bigint := 0;
 BEGIN
-    SELECT balance_minor INTO opening FROM stall_vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'opening';
+    SELECT balance_minor INTO opening FROM vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'opening';
     IF opening IS DISTINCT FROM pg_temp.net_on(target, from_date - 1, booth) THEN
         RAISE EXCEPTION 'the % opening on % is % but the lines say %', target, from_date, opening, pg_temp.net_on(target, from_date - 1, booth);
     END IF;
     running := opening;
-    FOR entry IN SELECT * FROM stall_vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'line'
+    FOR entry IN SELECT * FROM vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'line'
     LOOP
         IF (entry.debit_minor > 0) = (entry.credit_minor > 0) THEN
             RAISE EXCEPTION 'a register line is both or neither a debit and a credit: %', entry.what;
@@ -137,17 +137,17 @@ BEGIN
             RAISE EXCEPTION 'a line dated % is outside % to %', entry.posted_on, from_date, to_date;
         END IF;
     END LOOP;
-    SELECT balance_minor INTO closing FROM stall_vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing';
+    SELECT balance_minor INTO closing FROM vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing';
     IF closing <> running OR closing <> pg_temp.net_on(target, to_date, booth) THEN
         RAISE EXCEPTION 'the % closing on % is %, the lines add to %, the books say %', target, to_date, closing, running, pg_temp.net_on(target, to_date, booth);
     END IF;
-    IF (SELECT debit_minor FROM stall_vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing') <> debits
-       OR (SELECT credit_minor FROM stall_vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing') <> credits THEN
+    IF (SELECT debit_minor FROM vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing') <> debits
+       OR (SELECT credit_minor FROM vendor_register(target, from_date, to_date, booth) WHERE row_kind = 'closing') <> credits THEN
         RAISE EXCEPTION 'the register totals do not add up the lines';
     END IF;
     IF COALESCE((
            SELECT sum(CASE WHEN row_kind IN ('payable', 'deposit', 'paid_ahead') THEN balance_minor ELSE -balance_minor END)
-           FROM stall_vendor_register(target, from_date, to_date, booth)
+           FROM vendor_register(target, from_date, to_date, booth)
            WHERE row_kind IN ('payable', 'clawback', 'rent', 'deposit', 'paid_ahead')
        ), 0) <> closing THEN
         RAISE EXCEPTION 'the split does not add up to the closing balance';
@@ -163,7 +163,7 @@ CREATE FUNCTION pg_temp.refuse_history_drift(target uuid) RETURNS void
 DECLARE
     entry record;
 BEGIN
-    FOR entry IN SELECT * FROM stall_vendor_rent_history(target)
+    FOR entry IN SELECT * FROM vendor_rent_history(target)
     LOOP
         IF entry.waived THEN
             IF entry.owed_minor <> 0 OR entry.paid_minor <> 0 THEN
@@ -182,8 +182,8 @@ BEGIN
         SELECT 1
         FROM booth_assignments AS stay
         WHERE stay.vendor_id = target
-          AND stall_assignment_open_rent(stay.id) <> COALESCE((
-              SELECT sum(history.owed_minor) FROM stall_vendor_rent_history(target) AS history
+          AND assignment_open_rent(stay.id) <> COALESCE((
+              SELECT sum(history.owed_minor) FROM vendor_rent_history(target) AS history
               WHERE history.assignment_id = stay.id
           ), 0)
     ) THEN
@@ -207,23 +207,23 @@ DO $$
 DECLARE
     fee uuid;
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000f3a1', '2026-03-01', '2026-03-20');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000f3a1', '2026-03-01', '2026-03-20');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_post_late_fees('2026-03-31') <> 1 THEN
+    IF post_late_fees('2026-03-31') <> 1 THEN
         RAISE EXCEPTION 'March did not take one late fee';
     END IF;
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     SELECT id INTO fee FROM journals WHERE posting_key = 'late-fee:01900000-0000-7000-8000-00000000f3a1:2026-03:1';
-    PERFORM stall_waive_late_fee(fee, '2026-04-02', 'First month');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000f3a1', '2026-10-01', '2026-11-05');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000f3a2', '2026-11-01', '2026-11-02');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000f3a3', '2026-11-01', '2026-11-03');
-    PERFORM stall_post_booth_charge('01900000-0000-7000-8000-00000000f3a3', 1500, 'Sign', '2026-11-04');
+    PERFORM waive_late_fee(fee, '2026-04-02', 'First month');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000f3a1', '2026-10-01', '2026-11-05');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000f3a2', '2026-11-01', '2026-11-02');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000f3a3', '2026-11-01', '2026-11-03');
+    PERFORM post_booth_charge('01900000-0000-7000-8000-00000000f3a3', 1500, 'Sign', '2026-11-04');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-00000000f101') <> 2903 + 6000 + 4000 + 1500 THEN
+    IF vendor_open_rent('01900000-0000-7000-8000-00000000f101') <> 2903 + 6000 + 4000 + 1500 THEN
         RAISE EXCEPTION 'Mary does not owe March, October, November and the sign';
     END IF;
 END $$;
@@ -238,7 +238,7 @@ DECLARE
 BEGIN
     SELECT string_agg(assignment_id || '=' || amount_minor, ' ' ORDER BY assignment_id)
     INTO split_said
-    FROM stall_rent_payment_split('01900000-0000-7000-8000-00000000f101', 5000);
+    FROM rent_payment_split('01900000-0000-7000-8000-00000000f101', 5000);
     IF split_said IS DISTINCT FROM '01900000-0000-7000-8000-00000000f3a1=5000' THEN
         RAISE EXCEPTION 'the Nov 5 split was %', split_said;
     END IF;
@@ -247,7 +247,7 @@ BEGIN
         SELECT string_agg(assignment_id || '=' || total, ' ' ORDER BY assignment_id)
         FROM (
             SELECT assignment_id, sum(amount_minor) AS total
-            FROM stall_rent_allocation('01900000-0000-7000-8000-00000000f101')
+            FROM rent_allocation('01900000-0000-7000-8000-00000000f101')
             WHERE payment_journal = receipt
             GROUP BY assignment_id
         ) AS shares
@@ -256,7 +256,7 @@ BEGIN
     END IF;
     IF (
         SELECT string_agg(charge.posting_key || '=' || share.amount_minor, ' ' ORDER BY charge.posting_date)
-        FROM stall_rent_allocation('01900000-0000-7000-8000-00000000f101') AS share
+        FROM rent_allocation('01900000-0000-7000-8000-00000000f101') AS share
         JOIN journals AS charge ON charge.id = share.charge_journal
         WHERE share.payment_journal = receipt
     ) IS DISTINCT FROM 'rent-charge:01900000-0000-7000-8000-00000000f3a1:2026-03=2903 rent-charge:01900000-0000-7000-8000-00000000f3a1:2026-10=2097' THEN
@@ -273,13 +273,13 @@ DECLARE
     receipt uuid;
 BEGIN
     receipt := pg_temp.pay(3000, 0, 3000, '2026-11-06');
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000f3a3') <> 0
-       OR stall_assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 3403 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000f3a3') <> 0
+       OR assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 3403 THEN
         RAISE EXCEPTION 'the Nov 6 payment did not pay Booth 14 first';
     END IF;
-    IF (SELECT how FROM stall_rent_credit_source(receipt)) <> 'Cash and Check'
-       OR (SELECT paid_by FROM stall_rent_credit_source(receipt)) <> 'split' THEN
-        RAISE EXCEPTION 'a cash and check receipt reads as %', (SELECT how FROM stall_rent_credit_source(receipt));
+    IF (SELECT how FROM rent_credit_source(receipt)) <> 'Cash and Check'
+       OR (SELECT paid_by FROM rent_credit_source(receipt)) <> 'split' THEN
+        RAISE EXCEPTION 'a cash and check receipt reads as %', (SELECT how FROM rent_credit_source(receipt));
     END IF;
     PERFORM pg_temp.refuse_history_drift('01900000-0000-7000-8000-00000000f101');
 END $$;
@@ -292,7 +292,7 @@ DECLARE
     voided uuid := uuidv7();
 BEGIN
     receipt := pg_temp.pay(0, 1000, 0, '2026-11-07');
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 2403 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 2403 THEN
         RAISE EXCEPTION 'the Nov 7 card payment did not pay October';
     END IF;
     INSERT INTO journals (
@@ -309,10 +309,10 @@ BEGIN
     VALUES ('01900000-0000-7000-8000-00000000fd22', voided);
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 3403 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000f3a1') <> 3403 THEN
         RAISE EXCEPTION 'the void did not leave October owed again';
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_rent_allocation('01900000-0000-7000-8000-00000000f101')
+    IF EXISTS (SELECT 1 FROM rent_allocation('01900000-0000-7000-8000-00000000f101')
                WHERE payment_journal IN (receipt, voided)) THEN
         RAISE EXCEPTION 'a voided receipt still pays a charge';
     END IF;
@@ -325,14 +325,14 @@ DECLARE
     taken uuid;
     memo uuid;
 BEGIN
-    taken := stall_post_booth_deposit('01900000-0000-7000-8000-00000000f3a3', 2000, 'Key', '2026-11-08', false);
+    taken := post_booth_deposit('01900000-0000-7000-8000-00000000f3a3', 2000, 'Key', '2026-11-08', false);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000fd22', taken);
-    memo := stall_post_lines(
+    memo := post_lines(
         'vendor-memo:reports', '2026-11-09', 'vendor_memo', 'reports', 'Vendor memo',
         jsonb_build_array(
-            stall_line('vendor_allowance', 1200, 0),
-            stall_line('vendor_payable', 0, 1200, 'vendor', '01900000-0000-7000-8000-00000000f101')
+            posting_line('vendor_allowance', 1200, 0),
+            posting_line('vendor_payable', 0, 1200, 'vendor', '01900000-0000-7000-8000-00000000f101')
         )
     );
     INSERT INTO vendor_memos (journal_id, vendor_id, direction, amount_minor, reason)
@@ -357,12 +357,12 @@ DECLARE
 BEGIN
     PERFORM pg_temp.refuse_history_drift('01900000-0000-7000-8000-00000000f101');
     PERFORM pg_temp.refuse_history_drift('01900000-0000-7000-8000-00000000f102');
-    IF (SELECT period_start FROM stall_vendor_rent_history('01900000-0000-7000-8000-00000000f101') LIMIT 1) <> '2026-11-01' THEN
+    IF (SELECT period_start FROM vendor_rent_history('01900000-0000-7000-8000-00000000f101') LIMIT 1) <> '2026-11-01' THEN
         RAISE EXCEPTION 'the rent history does not start with the newest month';
     END IF;
-    SELECT * INTO march FROM stall_vendor_rent_history('01900000-0000-7000-8000-00000000f101')
+    SELECT * INTO march FROM vendor_rent_history('01900000-0000-7000-8000-00000000f101')
     WHERE period_start = '2026-03-01' AND kind = 'rent';
-    SELECT * INTO fee FROM stall_vendor_rent_history('01900000-0000-7000-8000-00000000f101')
+    SELECT * INTO fee FROM vendor_rent_history('01900000-0000-7000-8000-00000000f101')
     WHERE period_start = '2026-03-01' AND kind = 'late_fee';
     IF march.charged_minor <> 2903 OR march.owed_minor <> 0 OR march.booth_code <> '12' THEN
         RAISE EXCEPTION 'March reads % charged, % owed', march.charged_minor, march.owed_minor;
@@ -378,11 +378,11 @@ BEGIN
        OR (first_paid ->> 'amount_minor')::bigint <> 2903 THEN
         RAISE EXCEPTION 'March was not shown paid by card at the register: %', march.payments;
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_vendor_rent_history('01900000-0000-7000-8000-00000000f101') WHERE booth_code = '12'
+    IF EXISTS (SELECT 1 FROM vendor_rent_history('01900000-0000-7000-8000-00000000f101') WHERE booth_code = '12'
                AND period_start = '2026-11-01') THEN
         RAISE EXCEPTION 'Joe''s November shows on Mary''s history';
     END IF;
-    IF (SELECT count(*) FROM stall_vendor_rent_history('01900000-0000-7000-8000-00000000f101')
+    IF (SELECT count(*) FROM vendor_rent_history('01900000-0000-7000-8000-00000000f101')
         WHERE period_start = '2026-11-01' AND booth_code = '14') <> 2 THEN
         RAISE EXCEPTION 'Booth 14''s November rent and sign are not both under November';
     END IF;
@@ -397,7 +397,7 @@ DECLARE
     listed bigint;
     credited bigint;
 BEGIN
-    SELECT * INTO card_row FROM stall_rent_payments('2026-11-01', '2026-11-30')
+    SELECT * INTO card_row FROM rent_payments('2026-11-01', '2026-11-30')
     WHERE posted_on = '2026-11-05';
     IF card_row.months IS DISTINCT FROM 'Mar 2026, Oct 2026' OR card_row.paid_by <> 'card'
        OR card_row.register_name <> 'Register' OR card_row.cashier <> 'Ada'
@@ -405,19 +405,19 @@ BEGIN
         RAISE EXCEPTION 'the Nov 5 receipt reads %', card_row;
     END IF;
     IF EXISTS (
-        SELECT 1 FROM stall_rent_payments('2026-11-01', '2026-11-30')
+        SELECT 1 FROM rent_payments('2026-11-01', '2026-11-30')
         WHERE paid_by IN ('cash', 'card', 'check', 'split') AND (register_name IS NULL OR cashier IS NULL)
     ) THEN
         RAISE EXCEPTION 'a desk payment does not name its register and cashier';
     END IF;
-    IF NOT (SELECT voided AND months IS NULL FROM stall_rent_payments('2026-11-01', '2026-11-30') WHERE posted_on = '2026-11-07') THEN
+    IF NOT (SELECT voided AND months IS NULL FROM rent_payments('2026-11-01', '2026-11-30') WHERE posted_on = '2026-11-07') THEN
         RAISE EXCEPTION 'the voided Nov 7 receipt is not marked voided';
     END IF;
     IF (SELECT string_agg(booth_code || ':' || months, ' ' ORDER BY booth_code)
-        FROM stall_rent_payments('2026-11-01', '2026-11-30') WHERE posted_on = '2026-11-06') <> '12:Oct 2026 14:Nov 2026' THEN
+        FROM rent_payments('2026-11-01', '2026-11-30') WHERE posted_on = '2026-11-06') <> '12:Oct 2026 14:Nov 2026' THEN
         RAISE EXCEPTION 'the Nov 6 receipt does not show one row per booth with its months';
     END IF;
-    SELECT sum(amount_minor) INTO listed FROM stall_rent_payments('2026-11-01', '2026-11-30');
+    SELECT sum(amount_minor) INTO listed FROM rent_payments('2026-11-01', '2026-11-30');
     SELECT sum(line.credit_minor - line.debit_minor) INTO credited
     FROM journal_lines AS line
     JOIN journals AS posted ON posted.id = line.journal_id
@@ -428,39 +428,39 @@ BEGIN
     IF listed <> credited OR listed <> 5000 + 6000 + 1000 THEN
         RAISE EXCEPTION 'rent payments list % but rent was credited %', listed, credited;
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'card') WHERE paid_by <> 'card')
-       OR (SELECT count(*) FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'card')) <> 2 THEN
+    IF EXISTS (SELECT 1 FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'card') WHERE paid_by <> 'card')
+       OR (SELECT count(*) FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'card')) <> 2 THEN
         RAISE EXCEPTION 'the card filter does not keep only the card receipts';
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, '01900000-0000-7000-8000-00000000f202')
+    IF EXISTS (SELECT 1 FROM rent_payments('2026-11-01', '2026-11-30', NULL, '01900000-0000-7000-8000-00000000f202')
                WHERE booth_code <> '14') THEN
         RAISE EXCEPTION 'the booth filter let in another booth';
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_rent_payments('2026-11-01', '2026-11-30', '01900000-0000-7000-8000-00000000f102')) THEN
+    IF EXISTS (SELECT 1 FROM rent_payments('2026-11-01', '2026-11-30', '01900000-0000-7000-8000-00000000f102')) THEN
         RAISE EXCEPTION 'Joe has rent payments he never made';
     END IF;
     IF (SELECT string_agg(paid_by || '/' || how || '/' || months || '/' || amount_minor, ' ')
-        FROM stall_rent_payments('2026-04-01', '2026-04-30')) IS DISTINCT FROM 'waived/Waived/Mar 2026/1000' THEN
+        FROM rent_payments('2026-04-01', '2026-04-30')) IS DISTINCT FROM 'waived/Waived/Mar 2026/1000' THEN
         RAISE EXCEPTION 'the April waive is not on the rent payments list';
     END IF;
-    IF (SELECT count(*) FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, 'MARY')) <> 4
-       OR EXISTS (SELECT 1 FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, '%'))
-       OR (SELECT count(*) FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, card_row.journal_no::text)) <> 1
-       OR (SELECT count(*) FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, ' 14 ')) <> 1 THEN
+    IF (SELECT count(*) FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, 'MARY')) <> 4
+       OR EXISTS (SELECT 1 FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, '%'))
+       OR (SELECT count(*) FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, card_row.journal_no::text)) <> 1
+       OR (SELECT count(*) FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, NULL, ' 14 ')) <> 1 THEN
         RAISE EXCEPTION 'the search does not find by name, receipt number and booth, as typed';
     END IF;
     -- The totals: the voided receipt is left out and counted on its own; the
     -- subtotals by how paid add up to the total.
-    IF (SELECT payments || '=' || amount_minor FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'all') <> '3=11000'
-       OR (SELECT sum(amount_minor) FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by') <> 11000
-       OR (SELECT amount_minor FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by' AND label = 'Card') <> 5000
-       OR (SELECT amount_minor FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by' AND label = 'More than one way') <> 6000
-       OR (SELECT label || '=' || amount_minor FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'register') <> 'Register=11000'
-       OR (SELECT payments || '=' || amount_minor FROM stall_rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'voided') <> '1=1000' THEN
-        RAISE EXCEPTION 'the rent payment totals are wrong: %', (SELECT string_agg(total_kind || ':' || label || ':' || payments || ':' || amount_minor, ' ') FROM stall_rent_payment_totals('2026-11-01', '2026-11-30'));
+    IF (SELECT payments || '=' || amount_minor FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'all') <> '3=11000'
+       OR (SELECT sum(amount_minor) FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by') <> 11000
+       OR (SELECT amount_minor FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by' AND label = 'Card') <> 5000
+       OR (SELECT amount_minor FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'paid_by' AND label = 'More than one way') <> 6000
+       OR (SELECT label || '=' || amount_minor FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'register') <> 'Register=11000'
+       OR (SELECT payments || '=' || amount_minor FROM rent_payment_totals('2026-11-01', '2026-11-30') WHERE total_kind = 'voided') <> '1=1000' THEN
+        RAISE EXCEPTION 'the rent payment totals are wrong: %', (SELECT string_agg(total_kind || ':' || label || ':' || payments || ':' || amount_minor, ' ') FROM rent_payment_totals('2026-11-01', '2026-11-30'));
     END IF;
-    PERFORM pg_temp.refused($q$SELECT * FROM stall_rent_payments('2026-11-30', '2026-11-01')$q$, 'Choose a start date on or before the end date.');
-    PERFORM pg_temp.refused($q$SELECT * FROM stall_rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'gold')$q$, 'Choose how it was paid.');
+    PERFORM pg_temp.refused($q$SELECT * FROM rent_payments('2026-11-30', '2026-11-01')$q$, 'Choose a start date on or before the end date.');
+    PERFORM pg_temp.refused($q$SELECT * FROM rent_payments('2026-11-01', '2026-11-30', NULL, NULL, 'gold')$q$, 'Choose how it was paid.');
 END $$;
 
 -- The vendor register ties to the books for every range, with and without a
@@ -488,67 +488,67 @@ BEGIN
             PERFORM pg_temp.refuse_register_drift(vendor, lower(span), upper(span) - 1, '01900000-0000-7000-8000-00000000f202');
         END LOOP;
     END LOOP;
-    SELECT * INTO told FROM stall_vendor_balances('01900000-0000-7000-8000-00000000f101');
+    SELECT * INTO told FROM vendor_balances('01900000-0000-7000-8000-00000000f101');
     SELECT balance_minor INTO closing
-    FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+    FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
     WHERE row_kind = 'closing';
     IF closing <> told.payable_minor - told.rent_minor - told.clawback_minor + told.deposit_minor
        OR closing <> 1200 - 3403 + 2000 THEN
         RAISE EXCEPTION 'the register closes at % but her balances say %', closing,
             told.payable_minor - told.rent_minor - told.clawback_minor + told.deposit_minor;
     END IF;
-    IF (SELECT balance_minor FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+    IF (SELECT balance_minor FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'rent') <> 3403
-       OR (SELECT balance_minor FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+       OR (SELECT balance_minor FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'payable') <> 1200
-       OR (SELECT balance_minor FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+       OR (SELECT balance_minor FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'deposit') <> 2000 THEN
         RAISE EXCEPTION 'the register split does not match what she owes and is owed';
     END IF;
     IF EXISTS (
-        SELECT 1 FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31', '01900000-0000-7000-8000-00000000f202')
+        SELECT 1 FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31', '01900000-0000-7000-8000-00000000f202')
         WHERE row_kind = 'line' AND booth_code IS DISTINCT FROM '14'
     ) THEN
         RAISE EXCEPTION 'the Booth 14 register shows a line from another booth';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+        SELECT 1 FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'line' AND what = 'Rent for October 2026' AND booth_code = '12' AND debit_minor = 6000
     ) OR NOT EXISTS (
-        SELECT 1 FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+        SELECT 1 FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'line' AND what LIKE 'Rent payment, receipt #%' AND credit_minor = 5000
     ) OR NOT EXISTS (
-        SELECT 1 FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
+        SELECT 1 FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'line' AND what = 'Booth deposit taken' AND credit_minor = 2000
     ) THEN
         RAISE EXCEPTION 'the register does not say what happened in plain words';
     END IF;
     IF EXISTS (
-        SELECT 1 FROM stall_vendor_register('01900000-0000-7000-8000-00000000f102', '2026-01-01', '2026-12-31')
+        SELECT 1 FROM vendor_register('01900000-0000-7000-8000-00000000f102', '2026-01-01', '2026-12-31')
         WHERE row_kind = 'line' AND booth_code = '14'
     ) THEN
         RAISE EXCEPTION 'Mary''s Booth 14 shows on Joe''s register';
     END IF;
-    PERFORM pg_temp.refused($q$SELECT * FROM stall_vendor_register('01900000-0000-7000-8000-00000000f999', '2026-01-01', '2026-01-31')$q$, 'Choose a vendor.');
-    PERFORM pg_temp.refused($q$SELECT * FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-02-01', '2026-01-31')$q$, 'Choose a start date on or before the end date.');
-    PERFORM pg_temp.refused($q$SELECT * FROM stall_vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-01-31', '01900000-0000-7000-8000-00000000f999')$q$, 'Choose a booth.');
+    PERFORM pg_temp.refused($q$SELECT * FROM vendor_register('01900000-0000-7000-8000-00000000f999', '2026-01-01', '2026-01-31')$q$, 'Choose a vendor.');
+    PERFORM pg_temp.refused($q$SELECT * FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-02-01', '2026-01-31')$q$, 'Choose a start date on or before the end date.');
+    PERFORM pg_temp.refused($q$SELECT * FROM vendor_register('01900000-0000-7000-8000-00000000f101', '2026-01-01', '2026-01-31', '01900000-0000-7000-8000-00000000f999')$q$, 'Choose a booth.');
 END $$;
 
 -- Rent and deposit lines name a stay. A line that names a booth is refused.
 DO $$
 BEGIN
     PERFORM pg_temp.refused(
-        $q$SELECT stall_post_lines('booth-line:rent', '2026-11-10', 'rent_charge', 'booth-line', 'Rent',
+        $q$SELECT post_lines('booth-line:rent', '2026-11-10', 'rent_charge', 'booth-line', 'Rent',
             jsonb_build_array(
-                stall_line('booth_rent_receivable', 100, 0, 'booth', '01900000-0000-7000-8000-00000000f201'),
-                stall_line('rent_revenue', 0, 100)
+                posting_line('booth_rent_receivable', 100, 0, 'booth', '01900000-0000-7000-8000-00000000f201'),
+                posting_line('rent_revenue', 0, 100)
             ))$q$,
         'a line on a control account requires that subledger');
     PERFORM pg_temp.refused(
-        $q$SELECT stall_post_lines('booth-line:deposit', '2026-11-10', 'booth_deposit', 'booth-line', 'Deposit',
+        $q$SELECT post_lines('booth-line:deposit', '2026-11-10', 'booth_deposit', 'booth-line', 'Deposit',
             jsonb_build_array(
-                stall_line('cash', 100, 0),
-                stall_line('booth_deposit_held', 0, 100, 'booth', '01900000-0000-7000-8000-00000000f201')
+                posting_line('cash', 100, 0),
+                posting_line('booth_deposit_held', 0, 100, 'booth', '01900000-0000-7000-8000-00000000f201')
             ))$q$,
         'a line on a control account requires that subledger');
 END $$;

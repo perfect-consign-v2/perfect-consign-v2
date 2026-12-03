@@ -54,7 +54,7 @@ final class LineDiscountShareTest extends TestCase
             );
             $statements->transaction(static function () use ($statements, $owner, $ticketId, $sessionId): void {
                 $statements->bound(
-                    'SELECT stall_sign_off(?, ?, ?::uuid, ?, NULL, 10000)::text AS kept',
+                    'SELECT sign_off(?, ?, ?::uuid, ?, NULL, 10000)::text AS kept',
                     ['sale.discount', $sessionId, RowValue::string($owner[0]['id'] ?? null), RowValue::string($owner[0]['username'] ?? null)]
                 );
                 $statements->change(
@@ -92,7 +92,7 @@ final class LineDiscountShareTest extends TestCase
     private function share(Statements $statements, string $ticketId, string $itemId): int
     {
         $rows = $statements->bound(
-            'SELECT stall_line_discount(?::uuid, ?::uuid, ?, ?) AS share',
+            'SELECT line_discount(?::uuid, ?::uuid, ?, ?) AS share',
             [$ticketId, $itemId, 'amount', 100]
         );
 
@@ -145,9 +145,9 @@ final class LineDiscountShareTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

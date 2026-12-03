@@ -90,7 +90,7 @@ final class LayawaySlip
             throw new DatabaseRefusal('that ticket is not parked');
         }
         $rows = $this->statements->bound(
-            "SELECT COALESCE(stall_party_display_name(ticket.customer_party_id), '') AS customer
+            "SELECT COALESCE(party_display_name(ticket.customer_party_id), '') AS customer
              FROM tickets AS ticket
              WHERE ticket.id = ?::uuid
                AND ticket.status IN ('open', 'layaway', 'posted')",

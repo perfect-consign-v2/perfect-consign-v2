@@ -33,7 +33,7 @@ final class AdminMfaSealTest extends TestCase
     public function testAMissingKeyIsWrittenUntilAnAdminIsEnrolled(): void
     {
         $path = $this->envFile("APP_ENV=test\n");
-        $enrolled = $this->envFile("STALL_ADMIN_MFA_KEY=\n");
+        $enrolled = $this->envFile("PC2_ADMIN_MFA_KEY=\n");
         try {
             AdminMfaKeyFile::present($path, 0);
             $key = AdminMfaKeyFile::stored($path);
@@ -48,7 +48,7 @@ final class AdminMfaSealTest extends TestCase
             }
             $text = file_get_contents($enrolled);
             self::assertIsString($text);
-            self::assertSame("STALL_ADMIN_MFA_KEY=\n", $text);
+            self::assertSame("PC2_ADMIN_MFA_KEY=\n", $text);
         } finally {
             $this->remove($path);
             $this->remove($enrolled);
@@ -57,7 +57,7 @@ final class AdminMfaSealTest extends TestCase
 
     public function testAnInvalidKeyIsNotOverwritten(): void
     {
-        $path = $this->envFile("STALL_ADMIN_MFA_KEY=not-a-key\n");
+        $path = $this->envFile("PC2_ADMIN_MFA_KEY=not-a-key\n");
         try {
             try {
                 AdminMfaKeyFile::present($path, 0);
@@ -67,7 +67,7 @@ final class AdminMfaSealTest extends TestCase
             }
             $text = file_get_contents($path);
             self::assertIsString($text);
-            self::assertStringContainsString('STALL_ADMIN_MFA_KEY=not-a-key', $text);
+            self::assertStringContainsString('PC2_ADMIN_MFA_KEY=not-a-key', $text);
         } finally {
             $this->remove($path);
         }

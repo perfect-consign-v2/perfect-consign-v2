@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * The store-build job's refusals. A real build as stall_provisioner is in
+ * The store-build job's refusals. A real build as pc2_provisioner is in
  * tests/Integration/Feature/StoreSignupFlowTest.
  */
 final class StoreProvisionJobTest extends TestCase
@@ -66,7 +66,7 @@ final class StoreProvisionJobTest extends TestCase
     {
         $ready = $this->row('ready', 'harbor-2');
         $this->refused(
-            'STALL_PUBLIC_ORIGIN is required for the store-ready letter',
+            'PC2_PUBLIC_ORIGIN is required for the store-ready letter',
             fn () => $this->job($this->database(['row' => $ready]), 'example.test')->build(self::SIGNUP)
         );
         $rolledBack = false;
@@ -128,7 +128,7 @@ final class StoreProvisionJobTest extends TestCase
         $pdo->method('exec')->willReturnCallback(function (string $sql) use ($script): int|false {
             $this->ran[] = $sql;
 
-            return $sql === 'SET ROLE stall_provisioner' && ($script['role'] ?? true) === false ? false : 0;
+            return $sql === 'SET ROLE pc2_provisioner' && ($script['role'] ?? true) === false ? false : 0;
         });
         $pdo->method('beginTransaction')->willReturn(true);
         $pdo->method('inTransaction')->willReturn(true);

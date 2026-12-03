@@ -27,7 +27,7 @@ $fn$;
 CREATE FUNCTION pg_temp.sign(wanted_action text, entity text, who uuid, who_name text, signer uuid, how_much bigint) RETURNS text
     LANGUAGE sql
     AS $fn$
-    SELECT format('SELECT stall_sign_off(%L, %L, %L::uuid, %L, %L::uuid, %s)', wanted_action, entity, who, who_name, signer, COALESCE(how_much::text, 'NULL'));
+    SELECT format('SELECT sign_off(%L, %L, %L::uuid, %L, %L::uuid, %s)', wanted_action, entity, who, who_name, signer, COALESCE(how_much::text, 'NULL'));
 $fn$;
 
 INSERT INTO staff (id, username, display_name, password_hash, role, discount_ceiling_bps, tax_free_ceiling_minor)
@@ -42,7 +42,7 @@ INSERT INTO register_sessions (id, register_id, cashier, opening_counts, opening
 VALUES ('01900000-0000-7000-8000-00000000a612', '01900000-0000-7000-8000-00000000a611', 'cash-low',
     '{"10000":0,"5000":0,"2000":0,"1000":0,"500":0,"100":0,"25":0,"10":0,"5":0,"1":0}'::jsonb, 0);
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000a621', 'signoff', 'Sig', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000a621', 'signoff', 'Sig', 'Lane');
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES ('01900000-0000-7000-8000-00000000a622', 'SignLamp', '01900000-0000-7000-8000-00000000a621', 'Lamp', 1000, 'BC-SIGN-LAMP', DATE '2026-01-01', 1);
 
@@ -53,9 +53,9 @@ DECLARE
     guarded record;
 BEGIN
     FOR guarded IN SELECT * FROM (VALUES
-        ('tickets', 'tickets_signed_sealed', 'stall_require_ticket_sign_off()'),
-        ('ticket_lines', 'ticket_lines_signed_sealed', 'stall_require_ticket_sign_off()'),
-        ('sign_offs', 'sign_offs_check_sealed', 'stall_check_sign_off()')
+        ('tickets', 'tickets_signed_sealed', 'require_ticket_sign_off()'),
+        ('ticket_lines', 'ticket_lines_signed_sealed', 'require_ticket_sign_off()'),
+        ('sign_offs', 'sign_offs_check_sealed', 'check_sign_off()')
     ) AS listed (relation, trigger_name, function_name)
     LOOP
         IF NOT EXISTS (
@@ -79,7 +79,7 @@ END $$;
 -- person is refused as not needed; an unknown account is refused.
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     PERFORM pg_temp.refused(
         'INSERT INTO sign_offs (action, entity_id, actor_account, actor_username, amount) VALUES (''sale.discount'', ''x'', ''01900000-0000-7000-8000-00000000a601'', ''cash-low'', 10000)',
         '42501', '');
@@ -100,11 +100,11 @@ UPDATE mall SET require_second_signature = true;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    IF stall_sign_off_needed('sale.discount', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1000)
-       OR NOT stall_sign_off_needed('sale.discount', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1001)
-       OR NOT stall_sign_off_needed('sale.tax_free', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1)
-       OR NOT stall_sign_off_needed('sale.void', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL) THEN
+    SET LOCAL ROLE pc2_poster;
+    IF sign_off_needed('sale.discount', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1000)
+       OR NOT sign_off_needed('sale.discount', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1001)
+       OR NOT sign_off_needed('sale.tax_free', '01900000-0000-7000-8000-00000000a601', 'cash-low', 1)
+       OR NOT sign_off_needed('sale.void', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL) THEN
         RAISE EXCEPTION 'the second-signature rule did not follow the ceilings';
     END IF;
     EXECUTE pg_temp.sign('sale.discount', 'a', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 1000);
@@ -149,7 +149,7 @@ BEGIN
 END $$;
 
 -- A sign-off for that shift allows them; one for 10% does not cover 20%.
-SELECT stall_sign_off('sale.discount', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 1000);
+SELECT sign_off('sale.discount', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 1000);
 
 DO $$
 BEGIN
@@ -158,8 +158,8 @@ BEGIN
         '23514', 'a discount needs the signed-in account''s sign-off');
 END $$;
 
-SELECT stall_sign_off('sale.discount', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 10000);
-SELECT stall_sign_off('sale.tax_free', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 1);
+SELECT sign_off('sale.discount', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 10000);
+SELECT sign_off('sale.tax_free', '01900000-0000-7000-8000-00000000a613', '01900000-0000-7000-8000-00000000a601', 'cash-low', NULL, 1);
 UPDATE tickets SET discount_kind = 'percent', discount_value = 2000, discount_reason = 'other' WHERE id = '01900000-0000-7000-8000-00000000a631';
 UPDATE tickets SET tax_waiver_reason = 'resale' WHERE id = '01900000-0000-7000-8000-00000000a631';
 UPDATE ticket_lines SET line_discount_kind = 'amount', line_discount_value = 100, line_discount_reason = 'other', line_discount_minor = 100

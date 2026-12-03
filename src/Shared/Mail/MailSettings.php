@@ -10,17 +10,17 @@ use Psr\Log\LoggerInterface;
 /**
  * The one reading of the mail settings in the environment.
  *
- * STALL_MAIL_TRANSPORT picks how every mail leaves: `smtp` (STALL_SMTP_HOST,
- * STALL_SMTP_PORT, STALL_SMTP_USERNAME, STALL_SMTP_PASSWORD) or `file`
- * (STALL_MAIL_FILE). `postmark` is kept for go-live and is not built yet, so
- * it counts as not set up. When STALL_MAIL_TRANSPORT is empty, a set
- * STALL_MAIL_FILE means `file`, and otherwise complete SMTP settings mean
+ * PC2_MAIL_TRANSPORT picks how every mail leaves: `smtp` (PC2_SMTP_HOST,
+ * PC2_SMTP_PORT, PC2_SMTP_USERNAME, PC2_SMTP_PASSWORD) or `file`
+ * (PC2_MAIL_FILE). `postmark` is kept for go-live and is not built yet, so
+ * it counts as not set up. When PC2_MAIL_TRANSPORT is empty, a set
+ * PC2_MAIL_FILE means `file`, and otherwise complete SMTP settings mean
  * `smtp`, so a computer set up before the setting existed keeps working.
  *
- * STALL_MAIL_FROM is the address every mail leaves from, the platform's and
+ * PC2_MAIL_FROM is the address every mail leaves from, the platform's and
  * every store's. SMTP needs it; the file writes it when it is set.
  *
- * STALL_MAIL_FILE also gets a copy of every mail a safety check stopped,
+ * PC2_MAIL_FILE also gets a copy of every mail a safety check stopped,
  * whatever the transport, marked "Not sent".
  */
 final class MailSettings
@@ -31,7 +31,7 @@ final class MailSettings
 
     public function transportName(): ?string
     {
-        $chosen = strtolower($this->text('STALL_MAIL_TRANSPORT'));
+        $chosen = strtolower($this->text('PC2_MAIL_TRANSPORT'));
         if ($chosen === '') {
             if ($this->file() !== '') {
                 return 'file';
@@ -67,7 +67,7 @@ final class MailSettings
     }
 
     /**
-     * The file a stopped mail is copied to, or null when STALL_MAIL_FILE is not set.
+     * The file a stopped mail is copied to, or null when PC2_MAIL_FILE is not set.
      */
     public function noteFile(): ?FileTransport
     {
@@ -78,14 +78,14 @@ final class MailSettings
 
     public function file(): string
     {
-        $file = getenv('STALL_MAIL_FILE');
+        $file = getenv('PC2_MAIL_FILE');
 
         return is_string($file) ? $file : '';
     }
 
     public function from(): string
     {
-        return strtolower($this->text('STALL_MAIL_FROM'));
+        return strtolower($this->text('PC2_MAIL_FROM'));
     }
 
     /**
@@ -101,9 +101,9 @@ final class MailSettings
      */
     public function smtp(): ?array
     {
-        $host = $this->text('STALL_SMTP_HOST');
-        $username = $this->text('STALL_SMTP_USERNAME');
-        $password = $this->raw('STALL_SMTP_PASSWORD');
+        $host = $this->text('PC2_SMTP_HOST');
+        $username = $this->text('PC2_SMTP_USERNAME');
+        $password = $this->raw('PC2_SMTP_PASSWORD');
         $from = $this->from();
         if ($username === '' || $password === '' || $from === '') {
             return null;
@@ -139,7 +139,7 @@ final class MailSettings
 
     private function port(): ?int
     {
-        $port = getenv('STALL_SMTP_PORT');
+        $port = getenv('PC2_SMTP_PORT');
         if (!is_string($port) || $port === '') {
             return 587;
         }

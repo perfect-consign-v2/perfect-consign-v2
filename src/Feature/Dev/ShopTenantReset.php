@@ -11,7 +11,7 @@ final class ShopTenantReset
 {
     public const SLUG = 'shop';
 
-    /** Default sign-in email (platform-unique; mall uses STALL_OWNER_EMAIL). */
+    /** Default sign-in email (platform-unique; mall uses PC2_OWNER_EMAIL). */
     public const OWNER_EMAIL = 'desk@cedar-consign.test';
 
     private bool $hold = false;
@@ -74,9 +74,9 @@ final class ShopTenantReset
      */
     private function owner(PDO $pdo): array
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            throw new RuntimeException('STALL_OWNER_PASSWORD is required');
+            throw new RuntimeException('PC2_OWNER_PASSWORD is required');
         }
         return [
             'username' => 'owner',
@@ -87,14 +87,14 @@ final class ShopTenantReset
 
     private function ownerEmail(PDO $pdo): string
     {
-        $configured = getenv('STALL_SHOP_OWNER_EMAIL');
+        $configured = getenv('PC2_SHOP_OWNER_EMAIL');
         if (is_string($configured) && trim($configured) !== '') {
             $email = strtolower(trim($configured));
         } else {
             $email = self::OWNER_EMAIL;
         }
         if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) !== 1 || strlen($email) > 200) {
-            throw new RuntimeException('STALL_SHOP_OWNER_EMAIL is not an email address');
+            throw new RuntimeException('PC2_SHOP_OWNER_EMAIL is not an email address');
         }
         if ($this->emailTakenByOtherTenant($pdo, $email)) {
             throw new RuntimeException('the shop owner email is already used on another sign-in');

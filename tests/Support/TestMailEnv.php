@@ -16,13 +16,13 @@ namespace PerfectConsign\Tests\Support;
 final class TestMailEnv
 {
     public const CLEARED = [
-        'STALL_PLATFORM_ADMIN_EMAIL',
-        'STALL_SMTP_HOST',
-        'STALL_SMTP_PORT',
-        'STALL_SMTP_USERNAME',
-        'STALL_SMTP_PASSWORD',
-        'STALL_MAIL_FROM',
-        'STALL_MAIL_TRANSPORT',
+        'PC2_PLATFORM_ADMIN_EMAIL',
+        'PC2_SMTP_HOST',
+        'PC2_SMTP_PORT',
+        'PC2_SMTP_USERNAME',
+        'PC2_SMTP_PASSWORD',
+        'PC2_MAIL_FROM',
+        'PC2_MAIL_TRANSPORT',
     ];
 
     public static function clear(): void

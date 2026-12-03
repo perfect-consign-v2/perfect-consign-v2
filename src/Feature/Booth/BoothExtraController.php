@@ -45,7 +45,7 @@ final class BoothExtraController
         $this->post($slug, 'Booth charge', function (string $stay, int $amount, string $reference, string $today): string {
             return $this->postings->post(
                 $today,
-                'stall_post_booth_charge(?::uuid, ?, ?, ?::date)',
+                'post_booth_charge(?::uuid, ?, ?, ?::date)',
                 [$stay, $amount, $reference, $today],
                 null,
                 null,
@@ -106,7 +106,7 @@ final class BoothExtraController
 
         return $this->postings->post(
             $today,
-            'stall_post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
+            'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
             [$stay, $amount, $reference, $today, $releasing ? 'true' : 'false'],
             $session,
             null,

@@ -16,18 +16,18 @@ final class TenantResetTest extends TestCase
 {
     public function testLocalAdminOpensTheDockerDatabase(): void
     {
-        $host = getenv('STALL_DB_HOST');
-        if ((!is_string($host) || $host === '') && isset($_SERVER['STALL_DB_HOST']) && is_string($_SERVER['STALL_DB_HOST'])) {
-            $host = $_SERVER['STALL_DB_HOST'];
+        $host = getenv('PC2_DB_HOST');
+        if ((!is_string($host) || $host === '') && isset($_SERVER['PC2_DB_HOST']) && is_string($_SERVER['PC2_DB_HOST'])) {
+            $host = $_SERVER['PC2_DB_HOST'];
         }
-        putenv('STALL_DB_HOST');
+        putenv('PC2_DB_HOST');
         try {
             $connection = LocalAdmin::open();
         } finally {
             if (is_string($host) && $host !== '') {
-                putenv('STALL_DB_HOST=' . $host);
+                putenv('PC2_DB_HOST=' . $host);
             } else {
-                putenv('STALL_DB_HOST');
+                putenv('PC2_DB_HOST');
             }
         }
         self::assertTrue($connection->isLocalRestoreTarget());
@@ -52,9 +52,9 @@ final class TenantResetTest extends TestCase
         } catch (\RuntimeException $error) {
             self::assertStringContainsString('mall owner row is invalid', $error->getMessage());
         }
-        $previousEmail = getenv('STALL_OWNER_EMAIL');
-        putenv('STALL_OWNER_EMAIL=' . ProbeMall::EMAIL);
-        $_ENV['STALL_OWNER_EMAIL'] = ProbeMall::EMAIL;
+        $previousEmail = getenv('PC2_OWNER_EMAIL');
+        putenv('PC2_OWNER_EMAIL=' . ProbeMall::EMAIL);
+        $_ENV['PC2_OWNER_EMAIL'] = ProbeMall::EMAIL;
         try {
             $withoutEmail = $mall->invoke(new MallTenantReset(), [
                 'username' => 'owner',
@@ -65,11 +65,11 @@ final class TenantResetTest extends TestCase
             self::assertNull($withoutEmail['email']);
         } finally {
             if (is_string($previousEmail)) {
-                putenv('STALL_OWNER_EMAIL=' . $previousEmail);
-                $_ENV['STALL_OWNER_EMAIL'] = $previousEmail;
+                putenv('PC2_OWNER_EMAIL=' . $previousEmail);
+                $_ENV['PC2_OWNER_EMAIL'] = $previousEmail;
             } else {
-                putenv('STALL_OWNER_EMAIL');
-                unset($_ENV['STALL_OWNER_EMAIL']);
+                putenv('PC2_OWNER_EMAIL');
+                unset($_ENV['PC2_OWNER_EMAIL']);
             }
         }
         $stream = (new MallTenantReset())->progressStream();

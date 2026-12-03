@@ -34,8 +34,8 @@ class PartyStore
         return $this->statements->rows(
             "SELECT vendor.id, vendor.code, vendor.name, vendor.party_id,
                     person.first_name, person.last_name, person.display_name AS business_name,
-                    stall_party_primary_phone(vendor.party_id) AS phone,
-                    stall_party_primary_email(vendor.party_id) AS email,
+                    party_primary_phone(vendor.party_id) AS phone,
+                    party_primary_email(vendor.party_id) AS email,
                     physical.street AS address, physical.city, physical.state, physical.postal
              FROM vendors AS vendor
              JOIN persons AS person ON person.party_id = vendor.party_id
@@ -60,7 +60,7 @@ class PartyStore
     {
         $rows = $this->statements->bound(
             "SELECT party.id::text AS id,
-                    COALESCE(stall_party_display_name(party.id), '') AS name,
+                    COALESCE(party_display_name(party.id), '') AS name,
                     CASE WHEN person.party_id IS NOT NULL THEN 'person' ELSE 'organization' END AS kind
              FROM parties AS party
              LEFT JOIN persons AS person ON person.party_id = party.id
@@ -158,8 +158,8 @@ class PartyStore
         $rows = $this->statements->bound(
             "SELECT vendor.id, vendor.party_id, vendor.code, vendor.name, vendor.active,
                     person.first_name, person.last_name, person.display_name AS business_name,
-                    stall_party_primary_phone(vendor.party_id) AS phone,
-                    stall_party_primary_email(vendor.party_id) AS email,
+                    party_primary_phone(vendor.party_id) AS phone,
+                    party_primary_email(vendor.party_id) AS email,
                     physical.street AS address, physical.city, physical.state, physical.postal,
                     mailing.street AS mailing_address, mailing.city AS mailing_city,
                     mailing.state AS mailing_state, mailing.postal AS mailing_postal,
@@ -167,7 +167,7 @@ class PartyStore
                     vendor.tax_exempt, vendor.tax_exempt_number, vendor.payout_mode,
                     vendor.discount_by, vendor.keep_days, vendor.expiry_action, vendor.email_bounced,
                     (SELECT string_agg(written.said, ' ' ORDER BY written.posting_date)
-                     FROM stall_vendor_write_offs(vendor.id) AS written
+                     FROM vendor_write_offs(vendor.id) AS written
                      WHERE written.amount_minor > written.recovered_minor) AS write_off_warning
              FROM vendors AS vendor
              JOIN persons AS person ON person.party_id = vendor.party_id

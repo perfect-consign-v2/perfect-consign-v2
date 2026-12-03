@@ -35,7 +35,7 @@ final class BoothCorrection
 
         return $this->postings->post(
             $date,
-            'stall_booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)',
+            'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)',
             [$journalId, $itemId, $toVendorId, $date],
             beforeCommit: function () use ($journalId, $overrideUser, $overridePassword): void {
                 $this->ceiling->second('booth.correct', $journalId, $overrideUser, $overridePassword);

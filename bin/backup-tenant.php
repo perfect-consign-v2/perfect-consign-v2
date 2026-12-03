@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath($argv[0]) !== realpath(__
 require dirname(__DIR__) . '/vendor/autoload.php';
 require_once __DIR__ . '/load-env.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Feature\Backup\BackupConnection;
 use PerfectConsign\Feature\Backup\BackupException;
@@ -28,9 +28,9 @@ if ($slug === '') {
     fwrite(STDERR, "usage: php bin/backup-tenant.php <slug>\n");
     exit(1);
 }
-$root = getenv('STALL_BACKUP_DIR');
+$root = getenv('PC2_BACKUP_DIR');
 if (!is_string($root) || $root === '') {
-    fwrite(STDERR, "STALL_BACKUP_DIR is required\n");
+    fwrite(STDERR, "PC2_BACKUP_DIR is required\n");
     exit(1);
 }
 

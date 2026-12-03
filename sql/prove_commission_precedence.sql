@@ -3,7 +3,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 500);
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 500);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES (
@@ -40,7 +40,7 @@ VALUES (
 
 DO $$
 BEGIN
-    IF public.stall_commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2096-03-01') IS DISTINCT FROM 2000 THEN
+    IF public.commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2096-03-01') IS DISTINCT FROM 2000 THEN
         RAISE EXCEPTION 'the item rate is the fallback';
     END IF;
 END $$;
@@ -59,13 +59,13 @@ VALUES ('01900000-0000-7000-8000-00000000c004', '01900000-0000-7000-8000-0000000
 
 DO $$
 BEGIN
-    IF public.stall_commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2096-03-01') IS DISTINCT FROM 4000 THEN
+    IF public.commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2096-03-01') IS DISTINCT FROM 4000 THEN
         RAISE EXCEPTION 'the item rule wins on an exact bound';
     END IF;
-    IF public.stall_commission_for('01900000-0000-7000-8000-0000000005a1', 9999, DATE '2096-03-01') IS DISTINCT FROM 2500 THEN
+    IF public.commission_for('01900000-0000-7000-8000-0000000005a1', 9999, DATE '2096-03-01') IS DISTINCT FROM 2500 THEN
         RAISE EXCEPTION 'the vendor rule wins inside its bounds';
     END IF;
-    IF public.stall_commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2097-01-01') IS DISTINCT FROM 1000 THEN
+    IF public.commission_for('01900000-0000-7000-8000-0000000005a1', 10000, DATE '2097-01-01') IS DISTINCT FROM 1000 THEN
         RAISE EXCEPTION 'an expired item rule falls through';
     END IF;
 END $$;

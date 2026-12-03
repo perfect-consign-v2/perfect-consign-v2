@@ -39,7 +39,7 @@ final class LateFeeDue
         $dates = [];
         foreach (
             $this->statements->bound(
-                "SELECT DISTINCT to_char(due.fee_date, 'YYYY-MM-DD') AS fee_date FROM stall_late_fees_due(?::date) AS due",
+                "SELECT DISTINCT to_char(due.fee_date, 'YYYY-MM-DD') AS fee_date FROM late_fees_due(?::date) AS due",
                 [$today]
             ) as $row
         ) {
@@ -49,6 +49,6 @@ final class LateFeeDue
             return 0;
         }
 
-        return $this->postings->postBatch($dates, 'stall_post_late_fees(?::date)', [$today]);
+        return $this->postings->postBatch($dates, 'post_late_fees(?::date)', [$today]);
     }
 }

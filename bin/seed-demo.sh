@@ -39,10 +39,10 @@ export DEPLOY_SKIP_MIGRATE=1
 bash "${root}/bin/deploy-demo.sh"
 
 # Two-installer baseline: old stamps cannot migrate. Recreate the DB when allowed.
-if grep -Eq '^STALL_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
+if grep -Eq '^PC2_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
     "$php_bin" "${root}/bin/reinstall-empty-database.php"
     "$php_bin" "${root}/bin/provision-platform.php"
-    if grep -Eq '^STALL_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq '^PC2_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
 else
@@ -50,17 +50,17 @@ else
     "$php_bin" "${root}/bin/migrate.php" platform-after
     if ! tenant_err=$("$php_bin" "${root}/bin/migrate.php" tenant mall 2>&1); then
         printf '%s\n' "$tenant_err" >&2
-        echo "seed-demo: tenant migrate failed (set STALL_ALLOW_PLATFORM_REINSTALL=true to wipe)" >&2
+        echo "seed-demo: tenant migrate failed (set PC2_ALLOW_PLATFORM_REINSTALL=true to wipe)" >&2
         exit 1
     fi
     "$php_bin" "${root}/bin/migrate.php" tenant-all
-    if grep -Eq '^STALL_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq '^PC2_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
 fi
 
 "$php_bin" "${root}/bin/seed-mall.php"
-if grep -Eq '^STALL_OWNER_PASSWORD=.+' "${root}/.env"; then
+if grep -Eq '^PC2_OWNER_PASSWORD=.+' "${root}/.env"; then
     "$php_bin" "${root}/bin/set-owner.php" mall owner
 fi
 

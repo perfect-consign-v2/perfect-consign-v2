@@ -651,7 +651,7 @@ final class MallDemo
 
     private function assign(string $booth, string $vendor, string $starts, string $ends, int $rent): void
     {
-        // The demo loads history, as an import would; the desk assigns through stall_assign_booth.
+        // The demo loads history, as an import would; the desk assigns through assign_booth.
         $rows = $this->statements->bound(
             'INSERT INTO booth_assignments (booth_id, vendor_id, starts_on, ends_on)
              VALUES (?::uuid, ?::uuid, ?::date, NULLIF(?, \'\')::date) RETURNING id::text AS id',
@@ -670,7 +670,7 @@ final class MallDemo
     private function leave(string $vendor): void
     {
         $this->statements->bound(
-            "SELECT stall_change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
+            "SELECT change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
              FROM items AS item
              CROSS JOIN quantity_reasons AS reason
              WHERE item.vendor_id = ?::uuid
@@ -761,7 +761,7 @@ final class MallDemo
                 sessionId: $sessionId,
             ));
         }
-        $rows = $this->statements->bound('SELECT stall_register_expected_cash(?::uuid) AS cash', [$sessionId]);
+        $rows = $this->statements->bound('SELECT register_expected_cash(?::uuid) AS cash', [$sessionId]);
         $expected = RowValue::integer($rows[0]['cash'] ?? null);
         $counted = $expected - $short;
         $updated = $this->statements->affected(
@@ -854,7 +854,7 @@ final class MallDemo
     {
         $stay = $this->stayOn($booth, $date);
         $rows = $this->statements->bound(
-            'SELECT stall_assignment_open_rent(?::uuid) AS open_minor, vendor_id::text AS vendor_id
+            'SELECT assignment_open_rent(?::uuid) AS open_minor, vendor_id::text AS vendor_id
              FROM booth_assignments WHERE id = ?::uuid',
             [$stay, $stay]
         );
@@ -864,7 +864,7 @@ final class MallDemo
         }
         $this->postings->post(
             $date,
-            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
+            'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
             [RowValue::string($rows[0]['vendor_id'] ?? null), $open, 0, 0, $date],
             $sessionId,
             null,
@@ -894,7 +894,7 @@ final class MallDemo
     private function periodOf(string $date): string
     {
         $rows = $this->statements->bound(
-            "SELECT to_char(stall_rent_period_start(?::date), 'YYYY-MM-DD') AS period_start",
+            "SELECT to_char(rent_period_start(?::date), 'YYYY-MM-DD') AS period_start",
             [$date]
         );
 
@@ -959,7 +959,7 @@ final class MallDemo
         );
         $this->postings->post(
             $date,
-            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
+            'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
             [RowValue::string($vendor[0]['vendor_id'] ?? null), 0, 0, $amount, $date],
             $sessionId,
             $check,
@@ -970,7 +970,7 @@ final class MallDemo
     {
         // Three on hand: a count change goes through the database, with who made it.
         $this->statements->bound(
-            "SELECT stall_change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
+            "SELECT change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
              FROM items AS item WHERE item.vendor_id = ?::uuid AND item.code = ?",
             [$this->vendors['ADA'], 'ADA-027']
         );
@@ -1161,7 +1161,7 @@ final class MallDemo
         ];
         foreach ($people as $person) {
             $saved = $this->statements->bound(
-                'SELECT stall_seed_wait_person(?, ?, ?, ?, NULL, ?, ?, ?, ?) AS id',
+                'SELECT seed_wait_person(?, ?, ?, ?, NULL, ?, ?, ?, ?) AS id',
                 [$person[0], $person[1], $person[2], $person[3], $person[4], $person[5], $person[6], $person[7]]
             )[0] ?? null;
             if (!is_array($saved)) {

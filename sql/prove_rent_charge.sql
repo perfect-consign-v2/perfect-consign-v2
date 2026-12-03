@@ -1,5 +1,5 @@
 -- Proof for a rent charge. One transaction, then ROLLBACK.
--- Charges are posted through stall_post_rent_charge, which computes the amount.
+-- Charges are posted through post_rent_charge, which computes the amount.
 -- Hand-built journals then attack the assert that stands behind it.
 
 BEGIN;
@@ -7,7 +7,7 @@ BEGIN;
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-000000000201', 'A1', 'Booth A1');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
@@ -38,7 +38,7 @@ DECLARE
     posted uuid;
     again uuid;
 BEGIN
-    posted := stall_post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-03-01', '2026-03-01');
+    posted := post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-03-01', '2026-03-01');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF NOT EXISTS (
         SELECT 1
@@ -50,10 +50,10 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'the March charge did not name its stay and period for the stored rate';
     END IF;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-000000000301') <> 15000 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-000000000301') <> 15000 THEN
         RAISE EXCEPTION 'the March charge did not land on that stay';
     END IF;
-    again := stall_post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-03-01', '2026-03-09');
+    again := post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-03-01', '2026-03-09');
     IF again IS DISTINCT FROM posted THEN
         RAISE EXCEPTION 'charging March twice posted a second journal';
     END IF;
@@ -291,7 +291,7 @@ DO $$
 DECLARE
     posted uuid;
 BEGIN
-    posted := stall_post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-04-01', '2026-04-01');
+    posted := post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-04-01', '2026-04-01');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF (SELECT debit_total_minor FROM journals WHERE id = posted) <> 15000 THEN
         RAISE EXCEPTION 'April rent followed the booth asking rate';
@@ -403,7 +403,7 @@ END $$;
 -- The posting function refuses a stay that does not exist.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-05-01', '2026-05-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-05-01', '2026-05-01');
     RAISE EXCEPTION 'the posting function charged a stay that does not exist';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -430,7 +430,7 @@ VALUES ('01900000-0000-7000-8000-000000000302', 18000);
 -- The posting function refuses a period before the stay starts.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-05-01', '2026-06-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-05-01', '2026-06-01');
     RAISE EXCEPTION 'the posting function charged a period before the stay';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -442,7 +442,7 @@ END $$;
 -- The posting function refuses a period that does not start on the cycle day.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-06-02', '2026-06-02');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-06-02', '2026-06-02');
     RAISE EXCEPTION 'the posting function charged a period off the cycle day';
 EXCEPTION
     WHEN SQLSTATE '22023' THEN
@@ -454,12 +454,12 @@ END $$;
 -- June on the new stay: Ada's second booth is charged on that stay alone.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-06-01', '2026-06-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000302', '2026-06-01', '2026-06-01');
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-000000000302') <> 18000 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-000000000302') <> 18000 THEN
         RAISE EXCEPTION 'June rent did not land on the new stay';
     END IF;
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 48000 THEN
+    IF vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 48000 THEN
         RAISE EXCEPTION 'the vendor open rent is not the sum of the stays';
     END IF;
 END $$;
@@ -537,10 +537,10 @@ DO $$
 DECLARE
     posted uuid;
 BEGIN
-    IF stall_rent_quote('01900000-0000-7000-8000-000000000321', '2026-03-01') <> 3400 THEN
+    IF rent_quote('01900000-0000-7000-8000-000000000321', '2026-03-01') <> 3400 THEN
         RAISE EXCEPTION 'the quote for a move-in on the 15th is not 17/31 of the override';
     END IF;
-    posted := stall_post_rent_charge('01900000-0000-7000-8000-000000000321', '2026-03-01', '2026-03-15');
+    posted := post_rent_charge('01900000-0000-7000-8000-000000000321', '2026-03-01', '2026-03-15');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF (SELECT debit_total_minor FROM journals WHERE id = posted) <> 3400 THEN
         RAISE EXCEPTION 'the move-in charge is not the quote';

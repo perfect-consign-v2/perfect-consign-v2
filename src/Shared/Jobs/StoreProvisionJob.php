@@ -13,7 +13,7 @@ use Throwable;
 
 /**
  * Builds the store for a confirmed signup. The worker takes the signup into
- * building, then switches to stall_provisioner, which is not a superuser, for
+ * building, then switches to pc2_provisioner, which is not a superuser, for
  * the one transaction that creates the store, its owner, and marks the signup
  * ready. The ready letter is filed afterwards as the worker.
  */
@@ -61,7 +61,7 @@ final class StoreProvisionJob
 
     private function provision(string $signupId): void
     {
-        if ($this->pdo->exec('SET ROLE stall_provisioner') === false) {
+        if ($this->pdo->exec('SET ROLE pc2_provisioner') === false) {
             throw new RuntimeException('the worker could not become the store builder');
         }
         try {
@@ -157,7 +157,7 @@ final class StoreProvisionJob
             return;
         }
         if (preg_match('#\Ahttps?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?\z#', $this->origin) !== 1) {
-            throw new RuntimeException('STALL_PUBLIC_ORIGIN is required for the store-ready letter');
+            throw new RuntimeException('PC2_PUBLIC_ORIGIN is required for the store-ready letter');
         }
         $this->pdo->beginTransaction();
         try {

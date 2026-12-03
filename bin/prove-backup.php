@@ -103,7 +103,7 @@ final class BackupProof
         $this->pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $this->pdo->beginTransaction();
         $this->pdo->exec(
-            "SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');"
+            "SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');"
         );
         $this->pdo->exec(
             "INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
@@ -305,11 +305,11 @@ final class BackupProof
              FROM pg_auth_members AS membership
              JOIN pg_roles AS granted ON granted.oid = membership.roleid
              JOIN pg_roles AS grantee ON grantee.oid = membership.member
-             WHERE granted.rolname = ? AND grantee.rolname = 'stall_app'"
+             WHERE granted.rolname = ? AND grantee.rolname = 'pc2_app'"
         );
         $member->execute([$role]);
         if ($member->fetchColumn() !== false) {
-            $this->pdo->exec('REVOKE ' . $role . ' FROM stall_app');
+            $this->pdo->exec('REVOKE ' . $role . ' FROM pc2_app');
         }
         $this->pdo->exec('REVOKE USAGE ON SCHEMA platform FROM ' . $role);
         $this->pdo->exec('REVOKE EXECUTE ON FUNCTION platform.latest_owner_backup(uuid) FROM ' . $role);
@@ -323,20 +323,20 @@ final class BackupProof
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__FILE__)) {
     require dirname(__DIR__) . '/vendor/autoload.php';
     require_once __DIR__ . '/load-env.php';
-    loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+    loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-    $host = getenv('STALL_DB_HOST');
-    $port = getenv('STALL_DB_PORT');
-    $name = getenv('STALL_DB_NAME');
-    $user = getenv('STALL_DB_USER');
-    $password = getenv('STALL_DB_PASSWORD');
+    $host = getenv('PC2_DB_HOST');
+    $port = getenv('PC2_DB_PORT');
+    $name = getenv('PC2_DB_NAME');
+    $user = getenv('PC2_DB_USER');
+    $password = getenv('PC2_DB_PASSWORD');
     if (!is_string($host) || $host === ''
         || !is_string($port) || $port === ''
         || !is_string($name) || $name === ''
         || !is_string($user) || $user === ''
         || !is_string($password) || $password === ''
     ) {
-        fwrite(STDERR, "STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, STALL_DB_USER, and STALL_DB_PASSWORD are required\n");
+        fwrite(STDERR, "PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, PC2_DB_USER, and PC2_DB_PASSWORD are required\n");
         exit(1);
     }
 

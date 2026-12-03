@@ -33,11 +33,11 @@ final class ProbeBanFixture
 
     private static function pdo(): PDO
     {
-        $host = self::env('STALL_DB_HOST');
-        $port = self::env('STALL_DB_PORT');
-        $name = self::env('STALL_DB_NAME');
-        $user = self::env('STALL_DB_USER');
-        $password = self::env('STALL_DB_PASSWORD');
+        $host = self::env('PC2_DB_HOST');
+        $port = self::env('PC2_DB_PORT');
+        $name = self::env('PC2_DB_NAME');
+        $user = self::env('PC2_DB_USER');
+        $password = self::env('PC2_DB_PASSWORD');
 
         return new PDO(
             'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,

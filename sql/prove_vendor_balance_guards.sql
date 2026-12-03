@@ -73,8 +73,8 @@ DECLARE
     guard text;
 BEGIN
     FOREACH guard IN ARRAY ARRAY[
-        'stall_reject_inactive_with_open_balance', 'stall_lock_vendor_of_line',
-        'stall_reject_deposit_switch_off', 'stall_assert_late_fee'
+        'reject_inactive_with_open_balance', 'lock_vendor_of_line',
+        'reject_deposit_switch_off', 'assert_late_fee'
     ]
     LOOP
         IF NOT platform.guarded_function(to_regprocedure(guard || '()')) THEN
@@ -90,23 +90,23 @@ END $$;
 -- The app role cannot drop, alter or replace a guard.
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     PERFORM pg_temp.refused('DROP TRIGGER vendors_active_transition ON vendors', '42501', '');
     PERFORM pg_temp.refused('ALTER TABLE vendors DISABLE TRIGGER vendors_active_transition', '42501', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_reject_inactive_with_open_balance() RETURNS trigger '
+        'CREATE OR REPLACE FUNCTION reject_inactive_with_open_balance() RETURNS trigger '
         || 'LANGUAGE plpgsql AS $body$ BEGIN RETURN NEW; END; $body$',
         '42501', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_lock_vendor_of_line() RETURNS trigger '
+        'CREATE OR REPLACE FUNCTION lock_vendor_of_line() RETURNS trigger '
         || 'LANGUAGE plpgsql AS $body$ BEGIN RETURN NEW; END; $body$',
         '42501', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_reject_deposit_switch_off() RETURNS trigger '
+        'CREATE OR REPLACE FUNCTION reject_deposit_switch_off() RETURNS trigger '
         || 'LANGUAGE plpgsql AS $body$ BEGIN RETURN NEW; END; $body$',
         '42501', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_assert_late_fee() RETURNS trigger '
+        'CREATE OR REPLACE FUNCTION assert_late_fee() RETURNS trigger '
         || 'LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
         '42501', '');
     RESET ROLE;
@@ -122,7 +122,7 @@ VALUES (
     'open'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c901', 'rep', 'Rita', 'Replica');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c901', 'rep', 'Rita', 'Replica');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000c902', 'c902', 'Replica booth');
@@ -141,7 +141,7 @@ VALUES ('01900000-0000-7000-8000-00000000c903', 6000);
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000c903', '2026-01-01', '2026-02-05');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000c903', '2026-01-01', '2026-02-05');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
 END $$;
@@ -191,7 +191,7 @@ END $$;
 -- shared lock, which Make inactive needs exclusively.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000c903', '2026-01-01', '2026-02-06');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000c903', '2026-01-01', '2026-02-06');
     IF NOT EXISTS (
         SELECT 1
         FROM pg_locks

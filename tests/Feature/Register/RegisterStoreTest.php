@@ -172,7 +172,7 @@ final class RegisterStoreTest extends TestCase
             ];
         });
         $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'stall_register_expected_cash')) {
+            if (str_contains($sql, 'register_expected_cash')) {
                 return [['expected' => 250]];
             }
             if (str_contains($sql, 'price_minor * quantity + tax_minor')) {

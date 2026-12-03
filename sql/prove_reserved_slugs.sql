@@ -1,6 +1,6 @@
 -- No store takes a reserved address. A platform word is refused for every
 -- store; a demo address is refused to the worker that builds customers'
--- stores (stall_provisioner), so a store named "Shop" or "Mall" can never be
+-- stores (pc2_provisioner), so a store named "Shop" or "Mall" can never be
 -- one that a script wipes and rebuilds. The script rolls back.
 
 BEGIN;
@@ -18,7 +18,7 @@ BEGIN
             END IF;
     END;
 
-    SET LOCAL ROLE stall_provisioner;
+    SET LOCAL ROLE pc2_provisioner;
     BEGIN
         INSERT INTO platform.tenants (id, slug, schema_name, display_name)
         VALUES (gen_random_uuid(), 'shop', 'tenant_' || repeat('b', 32), 'Shop');
@@ -38,8 +38,8 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'the reserved addresses are not listed';
     END IF;
-    IF has_table_privilege('stall_app', 'platform.reserved_slugs', 'INSERT')
-       OR has_table_privilege('stall_provisioner', 'platform.reserved_slugs', 'INSERT') THEN
+    IF has_table_privilege('pc2_app', 'platform.reserved_slugs', 'INSERT')
+       OR has_table_privilege('pc2_provisioner', 'platform.reserved_slugs', 'INSERT') THEN
         RAISE EXCEPTION 'the web or the store builder can change the reserved addresses';
     END IF;
 END $$;

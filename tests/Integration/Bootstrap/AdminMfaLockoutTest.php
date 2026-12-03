@@ -364,16 +364,16 @@ final class AdminMfaLockoutTest extends TestCase
 
     private function pdo(): PDO
     {
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $user = getenv('STALL_DB_USER');
-        $password = getenv('STALL_DB_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $user = getenv('PC2_DB_USER');
+        $password = getenv('PC2_DB_PASSWORD');
         $host = is_string($host) && $host !== '' ? $host : '127.0.0.1';
         $port = is_string($port) && $port !== '' ? $port : '5436';
         $name = is_string($name) && $name !== '' ? $name : 'consign';
-        $user = is_string($user) && $user !== '' ? $user : 'stall';
-        $password = is_string($password) && $password !== '' ? $password : 'stall';
+        $user = is_string($user) && $user !== '' ? $user : 'pc2';
+        $password = is_string($password) && $password !== '' ? $password : 'pc2';
 
         return new PDO(
             'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,

@@ -316,11 +316,11 @@ final class BookMoneyCoverageTest extends WebTestCase
         };
 
         return new PDO(
-            'pgsql:host=' . $env('STALL_DB_HOST', '127.0.0.1')
-                . ';port=' . $env('STALL_DB_PORT', '5436')
-                . ';dbname=' . $env('STALL_DB_NAME', 'consign'),
-            $env('STALL_DB_USER', 'stall'),
-            $env('STALL_DB_PASSWORD', 'stall'),
+            'pgsql:host=' . $env('PC2_DB_HOST', '127.0.0.1')
+                . ';port=' . $env('PC2_DB_PORT', '5436')
+                . ';dbname=' . $env('PC2_DB_NAME', 'consign'),
+            $env('PC2_DB_USER', 'pc2'),
+            $env('PC2_DB_PASSWORD', 'pc2'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );
     }

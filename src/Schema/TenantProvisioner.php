@@ -150,9 +150,9 @@ final class TenantProvisioner
     public function grantApp(string $role): void
     {
         $this->assertRole($role);
-        $exists = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'stall_app'");
+        $exists = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app'");
         if ($exists === false || $exists->fetchColumn() === false) {
-            throw new RuntimeException('stall_app is missing. Apply sql/000_platform.sql first.');
+            throw new RuntimeException('pc2_app is missing. Apply sql/000_platform.sql first.');
         }
         $platform = $this->pdo->prepare('SELECT platform.grant_poster_platform(?)');
         $platform->execute([$role]);
@@ -163,9 +163,9 @@ final class TenantProvisioner
         $this->assertSchema($schema);
         $this->assertRole($role);
         $this->assertBackupRole();
-        $this->pdo->exec(sprintf('GRANT USAGE ON SCHEMA %s TO stall_backup', $schema));
-        $this->pdo->exec(sprintf('GRANT SELECT ON ALL TABLES IN SCHEMA %s TO stall_backup', $schema));
-        $this->pdo->exec(sprintf('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %s TO stall_backup', $schema));
+        $this->pdo->exec(sprintf('GRANT USAGE ON SCHEMA %s TO pc2_backup', $schema));
+        $this->pdo->exec(sprintf('GRANT SELECT ON ALL TABLES IN SCHEMA %s TO pc2_backup', $schema));
+        $this->pdo->exec(sprintf('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %s TO pc2_backup', $schema));
     }
 
     public function roleName(string $slug, string $schema): string
@@ -198,9 +198,9 @@ final class TenantProvisioner
 
     private function assertBackupRole(): void
     {
-        $exists = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'stall_backup'");
+        $exists = $this->pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'pc2_backup'");
         if ($exists === false || $exists->fetchColumn() === false) {
-            throw new RuntimeException('stall_backup is missing. Apply sql/000_platform.sql first.');
+            throw new RuntimeException('pc2_backup is missing. Apply sql/000_platform.sql first.');
         }
     }
 }

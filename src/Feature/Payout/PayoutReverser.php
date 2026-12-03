@@ -33,7 +33,7 @@ final class PayoutReverser
         $journalId = '';
         $this->audit->within(function () use ($runId, $postingDate, $actor, $reason, &$journalId): void {
             $rows = $this->statements->bound(
-                'SELECT stall_reverse_payout_run(?::uuid, ?::date, ?, ?) AS id',
+                'SELECT reverse_payout_run(?::uuid, ?::date, ?, ?) AS id',
                 [$runId, $postingDate, $actor, trim($reason)]
             );
             $journalId = RowValue::string($rows[0]['id'] ?? null);

@@ -138,7 +138,7 @@ final class WorkerRuns
      */
     public function status(): array
     {
-        $password = getenv('STALL_WORKER_PASSWORD');
+        $password = getenv('PC2_WORKER_PASSWORD');
         $last = $this->pdo->query(
             'SELECT worker, seen_at::text AS seen_at, last_jobs_finished, last_jobs_failed,
                     (seen_at < clock_timestamp() - interval \'2 minutes\') AS worker_stale

@@ -40,10 +40,10 @@ final class VendorPortal
         $this->statements->transaction(function () use ($vendorId, &$page): void {
             $this->useVendor($vendorId);
             $page = [
-                'items' => $this->statements->rows('SELECT id, code, description, price_minor, quantity FROM stall_vendor_items ORDER BY code'),
-                'sales' => $this->statements->rows('SELECT journal_id, price_minor, quantity, commission_minor, posting_date FROM stall_vendor_sales ORDER BY posting_date'),
+                'items' => $this->statements->rows('SELECT id, code, description, price_minor, quantity FROM vendor_items ORDER BY code'),
+                'sales' => $this->statements->rows('SELECT journal_id, price_minor, quantity, commission_minor, posting_date FROM vendor_sales ORDER BY posting_date'),
                 'payable' => $this->payable(),
-                'expiring' => $this->statements->rows('SELECT id, code, description, expires_on FROM stall_vendor_expiring ORDER BY expires_on'),
+                'expiring' => $this->statements->rows('SELECT id, code, description, expires_on FROM vendor_expiring ORDER BY expires_on'),
                 'agreement' => $this->agreement(),
             ];
         });
@@ -61,18 +61,18 @@ final class VendorPortal
         $this->assume($tenant);
         $this->statements->transaction(function () use ($vendorId, $chosen): void {
             $this->useVendor($vendorId);
-            $this->statements->change('SELECT stall_vendor_prefer(?)', [$chosen]);
+            $this->statements->change('SELECT vendor_prefer(?)', [$chosen]);
         });
     }
 
     private function useVendor(string $vendorId): void
     {
-        $this->statements->change("SELECT set_config('stall.vendor_id', ?, true)", [$vendorId]);
+        $this->statements->change("SELECT set_config('pc2.vendor_id', ?, true)", [$vendorId]);
     }
 
     private function payable(): int
     {
-        $rows = $this->statements->rows('SELECT open_minor FROM stall_vendor_payable');
+        $rows = $this->statements->rows('SELECT open_minor FROM vendor_payable');
         $open = $rows[0]['open_minor'] ?? 0;
 
         return is_numeric($open) ? (int) $open : 0;
@@ -84,7 +84,7 @@ final class VendorPortal
     private function agreement(): array
     {
         $rows = $this->statements->rows(
-            'SELECT agreement_starts_on, agreement_ends_on, payout_mode FROM stall_vendor_agreement'
+            'SELECT agreement_starts_on, agreement_ends_on, payout_mode FROM vendor_agreement'
         );
 
         return $rows[0] ?? ['agreement_starts_on' => null, 'agreement_ends_on' => null, 'payout_mode' => 'pay'];
@@ -99,6 +99,6 @@ final class VendorPortal
         if ($this->pdo->exec('SET search_path TO ' . $tenant->schema . ', pg_catalog, extensions') === false) {
             throw new \RuntimeException('the mall schema could not be used');
         }
-        $this->roles->assume('stall_vendor');
+        $this->roles->assume('pc2_vendor');
     }
 }

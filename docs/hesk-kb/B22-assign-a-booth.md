@@ -21,7 +21,7 @@ On the vendor page: Assign a booth, See what is due, then Take $X and assign. En
 
 ## What the books / screens do
 
-- The database works out what is due (`stall_booth_due`) and assigns (`stall_assign_booth`) in one step with the payment.
+- The database works out what is due (`booth_due`) and assigns (`assign_booth`) in one step with the payment.
 - Starts in the current period: the first rent is charged and paid at once.
 - Starts in a later period: the money is held as rent paid in advance; the row says "Reserved: paid $X for <date>". The nightly run charges that first rent and pays it from the money held when the period arrives.
 - End booth: sets the last day only; that month stays full rent.

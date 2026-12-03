@@ -20,7 +20,7 @@ final class CustomerStoreTest extends TestCase
     public function testAMatchingCustomerIsReused(): void
     {
         $store = $this->store(static function (string $sql): array {
-            if (str_contains($sql, 'stall_party_display_name')) {
+            if (str_contains($sql, 'party_display_name')) {
                 return [['id' => self::PARTY]];
             }
 
@@ -183,7 +183,7 @@ final class CustomerStoreTest extends TestCase
     public function testACustomerBecomesAVendorOrKeepsTheVendorTheyAlreadyHave(): void
     {
         $created = $this->store(static function (string $sql): array {
-            if (str_contains($sql, 'stall_party_display_name')) {
+            if (str_contains($sql, 'party_display_name')) {
                 return [[
                     'id' => self::PARTY,
                     'name' => 'Ada',
@@ -206,7 +206,7 @@ final class CustomerStoreTest extends TestCase
         self::assertSame(self::VENDOR, $created->addVendorRole(self::PARTY, 'ada'));
 
         $existing = $this->store(static function (string $sql): array {
-            if (str_contains($sql, 'stall_party_display_name')) {
+            if (str_contains($sql, 'party_display_name')) {
                 return [[
                     'id' => self::PARTY,
                     'name' => 'Ada',
@@ -235,7 +235,7 @@ final class CustomerStoreTest extends TestCase
         $this->assertRefusal('that customer is not in this mall', static fn () => $missing->addVendorRole(self::PARTY, 'ada'));
 
         $organization = $this->store(static function (string $sql): array {
-            if (str_contains($sql, 'stall_party_display_name')) {
+            if (str_contains($sql, 'party_display_name')) {
                 return [[
                     'id' => self::PARTY,
                     'name' => 'Lane Goods',

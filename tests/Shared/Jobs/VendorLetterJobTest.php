@@ -47,7 +47,7 @@ final class VendorLetterJobTest extends TestCase
         if ($file === false) {
             self::fail('the mail file could not be created');
         }
-        putenv('STALL_MAIL_FILE=' . $file);
+        putenv('PC2_MAIL_FILE=' . $file);
         try {
             $statements = $this->createMock(Statements::class);
             $statements->method('rows')->willReturn([['name' => 'Gap Mall', 'email' => null, 'phone' => '555-0100']]);
@@ -72,7 +72,7 @@ final class VendorLetterJobTest extends TestCase
             self::assertStringContainsString('To: ada@example.test', $written);
             self::assertStringContainsString('Subject: Pickup', $written);
         } finally {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
             if (is_file($file)) {
                 unlink($file);
             }

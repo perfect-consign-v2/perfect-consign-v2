@@ -69,7 +69,7 @@ final class VendorMoveOut
         foreach (
             $this->statements->bound(
                 "SELECT kind, COALESCE(booth, '') AS booth, open_minor, since::text AS since, COALESCE(eligible_on::text, '') AS eligible_on
-                 FROM stall_vendor_debts(?::uuid, ?::date)
+                 FROM vendor_debts(?::uuid, ?::date)
                  ORDER BY kind DESC, booth",
                 [$vendorId, $today]
             ) as $row
@@ -97,7 +97,7 @@ final class VendorMoveOut
         foreach (
             $this->statements->bound(
                 'SELECT journal_id::text AS journal_id, said, amount_minor - recovered_minor AS left_minor
-                 FROM stall_vendor_write_offs(?::uuid)',
+                 FROM vendor_write_offs(?::uuid)',
                 [$vendorId]
             ) as $row
         ) {
@@ -121,7 +121,7 @@ final class VendorMoveOut
     {
         $rows = $this->statements->bound(
             "SELECT owed_minor, COALESCE(since::text, '') AS since, COALESCE(movable_on::text, '') AS movable_on, held_minor
-             FROM stall_vendor_unpaid(?::uuid)",
+             FROM vendor_unpaid(?::uuid)",
             [$vendorId]
         );
         $row = $rows[0] ?? [];

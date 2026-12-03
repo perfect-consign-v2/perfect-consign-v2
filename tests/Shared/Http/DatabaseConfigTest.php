@@ -27,61 +27,61 @@ final class DatabaseConfigTest extends TestCase
 
     public function testValidConfigCastsPort(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
         $config = DatabaseConfig::fromEnv();
         self::assertSame(5436, $config['port']);
-        self::assertSame('stall_app', $config['username']);
+        self::assertSame('pc2_app', $config['username']);
     }
 
     public function testSemicolonInHostIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1;dbname=other');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_HOST', '127.0.0.1;dbname=other');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testNonNumericPortIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_PORT', '54a6');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_PORT', '54a6');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testMissingPasswordIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', 'consign');
-        putenv('STALL_APP_PASSWORD');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', 'consign');
+        putenv('PC2_APP_PASSWORD');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testEmptyPasswordIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', '');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', '');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testEmptyHostAndNameEnvValuesUseDefaults(): void
     {
-        $this->set('STALL_DB_HOST', '');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', '');
-        $this->set('STALL_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_HOST', '');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', '');
+        $this->set('PC2_APP_PASSWORD', 'secret');
         $config = DatabaseConfig::fromEnv();
         self::assertSame('127.0.0.1', $config['host']);
         self::assertSame('consign', $config['dbname']);
@@ -89,42 +89,42 @@ final class DatabaseConfigTest extends TestCase
 
     public function testSemicolonInDbNameIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_PORT', '5436');
-        $this->set('STALL_DB_NAME', 'consign;drop');
-        $this->set('STALL_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_PORT', '5436');
+        $this->set('PC2_DB_NAME', 'consign;drop');
+        $this->set('PC2_APP_PASSWORD', 'secret');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testZeroPortIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
-        $this->set('STALL_DB_PORT', '0');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_PORT', '0');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testPortAboveMaxIsRefused(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
-        $this->set('STALL_DB_PORT', '65536');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_PORT', '65536');
         $this->expectException(RuntimeException::class);
         DatabaseConfig::fromEnv();
     }
 
     public function testMinAndMaxPortsAreAccepted(): void
     {
-        $this->set('STALL_DB_HOST', '127.0.0.1');
-        $this->set('STALL_DB_NAME', 'consign');
-        $this->set('STALL_APP_PASSWORD', 'secret');
-        $this->set('STALL_DB_PORT', '1');
+        $this->set('PC2_DB_HOST', '127.0.0.1');
+        $this->set('PC2_DB_NAME', 'consign');
+        $this->set('PC2_APP_PASSWORD', 'secret');
+        $this->set('PC2_DB_PORT', '1');
         self::assertSame(1, DatabaseConfig::fromEnv()['port']);
-        $this->set('STALL_DB_PORT', '65535');
+        $this->set('PC2_DB_PORT', '65535');
         self::assertSame(65535, DatabaseConfig::fromEnv()['port']);
     }
 

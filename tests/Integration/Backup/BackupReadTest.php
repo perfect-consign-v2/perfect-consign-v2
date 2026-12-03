@@ -11,8 +11,8 @@ final class BackupReadTest extends TestCase
 {
     public function testTheBackupConnectionSelectsOne(): void
     {
-        $this->fill('STALL_DB_USER', 'stall');
-        $this->fill('STALL_DB_PASSWORD', 'stall');
+        $this->fill('PC2_DB_USER', 'pc2');
+        $this->fill('PC2_DB_PASSWORD', 'pc2');
         $pdo = BackupConnection::stallBackup()->pdo();
         $one = $pdo->query('SELECT 1');
         self::assertNotFalse($one);

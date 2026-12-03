@@ -1,6 +1,6 @@
 -- Dev mall rows. Not part of provisioning. php bin/seed-dev-tenant.php loads this into slug dev.
 
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-000000000e01'::uuid,
     'V001',
     'Ada',

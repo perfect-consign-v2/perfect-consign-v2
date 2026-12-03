@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Mail;
 
 /**
- * Writes each mail to STALL_MAIL_FILE instead of sending it, for a computer
+ * Writes each mail to PC2_MAIL_FILE instead of sending it, for a computer
  * that has no mail server. A mail a safety check stopped is written there too,
  * marked "Not sent", so a developer can still read it.
  */

@@ -278,7 +278,7 @@ final class InstantStatements extends Statements
      */
     public function bound(string $sql, array $params): array
     {
-        if (str_contains($sql, 'stall_sign_off_needed(')) {
+        if (str_contains($sql, 'sign_off_needed(')) {
             return [['needed' => 'false']];
         }
         if (str_contains($sql, 'FROM vendors WHERE id')) {
@@ -311,7 +311,7 @@ final class InstantStatements extends Statements
         if (str_contains($sql, 'MAX(line_no)')) {
             return [['line_no' => 1]];
         }
-        if (str_contains($sql, 'FROM stall_ticket_quote')) {
+        if (str_contains($sql, 'FROM ticket_quote')) {
             return [[
                 'line_no' => 1,
                 'item_id' => '01900000-0000-7000-8000-0000000000i1',

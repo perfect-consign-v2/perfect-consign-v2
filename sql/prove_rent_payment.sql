@@ -5,7 +5,7 @@ BEGIN;
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-000000000201', 'A1', 'Booth A1');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
@@ -130,7 +130,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 
 DO $$
 BEGIN
-    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
+    IF register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
         RAISE EXCEPTION 'rent cash did not raise expected drawer cash';
     END IF;
 END $$;
@@ -365,7 +365,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 
 DO $$
 BEGIN
-    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
+    IF register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
         RAISE EXCEPTION 'a rent check changed expected drawer cash';
     END IF;
 END $$;
@@ -420,7 +420,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 
 DO $$
 BEGIN
-    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
+    IF register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 5000 THEN
         RAISE EXCEPTION 'a rent card changed expected drawer cash';
     END IF;
 END $$;
@@ -480,7 +480,7 @@ SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-000000000202', 'B2', 'Booth B2');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
@@ -659,47 +659,47 @@ DECLARE
     split_c3 bigint;
     split_a1 bigint;
 BEGIN
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 0 THEN
+    IF vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 0 THEN
         RAISE EXCEPTION 'Ada should owe nothing before the new charges';
     END IF;
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-02-01', '2026-03-20');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-04-01', '2026-04-01');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-03-01', '2026-04-02');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-02-01', '2026-03-20');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000301', '2026-04-01', '2026-04-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000303', '2026-03-01', '2026-04-02');
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 19000 THEN
+    IF vendor_open_rent('01900000-0000-7000-8000-000000000101') <> 19000 THEN
         RAISE EXCEPTION 'Ada open rent is not the three charges';
     END IF;
 
     SELECT amount_minor INTO split_c3
-    FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
+    FROM rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
     WHERE assignment_id = '01900000-0000-7000-8000-000000000303';
     SELECT amount_minor INTO split_a1
-    FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
+    FROM rent_payment_split('01900000-0000-7000-8000-000000000101', 5000)
     WHERE assignment_id = '01900000-0000-7000-8000-000000000301';
     IF split_c3 IS DISTINCT FROM 4000 OR split_a1 IS DISTINCT FROM 1000 THEN
         RAISE EXCEPTION 'the split did not pay the stay with the oldest unpaid charge first (C3 %, A1 %)', split_c3, split_a1;
     END IF;
-    IF (SELECT count(*) FROM stall_rent_payment_split('01900000-0000-7000-8000-000000000101', 3000)) <> 1 THEN
+    IF (SELECT count(*) FROM rent_payment_split('01900000-0000-7000-8000-000000000101', 3000)) <> 1 THEN
         RAISE EXCEPTION 'a payment the oldest stay can absorb touched another stay';
     END IF;
 
-    receipt := stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 5000, 0, 0, '2026-04-03');
+    receipt := post_rent_payment('01900000-0000-7000-8000-000000000101', 5000, 0, 0, '2026-04-03');
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', receipt);
     SET CONSTRAINTS ALL IMMEDIATE;
 
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-000000000303') <> 0
-       OR stall_assignment_open_rent('01900000-0000-7000-8000-000000000301') <> 14000 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-000000000303') <> 0
+       OR assignment_open_rent('01900000-0000-7000-8000-000000000301') <> 14000 THEN
         RAISE EXCEPTION 'the receipt did not land on the stays the split named';
     END IF;
-    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 10000 THEN
+    IF register_expected_cash('01900000-0000-7000-8000-000000000d22') IS DISTINCT FROM 10000 THEN
         RAISE EXCEPTION 'a cash receipt through the function did not raise expected drawer cash';
     END IF;
 END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 14001, 0, 0, '2026-04-03');
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 14001, 0, 0, '2026-04-03');
     RAISE EXCEPTION 'the posting function took more than the open rent';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -710,7 +710,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 0, 0, '2026-04-03');
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 0, 0, '2026-04-03');
     RAISE EXCEPTION 'the posting function took a receipt with no tender';
 EXCEPTION
     WHEN SQLSTATE '22023' THEN
@@ -719,7 +719,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', -100, 200, 0, '2026-04-03');
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', -100, 200, 0, '2026-04-03');
     RAISE EXCEPTION 'the posting function took a negative tender';
 EXCEPTION
     WHEN SQLSTATE '22023' THEN
@@ -729,7 +729,7 @@ END $$;
 -- A receipt through the function with no drawer link is refused at commit time.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03');
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03');
     SET CONSTRAINTS ALL IMMEDIATE;
     RAISE EXCEPTION 'a rent receipt with no register shift was accepted';
 EXCEPTION
@@ -746,7 +746,7 @@ DO $$
 DECLARE
     receipt uuid;
 BEGIN
-    receipt := stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
+    receipt := post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d22', receipt);
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -757,7 +757,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', repeat('ab', 16));
     RAISE EXCEPTION 'the same rent form posted a second receipt';
 EXCEPTION
     WHEN SQLSTATE '23505' THEN
@@ -766,7 +766,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', 'x'' OR 1=1');
+    PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 1000, 0, '2026-04-03', 'x'' OR 1=1');
     RAISE EXCEPTION 'a forged rent form key was accepted';
 EXCEPTION
     WHEN SQLSTATE '22023' THEN

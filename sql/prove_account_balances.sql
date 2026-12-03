@@ -76,7 +76,7 @@ BEGIN
     END IF;
 END $$;
 
-SET LOCAL ROLE stall_poster;
+SET LOCAL ROLE pc2_poster;
 
 DO $$
 DECLARE

@@ -14,13 +14,13 @@ use PerfectConsign\Tests\Support\SignInTestKit;
 $root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
 require_once $root . '/bin/load-env.php';
-loadStallEnv($root . '/.env');
+loadDotEnv($root . '/.env');
 
 [, $tenant, $username, $address, $start] = $argv;
 $pdo = new PDO(
-    'pgsql:host=' . getenv('STALL_DB_HOST') . ';port=' . getenv('STALL_DB_PORT') . ';dbname=' . getenv('STALL_DB_NAME'),
-    (string) getenv('STALL_DB_USER'),
-    (string) getenv('STALL_DB_PASSWORD'),
+    'pgsql:host=' . getenv('PC2_DB_HOST') . ';port=' . getenv('PC2_DB_PORT') . ';dbname=' . getenv('PC2_DB_NAME'),
+    (string) getenv('PC2_DB_USER'),
+    (string) getenv('PC2_DB_PASSWORD'),
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
 );
 $gate = SignInTestKit::gate($pdo, new Request('POST', '/', [], [], '', '', $address));

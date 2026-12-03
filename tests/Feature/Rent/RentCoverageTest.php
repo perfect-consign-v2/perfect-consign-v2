@@ -52,7 +52,7 @@ final class RentCoverageTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())
             ->method('postBatch')
-            ->with(['2026-10-06', '2026-10-11'], 'stall_post_late_fees(?::date)', ['2026-10-15'])
+            ->with(['2026-10-06', '2026-10-11'], 'post_late_fees(?::date)', ['2026-10-15'])
             ->willReturn(2);
         $listed = $this->createStub(Statements::class);
         $listed->method('bound')->willReturn([['fee_date' => '2026-10-06'], ['fee_date' => '2026-10-11']]);
@@ -188,9 +188,9 @@ final class RentCoverageTest extends TestCase
                     return [];
                 }
                 if (
-                    str_contains($sql, 'stall_payout_quote')
-                    || str_contains($sql, 'stall_payout_run_quote')
-                    || (str_contains($sql, 'stall_payout_pack') && str_contains($sql, 'vendor_id ='))
+                    str_contains($sql, 'payout_quote')
+                    || str_contains($sql, 'payout_run_quote')
+                    || (str_contains($sql, 'payout_pack_rows') && str_contains($sql, 'vendor_id ='))
                 ) {
                     if ($this->owes < 1) {
                         return [];

@@ -32,15 +32,15 @@ final class CustomerStore
             "SELECT party.id::text AS id
              FROM parties AS party
              JOIN party_roles AS role ON role.party_id = party.id AND role.role_type = ? AND role.status = 'active'
-             WHERE lower(stall_party_display_name(party.id)) = lower(?)
+             WHERE lower(party_display_name(party.id)) = lower(?)
                AND (
-                    (? = '' AND COALESCE(stall_party_primary_phone(party.id), '') = '')
+                    (? = '' AND COALESCE(party_primary_phone(party.id), '') = '')
                     OR (
                         ? <> ''
-                        AND right(regexp_replace(COALESCE(stall_party_primary_phone(party.id), ''), '\D', '', 'g'), 10) = ?
+                        AND right(regexp_replace(COALESCE(party_primary_phone(party.id), ''), '\D', '', 'g'), 10) = ?
                     )
                )
-               AND COALESCE(stall_party_primary_email(party.id), '') = ?
+               AND COALESCE(party_primary_email(party.id), '') = ?
              ORDER BY party.created_at
              LIMIT 1",
             [PartyRoleType::CUSTOMER, $name, $phoneDigits, $phoneDigits, $phoneDigits, $email]
@@ -121,9 +121,9 @@ final class CustomerStore
     {
         $rows = $this->statements->bound(
             "SELECT party.id::text AS id,
-                    stall_party_display_name(party.id) AS name,
-                    COALESCE(stall_party_primary_phone(party.id), '') AS phone,
-                    COALESCE(stall_party_primary_email(party.id), '') AS email
+                    party_display_name(party.id) AS name,
+                    COALESCE(party_primary_phone(party.id), '') AS phone,
+                    COALESCE(party_primary_email(party.id), '') AS email
              FROM parties AS party
              JOIN party_roles AS role ON role.party_id = party.id AND role.role_type = ? AND role.status = 'active'
              WHERE party.id = ?::uuid

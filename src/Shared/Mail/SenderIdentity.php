@@ -6,7 +6,7 @@ namespace PerfectConsign\Shared\Mail;
 
 /**
  * Who a mail reads as coming from. Every mail leaves from the platform address
- * (STALL_MAIL_FROM); the name shown is the store's name for store mail and
+ * (PC2_MAIL_FROM); the name shown is the store's name for store mail and
  * "Perfect Consign" for platform mail. A store's replies go to the store's
  * contact email. A store with no contact email gets no Reply-To, and its mail
  * ends with how to reach the store instead, so a customer is never pointed at

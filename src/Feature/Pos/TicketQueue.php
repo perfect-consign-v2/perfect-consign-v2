@@ -41,7 +41,7 @@ final class TicketQueue
     {
         $rows = $this->statements->bound(
             "SELECT COALESCE(
-                    NULLIF(trim(COALESCE(stall_party_display_name(ticket.customer_party_id), '')), ''),
+                    NULLIF(trim(COALESCE(party_display_name(ticket.customer_party_id), '')), ''),
                     NULLIF(trim(COALESCE(buyer.name, '')), ''),
                     NULLIF(trim(COALESCE(item.description, '')), ''),
                     NULLIF(trim(COALESCE(item.code, '')), ''),
@@ -77,16 +77,16 @@ final class TicketQueue
         $rows = $this->statements->rows(
             "SELECT ticket.id,
                     COALESCE(
-                        NULLIF(trim(COALESCE(stall_party_display_name(ticket.customer_party_id), '')), ''),
+                        NULLIF(trim(COALESCE(party_display_name(ticket.customer_party_id), '')), ''),
                         NULLIF(trim(COALESCE(buyer.name, '')), ''),
                         ''
                     ) AS customer,
                     COALESCE(
-                        NULLIF(trim(COALESCE(stall_party_primary_phone(ticket.customer_party_id), '')), ''),
+                        NULLIF(trim(COALESCE(party_primary_phone(ticket.customer_party_id), '')), ''),
                         ''
                     ) AS phone,
                     COALESCE(
-                        NULLIF(trim(COALESCE(stall_party_primary_email(ticket.customer_party_id), '')), ''),
+                        NULLIF(trim(COALESCE(party_primary_email(ticket.customer_party_id), '')), ''),
                         ''
                     ) AS email,
                     count(line.line_no) AS items,

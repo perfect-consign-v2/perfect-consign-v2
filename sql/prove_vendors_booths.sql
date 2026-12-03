@@ -144,7 +144,7 @@ BEGIN
     END IF;
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 DO $$
 BEGIN
@@ -565,7 +565,7 @@ VALUES ('01900000-0000-7000-8000-000000000213', 'C4', 'Poster booth');
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     DELETE FROM booths WHERE id = '01900000-0000-7000-8000-000000000213';
     IF EXISTS (
         SELECT 1 FROM booths WHERE id = '01900000-0000-7000-8000-000000000213'
@@ -641,7 +641,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     UPDATE booths
     SET x_ft = 20, z_ft = 0
     WHERE id = '01900000-0000-7000-8000-000000000215';
@@ -653,7 +653,7 @@ BEGIN
     RESET ROLE;
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000102', 'owed', 'Owed', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000102', 'owed', 'Owed', 'Lane');
 
 SET CONSTRAINTS ALL DEFERRED;
 
@@ -804,7 +804,7 @@ BEGIN
 END $$;
 
 -- A vendor who owes on their payout balance, then from a return (clawback).
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000103', 'claw', 'Claw', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000103', 'claw', 'Claw', 'Lane');
 
 SET CONSTRAINTS ALL DEFERRED;
 
@@ -964,7 +964,7 @@ END $$;
 
 -- Mary: her stay ended Jan 31. January is charged Feb 5 and paid Feb 10, after
 -- she left, and both land on her stay. With nothing open she can be made inactive.
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000105', 'mary', 'Mary', 'Smith');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000105', 'mary', 'Mary', 'Smith');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-000000000216', 'M1', 'Mary booth');
@@ -985,7 +985,7 @@ DO $$
 DECLARE
     receipt uuid;
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-000000000316', '2026-01-01', '2026-02-05');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-000000000316', '2026-01-01', '2026-02-05');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF pg_temp.try_inactive('01900000-0000-7000-8000-000000000105') THEN
         RAISE EXCEPTION 'a departed vendor with open rent was made inactive';
@@ -994,7 +994,7 @@ BEGIN
        OR (SELECT codes FROM inactive_refusal) <> 'rent' THEN
         RAISE EXCEPTION 'the departed vendor refusal read: % (%)', (SELECT said FROM inactive_refusal), (SELECT codes FROM inactive_refusal);
     END IF;
-    receipt := stall_post_rent_payment('01900000-0000-7000-8000-000000000105', 0, 6000, 0, '2026-02-10');
+    receipt := post_rent_payment('01900000-0000-7000-8000-000000000105', 0, 6000, 0, '2026-02-10');
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-000000000d23', receipt);
     SET CONSTRAINTS ALL IMMEDIATE;

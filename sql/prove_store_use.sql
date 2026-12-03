@@ -4,8 +4,8 @@ BEGIN;
 
 UPDATE mall SET store_stock_enabled = true;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f101', 'use', 'Uma', 'Lane');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f102', 'use2', 'Uri', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f101', 'use', 'Uma', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f102', 'use2', 'Uri', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES
@@ -121,7 +121,7 @@ EXCEPTION
 END $$;
 
 UPDATE items
-SET intake_on = DATE '2020-01-01', expires_on = stall_business_date() - 1
+SET intake_on = DATE '2020-01-01', expires_on = business_date() - 1
 WHERE id = '01900000-0000-7000-8000-00000000f201';
 
 DO $$
@@ -160,11 +160,11 @@ BEGIN
     LOOP
         IF step = 'today' THEN
             UPDATE items
-            SET intake_on = DATE '2020-01-01', expires_on = stall_business_date()
+            SET intake_on = DATE '2020-01-01', expires_on = business_date()
             WHERE id = '01900000-0000-7000-8000-00000000f204';
         ELSIF step = 'future' THEN
             UPDATE items
-            SET expires_on = stall_business_date() + 1
+            SET expires_on = business_date() + 1
             WHERE id = '01900000-0000-7000-8000-00000000f204';
         END IF;
         journal := CASE step
@@ -201,7 +201,7 @@ BEGIN
 END $$;
 
 UPDATE items
-SET intake_on = DATE '2020-01-01', expires_on = stall_business_date() - 1
+SET intake_on = DATE '2020-01-01', expires_on = business_date() - 1
 WHERE id = '01900000-0000-7000-8000-00000000f204';
 
 INSERT INTO journals (
@@ -230,9 +230,9 @@ VALUES (
     'Over tag',
     2000,
     'BC-USE-OVER',
-    stall_business_date() - 30,
+    business_date() - 30,
     1,
-    stall_business_date() - 1
+    business_date() - 1
 );
 
 INSERT INTO journals (
@@ -491,7 +491,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_apply_store_use()
+    CREATE OR REPLACE FUNCTION apply_store_use()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NEW;
@@ -522,7 +522,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';

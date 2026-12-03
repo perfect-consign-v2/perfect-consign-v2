@@ -23,11 +23,11 @@ final class DatabaseRoleTest extends TestCase
     public function testARoleThatCannotBeAssumedIsRefused(): void
     {
         $pdo = $this->createMock(PDO::class);
-        $pdo->expects(self::once())->method('exec')->with('SET ROLE stall_poster')->willReturn(false);
+        $pdo->expects(self::once())->method('exec')->with('SET ROLE pc2_poster')->willReturn(false);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('the mall role could not be used');
-        (new DatabaseRole($pdo))->assume('stall_poster');
+        (new DatabaseRole($pdo))->assume('pc2_poster');
     }
 
     public function testARoleThatCannotBeResetIsRefused(): void
@@ -45,7 +45,7 @@ final class DatabaseRoleTest extends TestCase
         $pdo = $this->createMock(PDO::class);
         $pdo->expects(self::exactly(2))->method('exec')->willReturn(0);
         $roles = new DatabaseRole($pdo);
-        $roles->assume('stall_poster');
+        $roles->assume('pc2_poster');
         $roles->reset();
     }
 }

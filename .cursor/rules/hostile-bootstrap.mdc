@@ -9,9 +9,9 @@ When they ask, edits that touch `public/index.php`, `bin/load-env.php`, `src/Sha
 
 ## Permanent refusals
 
-- Spoofed `X-Forwarded-Proto` from a peer not in `STALL_TRUSTED_PROXIES` must not set Secure cookies or HSTS. Unset allowlist means ignore forwarded proto; trust only `HTTPS`.
+- Spoofed `X-Forwarded-Proto` from a peer not in `PC2_TRUSTED_PROXIES` must not set Secure cookies or HSTS. Unset allowlist means ignore forwarded proto; trust only `HTTPS`.
 - Leftmost token of a trusted `X-Forwarded-Proto` chain (`https, http`) is the signal.
-- Public origin comes from `STALL_PUBLIC_ORIGIN` outside an explicit Host-origin allow. Never pass `''` as origin. `APP_DEBUG` alone must not unlock Host-derived origin; that needs `STALL_ALLOW_HOST_ORIGIN=true` and a non-production-like `APP_ENV`.
+- Public origin comes from `PC2_PUBLIC_ORIGIN` outside an explicit Host-origin allow. Never pass `''` as origin. `APP_DEBUG` alone must not unlock Host-derived origin; that needs `PC2_ALLOW_HOST_ORIGIN=true` and a non-production-like `APP_ENV`.
 - `APP_ENV` of `production` or `prod` forces `display_errors` and client-visible exception text off, including when `APP_DEBUG=true`. `local` / `development` / `dev` always expose that text. `APP_DEBUG=true` still exposes it in `test`, `coverage`, and other non-production envs. Always set `display_errors` both on and off. Do not couple that switch to origin trust.
 - Mutating POSTs refuse without a valid session CSRF token. Referer / same-host path is back-link hygiene only — not CSRF.
 - One dotenv parser. Quoted values, `export`, and inline `#` must not mangle secrets. Delete duplicate loaders.

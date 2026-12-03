@@ -464,22 +464,22 @@ final class SurvivorPinsTest extends TestCase
     public function testLocalAdminKeepsASetValueAndFillsABlank(): void
     {
         $fill = new ReflectionMethod(LocalAdmin::class, 'fill');
-        $previous = getenv('STALL_DB_HOST');
-        if ((!is_string($previous) || $previous === '') && isset($_SERVER['STALL_DB_HOST']) && is_string($_SERVER['STALL_DB_HOST'])) {
-            $previous = $_SERVER['STALL_DB_HOST'];
+        $previous = getenv('PC2_DB_HOST');
+        if ((!is_string($previous) || $previous === '') && isset($_SERVER['PC2_DB_HOST']) && is_string($_SERVER['PC2_DB_HOST'])) {
+            $previous = $_SERVER['PC2_DB_HOST'];
         }
         try {
-            putenv('STALL_DB_HOST');
-            $fill->invoke(null, 'STALL_DB_HOST', '127.0.0.1');
-            self::assertSame('127.0.0.1', getenv('STALL_DB_HOST'));
-            putenv('STALL_DB_HOST=kept-host');
-            $fill->invoke(null, 'STALL_DB_HOST', '127.0.0.1');
-            self::assertSame('kept-host', getenv('STALL_DB_HOST'));
+            putenv('PC2_DB_HOST');
+            $fill->invoke(null, 'PC2_DB_HOST', '127.0.0.1');
+            self::assertSame('127.0.0.1', getenv('PC2_DB_HOST'));
+            putenv('PC2_DB_HOST=kept-host');
+            $fill->invoke(null, 'PC2_DB_HOST', '127.0.0.1');
+            self::assertSame('kept-host', getenv('PC2_DB_HOST'));
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_DB_HOST=' . $previous);
+                putenv('PC2_DB_HOST=' . $previous);
             } else {
-                putenv('STALL_DB_HOST');
+                putenv('PC2_DB_HOST');
             }
         }
     }
@@ -562,18 +562,18 @@ final class SurvivorPinsTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $path);
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $path);
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
             }
         };
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $user = getenv('STALL_DB_USER');
-        $password = getenv('STALL_DB_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $user = getenv('PC2_DB_USER');
+        $password = getenv('PC2_DB_PASSWORD');
         if (!is_string($host) || !is_string($port) || !is_string($name) || !is_string($user) || !is_string($password)) {
             self::fail('database env is required');
         }
@@ -613,9 +613,9 @@ final class SurvivorPinsTest extends TestCase
             self::assertNotSame('', $row['sent_at']);
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -658,8 +658,8 @@ final class SurvivorPinsTest extends TestCase
             ->quote('01900000-0000-7000-8000-0000000000aa', '2026-06-15');
 
         self::assertNotNull($quoted);
-        self::assertStringContainsString('stall_payout_quote', $seen);
-        self::assertStringNotContainsString('stall_payout_run_quote', $seen);
+        self::assertStringContainsString('payout_quote', $seen);
+        self::assertStringNotContainsString('payout_run_quote', $seen);
     }
 
     public function testStoreMailWaitsForThePlatformMailToBeSetUp(): void
@@ -668,7 +668,7 @@ final class SurvivorPinsTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previous = getenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([
             ['name' => 'Gap Mall', 'email' => null, 'phone' => null],
@@ -676,23 +676,23 @@ final class SurvivorPinsTest extends TestCase
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $box = \PerfectConsign\Tests\Support\MailTestKit::letterMailbox($statements, $mail);
         try {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
             try {
                 $box->send('ada@example.test', 'Hello', 'Body');
                 self::fail('server mail sent without a mailbox');
             } catch (\RuntimeException $error) {
                 self::assertSame(OutboundMail::SMTP_NOT_CONFIGURED, $error->getMessage());
             }
-            putenv('STALL_MAIL_FILE=' . $path);
+            putenv('PC2_MAIL_FILE=' . $path);
             $box->send('ada@example.test', 'Hello', 'Body');
             $text = file_get_contents($path);
             self::assertIsString($text);
             self::assertStringContainsString('To: ada@example.test', $text);
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -703,27 +703,27 @@ final class SurvivorPinsTest extends TestCase
     public function testOutboundMailKnowsWhenItIsConfigured(): void
     {
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousHost = getenv('STALL_SMTP_HOST');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousHost = getenv('PC2_SMTP_HOST');
         try {
-            putenv('STALL_MAIL_FILE');
-            putenv('STALL_SMTP_HOST');
+            putenv('PC2_MAIL_FILE');
+            putenv('PC2_SMTP_HOST');
             self::assertFalse($mail->captured());
             self::assertFalse($mail->configured());
-            putenv('STALL_MAIL_FILE=');
+            putenv('PC2_MAIL_FILE=');
             self::assertFalse($mail->captured());
-            putenv('STALL_MAIL_FILE=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail.txt');
+            putenv('PC2_MAIL_FILE=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail.txt');
             self::assertTrue($mail->captured());
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousHost) && $previousHost !== '') {
-                putenv('STALL_SMTP_HOST=' . $previousHost);
+                putenv('PC2_SMTP_HOST=' . $previousHost);
             } else {
-                putenv('STALL_SMTP_HOST');
+                putenv('PC2_SMTP_HOST');
             }
         }
     }

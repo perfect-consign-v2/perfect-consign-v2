@@ -1,5 +1,5 @@
 -- Proof for register sessions. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 
 BEGIN;
 
@@ -275,7 +275,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_reject_session_rewrite()
+    CREATE OR REPLACE FUNCTION reject_session_rewrite()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -334,7 +334,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         DELETE FROM register_sessions WHERE id = '01900000-0000-7000-8000-000000000d21';
         RAISE EXCEPTION 'poster deleted a session';

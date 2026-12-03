@@ -32,7 +32,7 @@ SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES ('01900000-0000-7000-8000-00000000c701', '01900000-0000-7000-8000-000000000001', '2097-01-01', '2097-12-31', 'open');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c702', 'nsf', 'Nell', 'Check', 0);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c702', 'nsf', 'Nell', 'Check', 0);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES
@@ -89,15 +89,15 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_trigger
         WHERE tgname = 'journals_check_return_sealed' AND tgrelid = 'journals'::regclass AND tgenabled = 'A'
-    ) OR NOT platform.guarded_function(to_regprocedure('stall_assert_check_return()')) THEN
+    ) OR NOT platform.guarded_function(to_regprocedure('assert_check_return()')) THEN
         RAISE EXCEPTION 'the bounced check guard is missing, not ENABLE ALWAYS, or not sealed';
     END IF;
     PERFORM pg_temp.refused('ALTER TABLE journals DISABLE TRIGGER journals_check_return_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('ALTER TABLE journals ENABLE REPLICA TRIGGER journals_check_return_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('DROP TRIGGER journals_check_return_sealed ON journals', '25006', 'append-only triggers cannot be dropped');
-    PERFORM pg_temp.refused('DROP FUNCTION stall_assert_check_return() CASCADE', '25006', '');
+    PERFORM pg_temp.refused('DROP FUNCTION assert_check_return() CASCADE', '25006', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_assert_check_return() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
+        'CREATE OR REPLACE FUNCTION assert_check_return() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
         '25006', 'a guard function cannot be replaced');
 END $$;
 
@@ -105,10 +105,10 @@ END $$;
 -- sale's check is not listed.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM stall_received_checks(' 7781 ')) <> 1
-       OR (SELECT amount_minor || '/' || received_on || '/' || bounced FROM stall_received_checks('7781')) <> '5000/2097-03-02/false'
-       OR EXISTS (SELECT 1 FROM stall_received_checks('7782'))
-       OR EXISTS (SELECT 1 FROM stall_received_checks('')) THEN
+    IF (SELECT count(*) FROM received_checks(' 7781 ')) <> 1
+       OR (SELECT amount_minor || '/' || received_on || '/' || bounced FROM received_checks('7781')) <> '5000/2097-03-02/false'
+       OR EXISTS (SELECT 1 FROM received_checks('7782'))
+       OR EXISTS (SELECT 1 FROM received_checks('')) THEN
         RAISE EXCEPTION 'the received checks are not the checks the store holds';
     END IF;
 END $$;
@@ -118,18 +118,18 @@ DO $$
 DECLARE
     posted uuid;
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    PERFORM pg_temp.refused('SELECT stall_return_check(''01900000-0000-7000-8000-00000000c799'', DATE ''2097-03-10'')', '23514', 'That check was not found.');
-    PERFORM pg_temp.refused('SELECT stall_return_check(''01900000-0000-7000-8000-00000000c712'', DATE ''2097-03-10'')', '23514', 'That check was not found.');
-    PERFORM pg_temp.refused('SELECT stall_return_check(''01900000-0000-7000-8000-00000000c711'', DATE ''2097-03-01'')', '23514', 'A check cannot bounce before the day it was taken.');
-    PERFORM pg_temp.refused('SELECT stall_return_check(''01900000-0000-7000-8000-00000000c711'', NULL)', '23514', 'A check cannot bounce before the day it was taken.');
-    PERFORM pg_temp.refused('CREATE OR REPLACE FUNCTION stall_return_check(uuid, date) RETURNS uuid LANGUAGE sql AS ''SELECT NULL::uuid''', '42501', '');
-    PERFORM pg_temp.refused('DROP FUNCTION stall_return_check(uuid, date)', '42501', '');
+    SET LOCAL ROLE pc2_poster;
+    PERFORM pg_temp.refused('SELECT return_check(''01900000-0000-7000-8000-00000000c799'', DATE ''2097-03-10'')', '23514', 'That check was not found.');
+    PERFORM pg_temp.refused('SELECT return_check(''01900000-0000-7000-8000-00000000c712'', DATE ''2097-03-10'')', '23514', 'That check was not found.');
+    PERFORM pg_temp.refused('SELECT return_check(''01900000-0000-7000-8000-00000000c711'', DATE ''2097-03-01'')', '23514', 'A check cannot bounce before the day it was taken.');
+    PERFORM pg_temp.refused('SELECT return_check(''01900000-0000-7000-8000-00000000c711'', NULL)', '23514', 'A check cannot bounce before the day it was taken.');
+    PERFORM pg_temp.refused('CREATE OR REPLACE FUNCTION return_check(uuid, date) RETURNS uuid LANGUAGE sql AS ''SELECT NULL::uuid''', '42501', '');
+    PERFORM pg_temp.refused('DROP FUNCTION return_check(uuid, date)', '42501', '');
 
-    posted := stall_return_check('01900000-0000-7000-8000-00000000c711', DATE '2097-03-10');
+    posted := return_check('01900000-0000-7000-8000-00000000c711', DATE '2097-03-10');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    PERFORM pg_temp.refused('SELECT stall_return_check(''01900000-0000-7000-8000-00000000c711'', DATE ''2097-03-11'')', '23514', 'That check is already marked as bounced.');
+    PERFORM pg_temp.refused('SELECT return_check(''01900000-0000-7000-8000-00000000c711'', DATE ''2097-03-11'')', '23514', 'That check is already marked as bounced.');
     RESET ROLE;
 
     IF (SELECT posting_key || '/' || posting_date || '/' || description FROM journals WHERE id = posted)
@@ -138,7 +138,7 @@ BEGIN
            WHERE line.journal_id = posted AND role.role = 'returned_checks') <> 5000
        OR (SELECT sum(line.credit_minor) FROM journal_lines AS line JOIN chart_roles AS role ON role.account_id = line.account_id
            WHERE line.journal_id = posted AND role.role = 'checks') <> 5000
-       OR (SELECT bounced FROM stall_received_checks('7781')) IS NOT TRUE THEN
+       OR (SELECT bounced FROM received_checks('7781')) IS NOT TRUE THEN
         RAISE EXCEPTION 'the bounce did not move the check''s own amount';
     END IF;
 END $$;
@@ -166,11 +166,11 @@ DO $$
 DECLARE
     again uuid;
 BEGIN
-    IF (SELECT bounced FROM stall_received_checks('7781')) IS NOT FALSE THEN
+    IF (SELECT bounced FROM received_checks('7781')) IS NOT FALSE THEN
         RAISE EXCEPTION 'an undone bounce still reads as bounced';
     END IF;
-    SET LOCAL ROLE stall_poster;
-    again := stall_return_check('01900000-0000-7000-8000-00000000c711', DATE '2097-03-12');
+    SET LOCAL ROLE pc2_poster;
+    again := return_check('01900000-0000-7000-8000-00000000c711', DATE '2097-03-12');
     RESET ROLE;
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;

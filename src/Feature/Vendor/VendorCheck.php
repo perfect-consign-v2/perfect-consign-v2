@@ -72,7 +72,7 @@ final class VendorCheck
     public function home(string $vendorId, string $today): array
     {
         $profile = $this->profile($vendorId);
-        // Payable and rent come from the payout quote the database owns (stall_payout_quote), the same
+        // Payable and rent come from the payout quote the database owns (payout_quote), the same
         // figures the staff vendor page shows. The quote packs active vendors only. With no quote (an
         // inactive vendor in an owner preview) the page shows the ledger payable and no rent, as the staff page does.
         $quoted = $this->payouts->quote($vendorId, $today);

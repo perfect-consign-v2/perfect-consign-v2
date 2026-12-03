@@ -38,8 +38,8 @@ final class AppRoleStaffLookupTest extends TestCase
         if ($mail === false) {
             self::fail('the mail file could not be created');
         }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $mail);
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $mail);
         $app = $this->app();
         try {
             $this->assertSchemaIsClosed($app, $tenant->schema);
@@ -56,13 +56,13 @@ final class AppRoleStaffLookupTest extends TestCase
             $owner = $accounts->find($tenant, ProbeMall::USERNAME);
             self::assertNotNull($owner);
             self::assertSame('owner', $owner->kind);
-            self::assertSame('stall_app', $this->currentUser($app));
+            self::assertSame('pc2_app', $this->currentUser($app));
             $this->assertSchemaIsClosed($app, $tenant->schema);
 
             $stamp = new CredentialStamp($app, $this->session($cashier, '1', 'cashier'), new DatabaseRole($app));
             self::assertTrue($stamp->matches($tenant));
             self::assertFalse((new CredentialStamp($app, $this->session($cashier, '2', 'cashier'), new DatabaseRole($app)))->matches($tenant));
-            self::assertSame('stall_app', $this->currentUser($app));
+            self::assertSame('pc2_app', $this->currentUser($app));
 
             $recovery = $this->recovery($app);
             $recovery->request($tenant, 'missing-user', 'http://127.0.0.1:8097');
@@ -82,7 +82,7 @@ final class AppRoleStaffLookupTest extends TestCase
             self::assertFalse($stamp->matches($tenant));
             self::assertTrue(password_verify('cashier-next', $this->hash($admin, $tenant, $cashier)));
             self::assertFalse(password_verify('cashier-pass', $this->hash($admin, $tenant, $cashier)));
-            self::assertSame('stall_app', $this->currentUser($app));
+            self::assertSame('pc2_app', $this->currentUser($app));
             $this->assertAnOwnerWithoutAnEmailIsNotSentToTheCompany($admin, $app, $recovery, $tenant, $mail);
         } finally {
             $this->restoreMail($previous);
@@ -97,7 +97,7 @@ final class AppRoleStaffLookupTest extends TestCase
     {
         try {
             $pdo->query('SELECT 1 FROM ' . $schema . '.staff');
-            self::fail('stall_app read the mall schema');
+            self::fail('pc2_app read the mall schema');
         } catch (PDOException $error) {
             self::assertSame('42501', $error->getCode());
             self::assertStringContainsString('permission denied for schema', $error->getMessage());
@@ -181,7 +181,7 @@ final class AppRoleStaffLookupTest extends TestCase
             self::assertTrue($recovery->request($tenant, ProbeMall::USERNAME, 'http://127.0.0.1:8097'));
             self::assertSame($before, $this->text($mail));
             self::assertStringNotContainsString('To: ' . $company . "\n", $this->text($mail));
-            self::assertSame('stall_app', $this->currentUser($app));
+            self::assertSame('pc2_app', $this->currentUser($app));
         } finally {
             $this->change(
                 $admin,
@@ -239,11 +239,11 @@ final class AppRoleStaffLookupTest extends TestCase
     private function restoreMail(mixed $previous): void
     {
         if (is_string($previous) && $previous !== '') {
-            putenv('STALL_MAIL_FILE=' . $previous);
+            putenv('PC2_MAIL_FILE=' . $previous);
 
             return;
         }
-        putenv('STALL_MAIL_FILE');
+        putenv('PC2_MAIL_FILE');
     }
 
     private function cashier(PDO $pdo, TenantRecord $tenant, string $username, ?string $email, string $password): string
@@ -333,18 +333,18 @@ final class AppRoleStaffLookupTest extends TestCase
 
     private function admin(): PDO
     {
-        return $this->connect($this->env('STALL_DB_USER'), $this->env('STALL_DB_PASSWORD'));
+        return $this->connect($this->env('PC2_DB_USER'), $this->env('PC2_DB_PASSWORD'));
     }
 
     private function app(): PDO
     {
-        return $this->connect('stall_app', $this->env('STALL_APP_PASSWORD'));
+        return $this->connect('pc2_app', $this->env('PC2_APP_PASSWORD'));
     }
 
     private function connect(string $user, string $password): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
             $user,
             $password,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]

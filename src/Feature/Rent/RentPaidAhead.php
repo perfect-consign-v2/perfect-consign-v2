@@ -27,13 +27,13 @@ final class RentPaidAhead
             return 0;
         }
         $dates = [];
-        foreach ($this->statements->bound("SELECT to_char(on_date, 'YYYY-MM-DD') AS on_date FROM stall_rent_paid_ahead_due(?::date)", [$today]) as $row) {
+        foreach ($this->statements->bound("SELECT to_char(on_date, 'YYYY-MM-DD') AS on_date FROM rent_paid_ahead_due(?::date)", [$today]) as $row) {
             $dates[] = RowValue::string($row['on_date'] ?? null);
         }
         if ($dates === []) {
             return 0;
         }
 
-        return $this->postings->postBatch($dates, 'stall_recognize_rent_paid_in_advance(?::date)', [$today]);
+        return $this->postings->postBatch($dates, 'recognize_rent_paid_in_advance(?::date)', [$today]);
     }
 }

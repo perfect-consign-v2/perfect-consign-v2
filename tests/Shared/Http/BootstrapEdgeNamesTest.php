@@ -38,7 +38,7 @@ final class BootstrapEdgeNamesTest extends TestCase
     {
         ErrorHandling::applyDisplayErrors(false);
         ErrorHandling::applyDisplayErrors(true);
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'http://127.0.0.1');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'http://127.0.0.1');
         self::assertSame('http://127.0.0.1', RequestOrigin::resolve([
             'HTTP_HOST' => 'ignored.example',
         ], false));

@@ -49,15 +49,15 @@ final class MailDevRecipientsTest extends TestCase
         $list = new MailDevRecipients(PlatformOwner::pdo());
 
         self::assertNull(TestEnv::with(
-            ['STALL_PLATFORM_ADMIN_EMAIL' => 'ops@platform.test'],
+            ['PC2_PLATFORM_ADMIN_EMAIL' => 'ops@platform.test'],
             static fn (): ?string => $list->seedPlatformAdmin(),
         ));
         self::assertSame(self::ADDRESS, TestEnv::with(
-            ['STALL_PLATFORM_ADMIN_EMAIL' => self::ADDRESS],
+            ['PC2_PLATFORM_ADMIN_EMAIL' => self::ADDRESS],
             static fn (): ?string => $list->seedPlatformAdmin(),
         ));
         self::assertNull(TestEnv::with(
-            ['STALL_PLATFORM_ADMIN_EMAIL' => self::ADDRESS],
+            ['PC2_PLATFORM_ADMIN_EMAIL' => self::ADDRESS],
             static fn (): ?string => $list->seedPlatformAdmin(),
         ));
     }

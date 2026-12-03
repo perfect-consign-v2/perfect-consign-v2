@@ -111,11 +111,11 @@ BEGIN
 
     UPDATE platform.owners SET email = 'dirowner@example.test' WHERE id = owner_id;
 
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     IF (
         SELECT email FROM platform.sign_in_directory WHERE account_id = owner_id AND account_kind = 'owner'
     ) IS DISTINCT FROM 'dirowner@example.test' THEN
-        RAISE EXCEPTION 'stall_app could not read the directory';
+        RAISE EXCEPTION 'pc2_app could not read the directory';
     END IF;
     BEGIN
         INSERT INTO platform.sign_in_directory (email, tenant_id, account_kind, account_id, username)
@@ -126,7 +126,7 @@ BEGIN
             '01900000-0000-7000-8000-00000000d099',
             'appinsert'
         );
-        RAISE EXCEPTION 'stall_app inserted a directory row directly';
+        RAISE EXCEPTION 'pc2_app inserted a directory row directly';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

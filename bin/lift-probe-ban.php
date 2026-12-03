@@ -17,7 +17,7 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath((string) $argv[0]) !== re
 
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Feature\Admin\AdminAudit;
 use PerfectConsign\Feature\Backup\BackupConnection;

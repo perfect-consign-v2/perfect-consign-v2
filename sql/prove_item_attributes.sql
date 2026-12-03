@@ -1,5 +1,5 @@
 -- Proof for color, category, size, condition, and department. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 
 BEGIN;
 
@@ -15,7 +15,7 @@ DECLARE
     item_column text;
     flag_name text;
 BEGIN
-    PERFORM stall_seed_vendor(vendor_id, 'attr-proof', 'Ada', 'Proof');
+    PERFORM seed_vendor(vendor_id, 'attr-proof', 'Ada', 'Proof');
 
     FOREACH catalog IN ARRAY ARRAY['colors', 'categories', 'sizes', 'conditions', 'departments']
     LOOP

@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   php bin/mail-dev-recipient.php remove <email> [admin email]
  *
  * The admin email names who made the change in the admin audit, as
- * bin/lift-probe-ban.php does. It defaults to STALL_PLATFORM_ADMIN_EMAIL and
+ * bin/lift-probe-ban.php does. It defaults to PC2_PLATFORM_ADMIN_EMAIL and
  * must belong to a platform admin.
  */
 
@@ -21,7 +21,7 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath((string) $argv[0]) !== re
 
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Feature\Admin\AdminAudit;
 use PerfectConsign\Feature\Backup\BackupConnection;
@@ -105,7 +105,7 @@ function mailDevRecipientList(MailDevRecipients $list): void
 function mailDevRecipientAdmin(PDO $pdo, mixed $email): array
 {
     if (!is_string($email) || trim($email) === '') {
-        throw new RuntimeException('give the admin email, or set STALL_PLATFORM_ADMIN_EMAIL');
+        throw new RuntimeException('give the admin email, or set PC2_PLATFORM_ADMIN_EMAIL');
     }
     $statement = $pdo->prepare(
         'SELECT id::text AS id, email FROM platform.admins WHERE lower(email) = lower(?)'

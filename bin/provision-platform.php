@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/load-env.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$user = getenv('STALL_DB_USER');
-$password = getenv('STALL_DB_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$user = getenv('PC2_DB_USER');
+$password = getenv('PC2_DB_PASSWORD');
 if (!is_string($host) || $host === '') {
     $host = '127.0.0.1';
 }
@@ -21,10 +21,10 @@ if (!is_string($name) || $name === '') {
     $name = 'consign';
 }
 if (!is_string($user) || $user === '') {
-    $user = 'stall';
+    $user = 'pc2';
 }
 if (!is_string($password) || $password === '') {
-    $password = 'stall';
+    $password = 'pc2';
 }
 
 $pdo = new PDO(
@@ -42,7 +42,7 @@ try {
         new \PerfectConsign\Schema\SchemaCatalog(dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql')
     );
     $migrator->migratePlatform();
-    // Roles and platform objects tenants grant to (stall_vendor_entry, etc.).
+    // Roles and platform objects tenants grant to (pc2_vendor_entry, etc.).
     $migrator->migratePlatformAfter();
     // Outside the live site mail reaches only the dev recipient list; start it with the platform admin.
     (new \PerfectConsign\Shared\Mail\MailDevRecipients($pdo))->seedPlatformAdmin();

@@ -61,7 +61,7 @@ final class RentStore
             throw new DatabaseRefusal('Choose the month to charge.');
         }
         $dated = $this->statements->bound(
-            "SELECT to_char(stall_rent_charge_date(?::uuid, ?::date), 'YYYY-MM-DD') AS on_date",
+            "SELECT to_char(rent_charge_date(?::uuid, ?::date), 'YYYY-MM-DD') AS on_date",
             [$assignmentId, $periodStart]
         );
         $onDate = RowValue::optionalString($dated[0]['on_date'] ?? null);
@@ -71,7 +71,7 @@ final class RentStore
 
         return $this->postings->post(
             $onDate,
-            'stall_charge_rent(?::uuid, ?::date)',
+            'charge_rent(?::uuid, ?::date)',
             [$assignmentId, $periodStart],
         );
     }
@@ -95,7 +95,7 @@ final class RentStore
                 "SELECT to_char(book.period_start, 'YYYY-MM') AS month,
                         to_char(min(book.period_start), 'YYYY-MM-DD') AS first_period,
                         count(*) AS stays
-                 FROM stall_rent_book(
+                 FROM rent_book(
                      COALESCE((SELECT min(starts_on) FROM booth_assignments), ?::date),
                      ?::date
                  ) AS book
@@ -137,7 +137,7 @@ final class RentStore
                         book.chargeable,
                         to_char(book.charge_date, 'YYYY-MM-DD') AS charge_date,
                         book.open_minor
-                 FROM stall_rent_book(?::date, ?::date) AS book
+                 FROM rent_book(?::date, ?::date) AS book
                  ORDER BY book.booth_code, book.period_start, book.starts_on NULLS FIRST",
                 [$from, $to]
             ) as $row

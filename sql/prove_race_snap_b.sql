@@ -2,7 +2,7 @@
 BEGIN;
 CREATE TEMP TABLE snap_result (journal_no bigint, refusal text) ON COMMIT DROP;
 INSERT INTO snap_result (journal_no)
-SELECT stall_sync_snap('01900000-0000-7000-8000-0000000009f2');
+SELECT sync_snap('01900000-0000-7000-8000-0000000009f2');
 UPDATE snap_result
 SET refusal = (
     SELECT refusal

@@ -164,7 +164,7 @@ final class VendorEntryGapTest extends TestCase
                 if ($countThrows && str_contains($sql, 'count(*)')) {
                     throw new RuntimeException('count failed');
                 }
-                if (str_contains($sql, 'stall_party_primary_email')) {
+                if (str_contains($sql, 'party_primary_email')) {
                     return [['id' => self::VENDOR]];
                 }
                 if (str_contains($sql, 'client_address')) {

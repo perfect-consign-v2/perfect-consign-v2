@@ -8,19 +8,19 @@ require_once __DIR__ . '/wipe-tenant.php';
 require_once __DIR__ . '/MallDemo.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
-$ownerPassword = getenv('STALL_OWNER_PASSWORD');
+$ownerPassword = getenv('PC2_OWNER_PASSWORD');
 if (!is_string($ownerPassword) || $ownerPassword === '') {
-    fwrite(STDERR, "STALL_OWNER_PASSWORD is required\n");
+    fwrite(STDERR, "PC2_OWNER_PASSWORD is required\n");
     exit(1);
 }
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$user = getenv('STALL_DB_USER');
-$password = getenv('STALL_DB_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$user = getenv('PC2_DB_USER');
+$password = getenv('PC2_DB_PASSWORD');
 if (!is_string($host) || $host === '') {
     $host = '127.0.0.1';
 }
@@ -31,10 +31,10 @@ if (!is_string($name) || $name === '') {
     $name = 'consign';
 }
 if (!is_string($user) || $user === '') {
-    $user = 'stall';
+    $user = 'pc2';
 }
 if (!is_string($password) || $password === '') {
-    $password = 'stall';
+    $password = 'pc2';
 }
 
 $pdo = new PDO(
@@ -71,7 +71,7 @@ if ($pdo->exec($provisioner->rewrite($mallSql, $schema, $poster)) === false) {
 }
 $roles->reset();
 $hash = password_hash($ownerPassword, PASSWORD_DEFAULT);
-$ownerEmail = getenv('STALL_OWNER_EMAIL');
+$ownerEmail = getenv('PC2_OWNER_EMAIL');
 if (!is_string($ownerEmail) || trim($ownerEmail) === '') {
     $ownerEmail = null;
 } else {
@@ -98,9 +98,9 @@ try {
     throw $error;
 }
 if ($ownerEmail !== null) {
-    fwrite(STDOUT, "sign in at / with {$ownerEmail}. The password is STALL_OWNER_PASSWORD.\n");
+    fwrite(STDOUT, "sign in at / with {$ownerEmail}. The password is PC2_OWNER_PASSWORD.\n");
 } else {
-    fwrite(STDOUT, "set STALL_OWNER_EMAIL then re-run set-owner; sign-in is email-only at /\n");
+    fwrite(STDOUT, "set PC2_OWNER_EMAIL then re-run set-owner; sign-in is email-only at /\n");
 }
 
 try {
@@ -119,10 +119,10 @@ try {
     exit(1);
 }
 fwrite(STDOUT, $shop . "\n");
-$shopEmail = getenv('STALL_SHOP_OWNER_EMAIL');
+$shopEmail = getenv('PC2_SHOP_OWNER_EMAIL');
 if (!is_string($shopEmail) || trim($shopEmail) === '') {
     $shopEmail = PerfectConsign\Feature\Dev\ShopTenantReset::OWNER_EMAIL;
 } else {
     $shopEmail = strtolower(trim($shopEmail));
 }
-fwrite(STDOUT, "sign in at / with {$shopEmail} for /shop. The password is STALL_OWNER_PASSWORD.\n");
+fwrite(STDOUT, "sign in at / with {$shopEmail} for /shop. The password is PC2_OWNER_PASSWORD.\n");

@@ -1,5 +1,5 @@
 -- One mall schema. The provisioner creates the schema, then applies this file.
--- public is rewritten to that schema. stall_poster is rewritten to its poster role.
+-- public is rewritten to that schema. pc2_poster is rewritten to its poster role.
 -- Apply once. An existing mall is not upgraded.
 
 SET check_function_bodies = false;
@@ -504,7 +504,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_commission_rate() RETURNS trigger
+CREATE FUNCTION public.apply_commission_rate() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -513,7 +513,7 @@ DECLARE
     chosen integer;
     sale_date date;
 BEGIN
-    IF current_setting('stall.snap_priced', true) = '1' THEN
+    IF current_setting('pc2.snap_priced', true) = '1' THEN
         RETURN NEW;
     END IF;
     SELECT journal.posting_date INTO sale_date
@@ -522,8 +522,8 @@ BEGIN
     SELECT item.commission_bps INTO prior
     FROM public.items AS item
     WHERE item.id = NEW.item_id;
-    chosen := public.stall_commission_for(NEW.item_id, NEW.price_minor, sale_date);
-    PERFORM set_config('stall.prior_bps', COALESCE(prior::text, ''), true);
+    chosen := public.commission_for(NEW.item_id, NEW.price_minor, sale_date);
+    PERFORM set_config('pc2.prior_bps', COALESCE(prior::text, ''), true);
     UPDATE public.items
     SET commission_bps = chosen
     WHERE id = NEW.item_id
@@ -533,7 +533,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_disposition() RETURNS trigger
+CREATE FUNCTION public.apply_disposition() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -561,10 +561,10 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    today := public.stall_business_date();
+    today := public.business_date();
     IF NEW.kind = 'abandoned' THEN
-        PERFORM public.stall_refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
-    ELSIF NOT EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
+        PERFORM public.refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
+    ELSIF NOT EXISTS (SELECT 1 FROM public.expired_items WHERE id = NEW.item_id) THEN
         RAISE EXCEPTION 'only an expired consigned piece can leave the floor'
             USING ERRCODE = '23514';
     END IF;
@@ -583,7 +583,7 @@ BEGIN
     NEW.quantity := piece_quantity;
 
     IF NEW.kind = 'return' THEN
-        PERFORM public.stall_count_item(NEW.item_id, -piece_quantity, 'returned_to_consignor', NULL);
+        PERFORM public.count_item(NEW.item_id, -piece_quantity, 'returned_to_consignor', NULL);
     ELSIF NEW.kind IN ('donate', 'abandoned') THEN
         UPDATE public.items
         SET placement = 'store', vendor_id = NULL, expires_on = NULL, commission_bps = NULL, cost_minor = NULL
@@ -596,7 +596,7 @@ $$;
 -- A store purchase buys only a consigned piece whose expire date is already past
 -- in the mall time zone. The typed amount stays the cost. A piece that expires
 -- today is still on the floor. Return and donate already use the same day test.
-CREATE FUNCTION public.stall_apply_item_buy() RETURNS trigger
+CREATE FUNCTION public.apply_item_buy() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -633,7 +633,7 @@ BEGIN
         RAISE EXCEPTION 'a sold piece cannot be bought'
             USING ERRCODE = '23514';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.expired_items WHERE id = NEW.item_id) THEN
         RAISE EXCEPTION 'only an expired consigned piece can be bought'
             USING ERRCODE = '23514';
     END IF;
@@ -655,7 +655,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_item_tax_exempt() RETURNS trigger
+CREATE FUNCTION public.apply_item_tax_exempt() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -673,21 +673,21 @@ BEGIN
     FROM public.tickets AS ticket
     JOIN public.ticket_lines AS line ON line.ticket_id = ticket.id
     WHERE line.item_id = NEW.item_id
-      AND ticket.id = public.stall_sale_ticket(NEW.journal_id)
+      AND ticket.id = public.sale_ticket(NEW.journal_id)
       AND ticket.status = 'open';
     IF NOT FOUND THEN
         waiver := false;
     END IF;
-    IF waiver OR COALESCE(public.stall_item_tax_exempt(NEW.item_id), false) THEN
-        PERFORM set_config('stall.line_tax_exempt', '1', true);
+    IF waiver OR COALESCE(public.item_tax_exempt(NEW.item_id), false) THEN
+        PERFORM set_config('pc2.line_tax_exempt', '1', true);
     ELSE
-        PERFORM set_config('stall.line_tax_exempt', '0', true);
+        PERFORM set_config('pc2.line_tax_exempt', '0', true);
     END IF;
     RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_markdown() RETURNS trigger
+CREATE FUNCTION public.apply_markdown() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -721,7 +721,7 @@ BEGIN
         FROM public.items AS aged
         JOIN public.markdown_steps AS step ON step.id = NEW.step_id
         WHERE aged.id = NEW.item_id
-          AND aged.intake_on + step.days_on_floor > public.stall_business_date()
+          AND aged.intake_on + step.days_on_floor > public.business_date()
     ) THEN
         RAISE EXCEPTION 'a markdown waits for its day'
             USING ERRCODE = '23514';
@@ -735,7 +735,7 @@ BEGIN
     IF original IS NULL THEN
         SELECT price_minor INTO original FROM public.items WHERE id = NEW.item_id;
     END IF;
-    SELECT public.stall_half_up(original, 10000 - step.percent * 100)
+    SELECT public.half_up(original, 10000 - step.percent * 100)
     INTO expected
     FROM public.markdown_steps AS step
     WHERE step.id = NEW.step_id;
@@ -750,7 +750,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_missed_sale() RETURNS trigger
+CREATE FUNCTION public.apply_missed_sale() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -811,7 +811,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    share := NEW.price_minor - public.stall_half_up(NEW.price_minor, rate);
+    share := NEW.price_minor - public.half_up(NEW.price_minor, rate);
     IF share < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
@@ -845,35 +845,35 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    PERFORM public.stall_count_item(NEW.item_id, -1, 'missed_sale', NEW.journal_id);
+    PERFORM public.count_item(NEW.item_id, -1, 'missed_sale', NEW.journal_id);
 
     RETURN NEW;
 END;
 $$;
 
 -- Moving money paid ahead onto the stay's first rent once that rent is charged.
-CREATE FUNCTION public.stall_apply_rent_paid_ahead(target_assignment uuid, on_date date) RETURNS uuid
+CREATE FUNCTION public.apply_rent_paid_ahead(target_assignment uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
-    held bigint := public.stall_rent_paid_ahead(target_assignment);
+    held bigint := public.rent_paid_ahead(target_assignment);
 BEGIN
     IF held < 1 THEN
         RETURN NULL;
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'rent-advance-applied:' || target_assignment::text, on_date, 'rent_advance', target_assignment::text,
         'Rent paid ahead applied',
         jsonb_build_array(
-            public.stall_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text),
-            public.stall_line('booth_rent_receivable', 0, held, 'assignment', target_assignment::text)
+            public.posting_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text),
+            public.posting_line('booth_rent_receivable', 0, held, 'assignment', target_assignment::text)
         )
     );
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_snap_price() RETURNS trigger
+CREATE FUNCTION public.apply_snap_price() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -908,13 +908,13 @@ BEGIN
         RAISE EXCEPTION 'a sale discount does not match the ticket'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM set_config('stall.snap_priced', '1', true);
+    PERFORM set_config('pc2.snap_priced', '1', true);
 
     RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_store_use() RETURNS trigger
+CREATE FUNCTION public.apply_store_use() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -1017,13 +1017,13 @@ BEGIN
             RAISE EXCEPTION 'a store use stays with the vendor'
                 USING ERRCODE = '23514';
         END IF;
-        PERFORM public.stall_count_item(NEW.item_id, -1, 'store_use', NEW.journal_id);
+        PERFORM public.count_item(NEW.item_id, -1, 'store_use', NEW.journal_id);
     END IF;
     RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_vendor_letter_copy() RETURNS trigger
+CREATE FUNCTION public.apply_vendor_letter_copy() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1052,7 +1052,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_apply_vendor_memo() RETURNS trigger
+CREATE FUNCTION public.apply_vendor_memo() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1135,7 +1135,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_adjustment() RETURNS trigger
+CREATE FUNCTION public.assert_adjustment() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1183,7 +1183,7 @@ $$;
 -- The four journal kinds have one shape each, come only from the two
 -- functions above (their event row is written in the same transaction), and
 -- are never voided: a recovery is the only way back.
-CREATE FUNCTION public.stall_assert_bad_debt() RETURNS trigger
+CREATE FUNCTION public.assert_bad_debt() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -1269,8 +1269,8 @@ BEGIN
         RAISE EXCEPTION 'a write-off debits bad debt and credits that one receivable'
             USING ERRCODE = '23514';
     END IF;
-    IF (CASE WHEN kind = 'assignment' THEN public.stall_assignment_open_rent(NEW.source_reference::uuid)
-             ELSE public.stall_vendor_open_clawback(NEW.source_reference::uuid) END) <> 0 THEN
+    IF (CASE WHEN kind = 'assignment' THEN public.assignment_open_rent(NEW.source_reference::uuid)
+             ELSE public.vendor_open_clawback(NEW.source_reference::uuid) END) <> 0 THEN
         RAISE EXCEPTION 'a write-off takes exactly what is open'
             USING ERRCODE = '23514';
     END IF;
@@ -1281,7 +1281,7 @@ $$;
 -- However it is posted, a booth correction names a sale and a piece on it,
 -- takes that piece's vendor share from the vendor the sale paid, and gives
 -- the same amount to one other vendor.
-CREATE FUNCTION public.stall_assert_booth_correction() RETURNS trigger
+CREATE FUNCTION public.assert_booth_correction() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -1332,7 +1332,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) RETURNS void
+CREATE FUNCTION public.assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1368,7 +1368,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_cash_drop() RETURNS trigger
+CREATE FUNCTION public.assert_cash_drop() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1413,7 +1413,7 @@ $$;
 -- However it is posted, a bounced check names a check the store took, moves
 -- exactly its amount from checks to returned checks, and is the only live
 -- bounce of that check.
-CREATE FUNCTION public.stall_assert_check_return() RETURNS trigger
+CREATE FUNCTION public.assert_check_return() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -1431,7 +1431,7 @@ BEGIN
     END IF;
     SELECT listed.amount_minor INTO taken
     FROM public.register_checks AS checked
-    CROSS JOIN LATERAL public.stall_received_checks(checked.check_number) AS listed
+    CROSS JOIN LATERAL public.received_checks(checked.check_number) AS listed
     WHERE checked.journal_id = NEW.source_reference::uuid
       AND listed.journal_id = checked.journal_id;
     IF taken IS NULL THEN
@@ -1466,7 +1466,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_assert_clawback() RETURNS trigger
+CREATE FUNCTION public.assert_clawback() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1552,7 +1552,7 @@ $$;
 
 -- A row that no count change used is refused at commit, so the history never
 -- shows a change that did not happen.
-CREATE FUNCTION public.stall_assert_count_row_used() RETURNS trigger
+CREATE FUNCTION public.assert_count_row_used() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -1565,7 +1565,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_disbursement() RETURNS trigger
+CREATE FUNCTION public.assert_disbursement() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1622,7 +1622,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_frozen_checksum(run uuid) RETURNS void
+CREATE FUNCTION public.assert_frozen_checksum(run uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -1631,7 +1631,7 @@ DECLARE
     frozen text;
 BEGIN
     SELECT reviewed_checksum INTO reviewed FROM public.payout_runs WHERE id = run;
-    frozen := public.stall_pack_checksum_frozen(run);
+    frozen := public.pack_checksum_frozen(run);
     IF reviewed IS NULL OR reviewed IS DISTINCT FROM frozen THEN
         RAISE EXCEPTION 'the stored report does not match the review'
             USING ERRCODE = '23514';
@@ -1639,7 +1639,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_item_return() RETURNS trigger
+CREATE FUNCTION public.assert_item_return() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -1752,7 +1752,7 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
 
-        PERFORM public.stall_count_item(NEW.item_id, NEW.quantity, 'customer_return', NEW.journal_id);
+        PERFORM public.count_item(NEW.item_id, NEW.quantity, 'customer_return', NEW.journal_id);
 
         RETURN NEW;
     END IF;
@@ -1885,7 +1885,7 @@ $$;
 
 -- A late fee is the stored amount for its ordinal, on the day grace makes it
 -- due, for a period whose rent was charged and is still unpaid.
-CREATE FUNCTION public.stall_assert_late_fee() RETURNS trigger
+CREATE FUNCTION public.assert_late_fee() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -1914,7 +1914,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     stay := parts[1]::uuid;
-    period := public.stall_rent_period_of(parts[2]);
+    period := public.rent_period_of(parts[2]);
     ordinal := parts[3]::integer;
     IF period IS NULL OR NEW.source_reference <> parts[1] || ':' || parts[2] || ':' || parts[3] THEN
         RAISE EXCEPTION 'a late fee posting key is one booth assignment, one rent period and one fee number'
@@ -1925,7 +1925,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     due_on := period + policy.late_fee_grace_days + (ordinal - 1) * GREATEST(policy.late_fee_grace_days, 1);
-    IF NEW.posting_date <> due_on OR due_on > public.stall_rent_period_end(period) THEN
+    IF NEW.posting_date <> due_on OR due_on > public.rent_period_end(period) THEN
         RAISE EXCEPTION 'a late fee is posted on the day grace makes it due'
             USING ERRCODE = '23514';
     END IF;
@@ -1941,7 +1941,7 @@ BEGIN
         RAISE EXCEPTION 'a waived late fee is not charged again'
             USING ERRCODE = '23514';
     END IF;
-    IF public.stall_live_journal('rent-charge:' || parts[1] || ':' || parts[2]) IS NULL THEN
+    IF public.live_journal('rent-charge:' || parts[1] || ':' || parts[2]) IS NULL THEN
         RAISE EXCEPTION 'a late fee needs that period''s rent charge'
             USING ERRCODE = '23514';
     END IF;
@@ -1986,7 +1986,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_assert_layaway() RETURNS trigger
+CREATE FUNCTION public.assert_layaway() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2083,7 +2083,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_missed_sale() RETURNS trigger
+CREATE FUNCTION public.assert_missed_sale() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2107,7 +2107,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_offer() RETURNS trigger
+CREATE FUNCTION public.assert_offer() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2150,7 +2150,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_opening() RETURNS trigger
+CREATE FUNCTION public.assert_opening() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2188,7 +2188,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_pack_checksum(run uuid) RETURNS void
+CREATE FUNCTION public.assert_pack_checksum(run uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2197,7 +2197,7 @@ DECLARE
     live text;
 BEGIN
     SELECT reviewed_checksum INTO reviewed FROM public.payout_runs WHERE id = run;
-    live := public.stall_pack_checksum(run);
+    live := public.pack_checksum(run);
     IF reviewed IS NULL OR reviewed IS DISTINCT FROM live THEN
         RAISE EXCEPTION 'the ledger moved since you reviewed'
             USING ERRCODE = '23514';
@@ -2205,7 +2205,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_party_subtype() RETURNS trigger
+CREATE FUNCTION public.assert_party_subtype() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -2222,7 +2222,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_payout() RETURNS trigger
+CREATE FUNCTION public.assert_payout() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2236,7 +2236,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_period_close() RETURNS trigger
+CREATE FUNCTION public.assert_period_close() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -2269,7 +2269,7 @@ BEGIN
     SELECT starts_on INTO period_start
     FROM public.accounting_periods
     WHERE id = NEW.period_id;
-    PERFORM public.stall_reject_earlier_open_period(NEW.book_id, period_start);
+    PERFORM public.reject_earlier_open_period(NEW.book_id, period_start);
 
     SELECT account_id INTO retained_id
     FROM public.chart_roles
@@ -2342,7 +2342,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_register_close() RETURNS trigger
+CREATE FUNCTION public.assert_register_close() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2395,7 +2395,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_register_session() RETURNS trigger
+CREATE FUNCTION public.assert_register_session() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2450,7 +2450,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_register_variance() RETURNS trigger
+CREATE FUNCTION public.assert_register_variance() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2503,7 +2503,7 @@ $$;
 -- before its period), applied (onto that first rent once it is charged),
 -- refunded or kept (when the reservation is cancelled). Money handed over or
 -- back names the open shift, and a check its number.
-CREATE FUNCTION public.stall_assert_rent_advance() RETURNS trigger
+CREATE FUNCTION public.assert_rent_advance() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -2560,16 +2560,16 @@ BEGIN
     IF kind = 'rent-advance' THEN
         IF advance_credit < 1 OR advance_debit <> 0 OR rent_credit <> 0 OR kept <> 0 OR tender_out <> 0
            OR tender_in <> advance_credit
-           OR advance_credit <> public.stall_rent_quote(stay.id, public.stall_rent_period_start(stay.starts_on))
-           OR public.stall_rent_period_start(NEW.posting_date) >= public.stall_rent_period_start(stay.starts_on) THEN
+           OR advance_credit <> public.rent_quote(stay.id, public.rent_period_start(stay.starts_on))
+           OR public.rent_period_start(NEW.posting_date) >= public.rent_period_start(stay.starts_on) THEN
             RAISE EXCEPTION 'rent paid ahead is the stay''s first rent, taken before its period'
                 USING ERRCODE = '23514';
         END IF;
     ELSIF kind = 'rent-advance-applied' THEN
         IF advance_debit < 1 OR advance_credit <> 0 OR rent_credit <> advance_debit OR kept <> 0
            OR tender_in <> 0 OR tender_out <> 0
-           OR public.stall_live_journal('rent-charge:' || stay_text || ':'
-                || public.stall_rent_charge_suffix(public.stall_rent_period_start(stay.starts_on))) IS NULL THEN
+           OR public.live_journal('rent-charge:' || stay_text || ':'
+                || public.rent_charge_suffix(public.rent_period_start(stay.starts_on))) IS NULL THEN
             RAISE EXCEPTION 'rent paid ahead is applied only to the stay''s charged first rent'
                 USING ERRCODE = '23514';
         END IF;
@@ -2582,7 +2582,7 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
     END IF;
-    IF public.stall_rent_paid_ahead(stay.id) < 0 THEN
+    IF public.rent_paid_ahead(stay.id) < 0 THEN
         RAISE EXCEPTION 'more was taken from money paid ahead than was paid'
             USING ERRCODE = '23514';
     END IF;
@@ -2599,7 +2599,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_assert_rent_charge() RETURNS trigger
+CREATE FUNCTION public.assert_rent_charge() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -2631,11 +2631,11 @@ BEGIN
     -- The key names the assignment and the rent period. The posting date may
     -- fall after the assignment ended (a departed vendor's last month), never
     -- before the period it charges.
-    charge_start := public.stall_rent_period_of(substring(NEW.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$'));
+    charge_start := public.rent_period_of(substring(NEW.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$'));
     IF assignment_ref IS NULL
        OR charge_start IS NULL
-       OR NEW.posting_key <> 'rent-charge:' || assignment_ref || ':' || public.stall_rent_charge_suffix(charge_start)
-       OR NEW.source_reference <> assignment_ref || ':' || public.stall_rent_charge_suffix(charge_start) THEN
+       OR NEW.posting_key <> 'rent-charge:' || assignment_ref || ':' || public.rent_charge_suffix(charge_start)
+       OR NEW.source_reference <> assignment_ref || ':' || public.rent_charge_suffix(charge_start) THEN
         RAISE EXCEPTION 'a rent charge posting key is one booth assignment and one rent period'
             USING ERRCODE = '23514';
     END IF;
@@ -2645,7 +2645,7 @@ BEGIN
     END IF;
 
     PERFORM 1 FROM public.booth_assignments WHERE id = assignment_ref::uuid FOR UPDATE;
-    expected := public.stall_rent_quote(assignment_ref::uuid, charge_start);
+    expected := public.rent_quote(assignment_ref::uuid, charge_start);
 
     SELECT count(*) INTO line_count
     FROM public.journal_lines
@@ -2677,7 +2677,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_assert_rent_payment() RETURNS trigger
+CREATE FUNCTION public.assert_rent_payment() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2771,7 +2771,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_sale_not_on_ticket() RETURNS trigger
+CREATE FUNCTION public.assert_sale_not_on_ticket() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -2798,7 +2798,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_sale_shape() RETURNS trigger
+CREATE FUNCTION public.assert_sale_shape() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -2866,13 +2866,13 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
 
-        snap_priced := current_setting('stall.snap_priced', true) = '1';
+        snap_priced := current_setting('pc2.snap_priced', true) = '1';
 
         SELECT item.placement,
                vendor.tax_exempt,
                CASE
                    WHEN item.placement = 'store' THEN 0
-                   WHEN snap_priced THEN public.stall_commission_for(item.id, NEW.price_minor, sale_date)
+                   WHEN snap_priced THEN public.commission_for(item.id, NEW.price_minor, sale_date)
                    ELSE COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps)
                END,
                mall.tax_bps,
@@ -2897,7 +2897,7 @@ BEGIN
         END IF;
 
         IF placement = 'consigned'
-            AND EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
+            AND EXISTS (SELECT 1 FROM public.expired_items WHERE id = NEW.item_id) THEN
             RAISE EXCEPTION 'an expired piece needs a disposition'
                 USING ERRCODE = '23514';
         END IF;
@@ -2906,19 +2906,19 @@ BEGIN
         expected_store := 0;
         picked_offer := NULL;
         waiver := false;
-        SELECT public.stall_line_discount(ticket.id, NEW.item_id, ticket.discount_kind, ticket.discount_value)
+        SELECT public.line_discount(ticket.id, NEW.item_id, ticket.discount_kind, ticket.discount_value)
                    + line.line_discount_minor
                    + line.offer_discount_minor
-                   + public.stall_mall_sale_off(NEW.price_minor * NEW.quantity, sale_date, 'vendor'),
+                   + public.mall_sale_off(NEW.price_minor * NEW.quantity, sale_date, 'vendor'),
                line.store_discount_minor
-                   + public.stall_mall_sale_off(NEW.price_minor * NEW.quantity, sale_date, 'mall'),
+                   + public.mall_sale_off(NEW.price_minor * NEW.quantity, sale_date, 'mall'),
                line.offer_id,
                ticket.tax_waiver_reason IS NOT NULL
         INTO expected_discount, expected_store, picked_offer, waiver
         FROM public.tickets AS ticket
         JOIN public.ticket_lines AS line ON line.ticket_id = ticket.id
         WHERE line.item_id = NEW.item_id
-          AND ticket.id = public.stall_sale_ticket(NEW.journal_id)
+          AND ticket.id = public.sale_ticket(NEW.journal_id)
           AND ticket.status = 'open';
         IF NOT FOUND THEN
             expected_discount := 0;
@@ -2938,14 +2938,14 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
 
-        expected_commission := public.stall_half_up(NEW.price_minor * NEW.quantity - NEW.discount_minor, commission_bps);
+        expected_commission := public.half_up(NEW.price_minor * NEW.quantity - NEW.discount_minor, commission_bps);
 
         IF snap_priced THEN
             expected_tax := NEW.tax_minor;
         ELSIF tax_exempt OR waiver THEN
             expected_tax := 0;
         ELSE
-            expected_tax := public.stall_tax_minor(
+            expected_tax := public.tax_minor(
                 NEW.price_minor * NEW.quantity - NEW.discount_minor - NEW.store_discount_minor,
                 tax_bps
             );
@@ -2966,7 +2966,7 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
 
-        PERFORM public.stall_count_item(NEW.item_id, -NEW.quantity, 'sold', NEW.journal_id);
+        PERFORM public.count_item(NEW.item_id, -NEW.quantity, 'sold', NEW.journal_id);
 
         RETURN NEW;
     END IF;
@@ -3063,7 +3063,7 @@ BEGIN
     SELECT cash_round_minor INTO round_step FROM public.mall;
 
     exact_cash := prices - discounts - store_discounts + taxes - (tender_sum - cash_debit);
-    round_delta := public.stall_cash_round_delta(exact_cash, round_step);
+    round_delta := public.cash_round_delta(exact_cash, round_step);
 
     IF cash_debit = 0 OR cash_debit <> tender_sum OR round_step IS NULL OR round_step < 1 THEN
         IF round_lines <> 0 OR tender_sum <> prices - discounts - store_discounts + taxes THEN
@@ -3313,7 +3313,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_settlement() RETURNS trigger
+CREATE FUNCTION public.assert_settlement() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3428,7 +3428,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_store_purchase() RETURNS trigger
+CREATE FUNCTION public.assert_store_purchase() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3466,7 +3466,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_store_use() RETURNS trigger
+CREATE FUNCTION public.assert_store_use() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3490,7 +3490,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_stored_value_issue() RETURNS trigger
+CREATE FUNCTION public.assert_stored_value_issue() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3545,7 +3545,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_subledger_non_negative() RETURNS trigger
+CREATE FUNCTION public.assert_subledger_non_negative() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3695,7 +3695,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_tax_payment() RETURNS trigger
+CREATE FUNCTION public.assert_tax_payment() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3741,7 +3741,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_ticket() RETURNS trigger
+CREATE FUNCTION public.assert_ticket() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3785,7 +3785,7 @@ BEGIN
         AND NEW.status = 'open'
         AND NEW.session_id IS NOT DISTINCT FROM OLD.session_id
         AND NEW.posted_journal_id IS NULL THEN
-        PERFORM public.stall_refuse_ticket_discount(NEW.id, NEW.discount_kind, NEW.discount_value);
+        PERFORM public.refuse_ticket_discount(NEW.id, NEW.discount_kind, NEW.discount_value);
         RETURN NEW;
     END IF;
 
@@ -3871,7 +3871,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_ticket_customer_role() RETURNS trigger
+CREATE FUNCTION public.assert_ticket_customer_role() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -3890,7 +3890,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_ticket_line() RETURNS trigger
+CREATE FUNCTION public.assert_ticket_line() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -3973,7 +3973,7 @@ BEGIN
 
     SELECT deal.picked_offer, deal.vendor_discount, deal.store_discount
     INTO picked, vendor_off, store_off
-    FROM public.stall_quantity_deal(NEW.item_id, NEW.quantity, NEW.price_minor) AS deal;
+    FROM public.quantity_deal(NEW.item_id, NEW.quantity, NEW.price_minor) AS deal;
 
     IF NOT FOUND THEN
         picked := NULL;
@@ -3992,7 +3992,7 @@ BEGIN
         NEW.line_discount_reason := NULL;
     ELSE
         IF NEW.line_discount_kind = 'percent' THEN
-            NEW.line_discount_minor := public.stall_half_up(net, NEW.line_discount_value);
+            NEW.line_discount_minor := public.half_up(net, NEW.line_discount_value);
         ELSE
             NEW.line_discount_minor := NEW.line_discount_value;
         END IF;
@@ -4024,7 +4024,7 @@ $$;
 
 -- The three kinds have one shape each, come only from the functions above,
 -- never go below zero for the vendor, and are never voided.
-CREATE FUNCTION public.stall_assert_unclaimed() RETURNS trigger
+CREATE FUNCTION public.assert_unclaimed() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4066,7 +4066,7 @@ BEGIN
           AND line.subledger_type = 'vendor' AND line.subledger_ref = NEW.source_reference
           AND ((role.role = 'vendor_payable' AND line.debit_minor = total AND line.credit_minor = 0)
                OR (role.role = 'unclaimed_property_payable' AND line.credit_minor = total AND line.debit_minor = 0));
-        IF line_count <> 2 OR shaped <> 2 OR total < 1 OR public.stall_vendor_open_payable(NEW.source_reference::uuid) <> 0 THEN
+        IF line_count <> 2 OR shaped <> 2 OR total < 1 OR public.vendor_open_payable(NEW.source_reference::uuid) <> 0 THEN
             RAISE EXCEPTION 'a move to unclaimed money takes exactly what the store owes'
                 USING ERRCODE = '23514';
         END IF;
@@ -4081,7 +4081,7 @@ BEGIN
             AND line.subledger_type = 'vendor' AND line.subledger_ref = NEW.source_reference)
            OR (role.role = COALESCE(other_role, role.role) AND role.role IN ('cash', 'bank')
                AND line.credit_minor = total AND line.debit_minor = 0 AND line.subledger_type IS NULL));
-    IF line_count <> 2 OR shaped <> 2 OR total < 1 OR public.stall_vendor_unclaimed(NEW.source_reference::uuid) < 0 THEN
+    IF line_count <> 2 OR shaped <> 2 OR total < 1 OR public.vendor_unclaimed(NEW.source_reference::uuid) < 0 THEN
         RAISE EXCEPTION 'unclaimed money is paid out only up to what is held'
             USING ERRCODE = '23514';
     END IF;
@@ -4097,7 +4097,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_vendor_extension_role() RETURNS trigger
+CREATE FUNCTION public.assert_vendor_extension_role() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4117,7 +4117,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_vendor_memo() RETURNS trigger
+CREATE FUNCTION public.assert_vendor_memo() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4139,7 +4139,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_vendor_role_person() RETURNS trigger
+CREATE FUNCTION public.assert_vendor_role_person() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4164,7 +4164,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_wait_list_open_email() RETURNS trigger
+CREATE FUNCTION public.assert_wait_list_open_email() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4172,12 +4172,12 @@ BEGIN
     IF NEW.status NOT IN ('waiting', 'contacted') THEN
         RETURN NEW;
     END IF;
-    PERFORM public.stall_assert_wait_list_party_required(NEW.party_id);
+    PERFORM public.assert_wait_list_party_required(NEW.party_id);
     RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_wait_list_party(p_party_id uuid) RETURNS void
+CREATE FUNCTION public.assert_wait_list_party(p_party_id uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4190,21 +4190,21 @@ BEGIN
     ) THEN
         RETURN;
     END IF;
-    PERFORM public.stall_assert_wait_list_party_required(p_party_id);
+    PERFORM public.assert_wait_list_party_required(p_party_id);
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_wait_list_party_contacts() RETURNS trigger
+CREATE FUNCTION public.assert_wait_list_party_contacts() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
 BEGIN
-    PERFORM public.stall_assert_wait_list_party(COALESCE(NEW.party_id, OLD.party_id));
+    PERFORM public.assert_wait_list_party(COALESCE(NEW.party_id, OLD.party_id));
     RETURN NULL;
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_wait_list_party_required(p_party_id uuid) RETURNS void
+CREATE FUNCTION public.assert_wait_list_party_required(p_party_id uuid) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4212,12 +4212,12 @@ DECLARE
     wait_email text;
     wait_phone text;
 BEGIN
-    wait_phone := public.stall_party_primary_phone(p_party_id);
+    wait_phone := public.party_primary_phone(p_party_id);
     IF wait_phone IS NULL OR btrim(wait_phone) = '' THEN
         RAISE EXCEPTION 'Enter a phone for the wait list.'
             USING ERRCODE = '23514';
     END IF;
-    wait_email := public.stall_party_primary_email(p_party_id);
+    wait_email := public.party_primary_email(p_party_id);
     IF wait_email IS NULL OR btrim(wait_email) = '' THEN
         RAISE EXCEPTION 'Enter an email for the wait list.'
             USING ERRCODE = '23514';
@@ -4228,7 +4228,7 @@ BEGIN
         FROM public.wait_list AS other
         WHERE other.party_id IS DISTINCT FROM p_party_id
           AND other.status = ANY (ARRAY['waiting'::text, 'contacted'::text])
-          AND lower(public.stall_party_primary_email(other.party_id)) = lower(wait_email)
+          AND lower(public.party_primary_email(other.party_id)) = lower(wait_email)
     ) THEN
         RAISE EXCEPTION 'That email is already on the wait list.'
             USING ERRCODE = '23505';
@@ -4236,7 +4236,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_assert_wait_list_role() RETURNS trigger
+CREATE FUNCTION public.assert_wait_list_role() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -4262,7 +4262,7 @@ $$;
 -- later is paid ahead and held for the vendor until its period arrives. The
 -- start can be no earlier than the first day of the current rent period.
 -- Returns the journal that took the money.
-CREATE FUNCTION public.stall_assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) RETURNS uuid
+CREATE FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4293,7 +4293,7 @@ BEGIN
         RAISE EXCEPTION 'Choose the day the booth starts.'
             USING ERRCODE = '22023';
     END IF;
-    earliest := public.stall_rent_period_start(today);
+    earliest := public.rent_period_start(today);
     IF start_on < earliest THEN
         RAISE EXCEPTION 'The start date can''t be before %.', to_char(earliest, 'MM-DD-YYYY')
             USING ERRCODE = '23514';
@@ -4313,31 +4313,31 @@ BEGIN
     VALUES (target_booth, target_vendor, start_on, end_on)
     RETURNING id INTO stay;
     INSERT INTO public.assignment_rent (assignment_id, amount_minor) VALUES (stay, rate);
-    first_period := public.stall_rent_period_start(start_on);
-    due := public.stall_rent_quote(stay, first_period);
+    first_period := public.rent_period_start(start_on);
+    due := public.rent_quote(stay, first_period);
     total := COALESCE(cash_minor, 0) + COALESCE(card_minor, 0) + COALESCE(checks_minor, 0);
     IF total <> due THEN
-        RAISE EXCEPTION 'Take % to assign this booth.', public.stall_money_text(due)
+        RAISE EXCEPTION 'Take % to assign this booth.', public.money_text(due)
             USING ERRCODE = '23514';
     END IF;
     IF first_period <= earliest THEN
-        PERFORM public.stall_post_rent_charge(stay, first_period, today);
-        RETURN public.stall_post_lines(
+        PERFORM public.post_rent_charge(stay, first_period, today);
+        RETURN public.post_lines(
             'rent-payment:' || receipt, today, 'rent_payment', receipt, 'Rent receipt',
-            public.stall_tender_lines(cash_minor, card_minor, checks_minor, false)
-                || public.stall_line('booth_rent_receivable', 0, due, 'assignment', stay::text)
+            public.tender_lines(cash_minor, card_minor, checks_minor, false)
+                || public.posting_line('booth_rent_receivable', 0, due, 'assignment', stay::text)
         );
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'rent-advance:' || stay::text, today, 'rent_advance', stay::text,
         'Rent paid ahead for Booth ' || code,
-        public.stall_tender_lines(cash_minor, card_minor, checks_minor, false)
-            || public.stall_line('rent_paid_in_advance', 0, due, 'assignment', stay::text)
+        public.tender_lines(cash_minor, card_minor, checks_minor, false)
+            || public.posting_line('rent_paid_in_advance', 0, due, 'assignment', stay::text)
     );
 END;
 $$;
 
-CREATE FUNCTION public.stall_assign_payout_run_no() RETURNS trigger
+CREATE FUNCTION public.assign_payout_run_no() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4358,7 +4358,7 @@ END;
 $$;
 
 -- Open rent per assignment, for the rent roll, payments and statements.
-CREATE FUNCTION public.stall_assignment_open_rent(target_assignment uuid) RETURNS bigint
+CREATE FUNCTION public.assignment_open_rent(target_assignment uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4370,7 +4370,7 @@ CREATE FUNCTION public.stall_assignment_open_rent(target_assignment uuid) RETURN
 $$;
 
 -- Whether a stay has a rent rate for a period. A stay with no rate is not billed.
-CREATE FUNCTION public.stall_assignment_rated(target_assignment uuid, period_start date) RETURNS boolean
+CREATE FUNCTION public.assignment_rated(target_assignment uuid, period_start date) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4385,14 +4385,14 @@ $$;
 
 -- D9. The Bad debts report: every write-off in the range, with who, why, and
 -- what has been taken back since.
-CREATE FUNCTION public.stall_bad_debts(from_date date, to_date date) RETURNS TABLE(journal_id uuid, posting_date date, vendor_id uuid, vendor text, booth text, kind text, amount_minor bigint, recovered_minor bigint, reason text, who text)
+CREATE FUNCTION public.bad_debts(from_date date, to_date date) RETURNS TABLE(journal_id uuid, posting_date date, vendor_id uuid, vendor text, booth text, kind text, amount_minor bigint, recovered_minor bigint, reason text, who text)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT listed.journal_id, listed.posting_date, vendor.id, vendor.name, listed.booth, listed.kind,
            listed.amount_minor, listed.recovered_minor, listed.reason, listed.who
     FROM public.vendors AS vendor
-    CROSS JOIN LATERAL public.stall_vendor_write_offs(vendor.id) AS listed
+    CROSS JOIN LATERAL public.vendor_write_offs(vendor.id) AS listed
     WHERE listed.posting_date BETWEEN from_date AND to_date
     ORDER BY listed.posting_date, vendor.name, listed.booth NULLS LAST
 $$;
@@ -4400,7 +4400,7 @@ $$;
 -- T6 (audit 2026-11-27). A sale paid the wrong booth: the database moves that
 -- piece's vendor share (its price less discount and the store's take) from
 -- the vendor the sale paid to the one who should have been paid, once.
-CREATE FUNCTION public.stall_booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) RETURNS uuid
+CREATE FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4442,11 +4442,11 @@ BEGIN
         RAISE EXCEPTION 'That item was already moved to another booth.'
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'booth-correction:' || reference, on_date, 'booth_correction', reference, 'Wrong booth',
         jsonb_build_array(
-            public.stall_line('vendor_payable', share, 0, 'vendor', from_vendor::text),
-            public.stall_line('vendor_payable', 0, share, 'vendor', to_vendor::text)
+            public.posting_line('vendor_payable', share, 0, 'vendor', from_vendor::text),
+            public.posting_line('vendor_payable', 0, share, 'vendor', to_vendor::text)
         )
     );
 END;
@@ -4455,7 +4455,7 @@ $$;
 -- What assigning a booth would take now, before anything is written: the
 -- first rent at the stay's rate (the given rent, or the booth's asking rent),
 -- the first period, and whether it is paid ahead of that period.
-CREATE FUNCTION public.stall_booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) RETURNS TABLE(due_minor bigint, first_period date, period_end date, paid_ahead boolean)
+CREATE FUNCTION public.booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) RETURNS TABLE(due_minor bigint, first_period date, period_end date, paid_ahead boolean)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4471,7 +4471,7 @@ BEGIN
         RAISE EXCEPTION 'Choose the day the booth starts.'
             USING ERRCODE = '22023';
     END IF;
-    earliest := public.stall_rent_period_start(today);
+    earliest := public.rent_period_start(today);
     IF start_on < earliest THEN
         RAISE EXCEPTION 'The start date can''t be before %.', to_char(earliest, 'MM-DD-YYYY')
             USING ERRCODE = '23514';
@@ -4487,9 +4487,9 @@ BEGIN
         RAISE EXCEPTION 'Set the rent for this booth first.'
             USING ERRCODE = '23514';
     END IF;
-    first_period := public.stall_rent_period_start(start_on);
-    period_end := public.stall_rent_period_end(first_period);
-    due_minor := public.stall_rent_prorated(rate, first_period, start_on);
+    first_period := public.rent_period_start(start_on);
+    period_end := public.rent_period_end(first_period);
+    due_minor := public.rent_prorated(rate, first_period, start_on);
     paid_ahead := first_period > earliest;
     RETURN NEXT;
 END;
@@ -4498,7 +4498,7 @@ $$;
 -- The store's business date: today on the store's own clock. Every rule that
 -- asks what day it is calls this one function, so the store has exactly one
 -- answer. One statement sees one date, even across midnight.
-CREATE FUNCTION public.stall_business_date() RETURNS date
+CREATE FUNCTION public.business_date() RETURNS date
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4519,7 +4519,7 @@ $$;
 -- Cancelling a reservation before it starts: the money paid ahead is given
 -- back (refund) or kept by the store (keep), with a reason. The stay never
 -- begins. Returns the journal.
-CREATE FUNCTION public.stall_cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) RETURNS uuid
+CREATE FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4540,7 +4540,7 @@ BEGIN
         RAISE EXCEPTION 'That booth has already started. End it instead.'
             USING ERRCODE = '23514';
     END IF;
-    held := public.stall_rent_paid_ahead(target_assignment);
+    held := public.rent_paid_ahead(target_assignment);
     IF held < 1 THEN
         RAISE EXCEPTION 'There is no reservation to cancel.'
             USING ERRCODE = '23514';
@@ -4551,26 +4551,26 @@ BEGIN
     END IF;
     IF outcome = 'refund' THEN
         IF COALESCE(cash_minor, 0) + COALESCE(card_minor, 0) + COALESCE(checks_minor, 0) <> held THEN
-            RAISE EXCEPTION 'Give back %.', public.stall_money_text(held)
+            RAISE EXCEPTION 'Give back %.', public.money_text(held)
                 USING ERRCODE = '23514';
         END IF;
-        lines := jsonb_build_array(public.stall_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text))
-            || public.stall_tender_lines(cash_minor, card_minor, checks_minor, true);
+        lines := jsonb_build_array(public.posting_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text))
+            || public.tender_lines(cash_minor, card_minor, checks_minor, true);
     ELSIF outcome = 'keep' THEN
         IF COALESCE(cash_minor, 0) + COALESCE(card_minor, 0) + COALESCE(checks_minor, 0) <> 0 THEN
             RAISE EXCEPTION 'Nothing is handed back when the store keeps the reservation.'
                 USING ERRCODE = '23514';
         END IF;
         lines := jsonb_build_array(
-            public.stall_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text),
-            public.stall_line('forfeited_reservation_income', 0, held)
+            public.posting_line('rent_paid_in_advance', held, 0, 'assignment', target_assignment::text),
+            public.posting_line('forfeited_reservation_income', 0, held)
         );
     ELSE
         RAISE EXCEPTION 'Choose to refund or keep the reservation.'
             USING ERRCODE = '22023';
     END IF;
     UPDATE public.booth_assignments SET cancelled_on = today WHERE id = target_assignment;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'rent-advance-' || outcome || ':' || target_assignment::text, today, 'rent_advance', target_assignment::text,
         CASE WHEN outcome = 'refund' THEN 'Reservation refunded. ' ELSE 'Reservation kept. ' END || btrim(reason),
         lines
@@ -4578,7 +4578,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_cash_round_delta(exact_cents bigint, step integer) RETURNS bigint
+CREATE FUNCTION public.cash_round_delta(exact_cents bigint, step integer) RETURNS bigint
     LANGUAGE sql IMMUTABLE STRICT
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4594,7 +4594,7 @@ $$;
 -- the Close out vendor page. A lower count names one of the store's reasons
 -- that this person may use. A higher count records Added more, or Found when
 -- the piece had been marked missing or counted out by hand.
-CREATE FUNCTION public.stall_change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) RETURNS integer
+CREATE FUNCTION public.change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4664,7 +4664,7 @@ BEGIN
         ) THEN
             why := 'found';
         END IF;
-        RETURN public.stall_count_item(target, new_count - piece.quantity, why, NULL, NULL, who_kind, btrim(who));
+        RETURN public.count_item(target, new_count - piece.quantity, why, NULL, NULL, who_kind, btrim(who));
     END IF;
     SELECT quantity_reason.id, quantity_reason.active, quantity_reason.vendor_may, quantity_reason.staff_may INTO chosen
     FROM public.quantity_reasons AS quantity_reason
@@ -4685,13 +4685,13 @@ BEGIN
             held, CASE WHEN held = 1 THEN 'is' ELSE 'are' END
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_count_item(target, new_count - piece.quantity, 'by_hand', NULL, chosen.id, who_kind, btrim(who));
+    RETURN public.count_item(target, new_count - piece.quantity, 'by_hand', NULL, chosen.id, who_kind, btrim(who));
 END;
 $$;
 
 -- Rent charged at the desk: a person chooses the stay and the period; the
 -- database dates it and computes it. A period that has not started is refused.
-CREATE FUNCTION public.stall_charge_rent(target_assignment uuid, period_start date) RETURNS uuid
+CREATE FUNCTION public.charge_rent(target_assignment uuid, period_start date) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -4699,22 +4699,22 @@ DECLARE
     today date;
     on_date date;
 BEGIN
-    today := public.stall_business_date();
+    today := public.business_date();
     IF period_start IS NULL OR period_start > today THEN
         RAISE EXCEPTION 'That month has not started yet.'
             USING ERRCODE = '23514';
     END IF;
-    on_date := public.stall_rent_charge_date(target_assignment, period_start);
+    on_date := public.rent_charge_date(target_assignment, period_start);
     IF on_date IS NULL THEN
         RAISE EXCEPTION 'a rent charge requires an assignment'
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_post_rent_charge(target_assignment, period_start, on_date);
+    RETURN public.post_rent_charge(target_assignment, period_start, on_date);
 END;
 $$;
 
 -- However a sign-off is written, it is the store's rule that decides it.
-CREATE FUNCTION public.stall_check_sign_off() RETURNS trigger
+CREATE FUNCTION public.check_sign_off() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4723,7 +4723,7 @@ DECLARE
 BEGIN
     NEW.written_xid := pg_current_xact_id();
     NEW.signed_at := clock_timestamp();
-    IF NOT public.stall_sign_off_needed(NEW.action, NEW.actor_account, NEW.actor_username, NEW.amount) THEN
+    IF NOT public.sign_off_needed(NEW.action, NEW.actor_account, NEW.actor_username, NEW.amount) THEN
         IF NEW.signer_account IS NOT NULL THEN
             RAISE EXCEPTION 'a second person is not needed for that'
                 USING ERRCODE = '23514';
@@ -4749,7 +4749,7 @@ $$;
 
 -- At payout: take what the vendor owes back out of what the store owes them.
 -- The run (or a single payout's reference) names the entry, once per vendor.
-CREATE FUNCTION public.stall_clawback_apply(target_vendor uuid, run_ref text, on_date date) RETURNS uuid
+CREATE FUNCTION public.clawback_apply(target_vendor uuid, run_ref text, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -4766,17 +4766,17 @@ BEGIN
     END IF;
     -- Exclusive: the two balances cannot move between reading and posting.
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    amount := public.stall_clawback_due(target_vendor);
+    amount := public.clawback_due(target_vendor);
     IF amount < 1 THEN
         RAISE EXCEPTION 'There is no clawback to take out of this payout.'
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'clawback_apply:' || run_ref || ':' || target_vendor::text, on_date, 'clawback_apply',
         run_ref || ':' || target_vendor::text, 'Apply clawback',
         jsonb_build_array(
-            public.stall_line('vendor_payable', amount, 0, 'vendor', target_vendor::text),
-            public.stall_line('vendor_receivable', 0, amount, 'vendor', target_vendor::text)
+            public.posting_line('vendor_payable', amount, 0, 'vendor', target_vendor::text),
+            public.posting_line('vendor_receivable', 0, amount, 'vendor', target_vendor::text)
         )
     );
 END;
@@ -4785,16 +4785,16 @@ $_$;
 -- T5 (audit 2026-11-27). Clawbacks: the database works out and posts them.
 -- What a vendor owes back that can come out of what the store owes them: the
 -- smaller of the two.
-CREATE FUNCTION public.stall_clawback_due(target_vendor uuid) RETURNS bigint
+CREATE FUNCTION public.clawback_due(target_vendor uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT GREATEST(LEAST(public.stall_vendor_open_payable(target_vendor), public.stall_vendor_open_clawback(target_vendor)), 0)::bigint
+    SELECT GREATEST(LEAST(public.vendor_open_payable(target_vendor), public.vendor_open_clawback(target_vendor)), 0)::bigint
 $$;
 
 -- Before a sale is voided: what each vendor was credited on it, less what the
 -- store still owes them, becomes owed back. Returns how many vendors that was.
-CREATE FUNCTION public.stall_clawback_reclass(sale_journal uuid, on_date date) RETURNS integer
+CREATE FUNCTION public.clawback_reclass(sale_journal uuid, on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4825,14 +4825,14 @@ BEGIN
         ORDER BY line.subledger_ref
     LOOP
         PERFORM pg_advisory_xact_lock(87401, hashtext(credited.vendor_ref));
-        shortfall := credited.amount - GREATEST(public.stall_vendor_open_payable(credited.vendor_ref::uuid), 0);
+        shortfall := credited.amount - GREATEST(public.vendor_open_payable(credited.vendor_ref::uuid), 0);
         IF shortfall > 0 THEN
-            PERFORM public.stall_post_lines(
+            PERFORM public.post_lines(
                 'clawback_reclass:' || sale_journal::text || ':' || credited.vendor_ref, on_date, 'clawback_reclass',
                 sale_journal::text || ':' || credited.vendor_ref, 'Clawback after payout',
                 jsonb_build_array(
-                    public.stall_line('vendor_receivable', shortfall, 0, 'vendor', credited.vendor_ref),
-                    public.stall_line('vendor_payable', 0, shortfall, 'vendor', credited.vendor_ref)
+                    public.posting_line('vendor_receivable', shortfall, 0, 'vendor', credited.vendor_ref),
+                    public.posting_line('vendor_payable', 0, shortfall, 'vendor', credited.vendor_ref)
                 )
             );
             done := done + 1;
@@ -4842,7 +4842,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_close_quiet_period(closed_period uuid) RETURNS void
+CREATE FUNCTION public.close_quiet_period(closed_period uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4878,7 +4878,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    PERFORM public.stall_reject_earlier_open_period(period_book, period_start);
+    PERFORM public.reject_earlier_open_period(period_book, period_start);
 
     IF EXISTS (
         SELECT 1
@@ -4937,7 +4937,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_commission_for(item uuid, unit_price bigint, on_date date) RETURNS integer
+CREATE FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) RETURNS integer
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5022,7 +5022,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) RETURNS void
+CREATE FUNCTION public.confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -5105,7 +5105,7 @@ BEGIN
         step,
         current_price,
         proposed,
-        public.stall_business_date()
+        public.business_date()
     );
 
     UPDATE public.markdown_proposals
@@ -5115,8 +5115,8 @@ END;
 $$;
 
 -- Writes the change row and the new count together. Not granted to the app:
--- only the database's ending functions and stall_change_item_quantity call it.
-CREATE FUNCTION public.stall_count_item(target uuid, change integer, why text, journal uuid, reason uuid DEFAULT NULL::uuid, who_kind text DEFAULT 'system'::text, who text DEFAULT NULL::text) RETURNS integer
+-- only the database's ending functions and change_item_quantity call it.
+CREATE FUNCTION public.count_item(target uuid, change integer, why text, journal uuid, reason uuid DEFAULT NULL::uuid, who_kind text DEFAULT 'system'::text, who text DEFAULT NULL::text) RETURNS integer
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5147,7 +5147,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_csv_field(value text) RETURNS text
+CREATE FUNCTION public.csv_field(value text) RETURNS text
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5160,7 +5160,7 @@ $$;
 
 -- Ending a booth sets its last day. The month it ends in stays full rent; no
 -- journal is posted.
-CREATE FUNCTION public.stall_end_booth(target_assignment uuid, end_on date) RETURNS void
+CREATE FUNCTION public.end_booth(target_assignment uuid, end_on date) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5193,14 +5193,14 @@ $$;
 
 -- The last day an item counts as expiring soon: the same window for the
 -- owner's report and the vendor's page.
-CREATE FUNCTION public.stall_expiring_soon_until() RETURNS date
+CREATE FUNCTION public.expiring_soon_until() RETURNS date
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT public.stall_business_date() + 14
+    SELECT public.business_date() + 14
 $$;
 
-CREATE FUNCTION public.stall_export_file_hash(system text, from_date date, to_date date) RETURNS text
+CREATE FUNCTION public.export_file_hash(system text, from_date date, to_date date) RETURNS text
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5210,7 +5210,7 @@ DECLARE
 BEGIN
     FOR row IN
         SELECT line
-        FROM public.stall_export_journal_csv(system, from_date, to_date) AS line
+        FROM public.export_journal_csv(system, from_date, to_date) AS line
     LOOP
         body := body || row || E'\n';
     END LOOP;
@@ -5219,7 +5219,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_export_journal_csv(system text, from_date date, to_date date, tax_rate text DEFAULT 'Tax Exempt'::text) RETURNS SETOF text
+CREATE FUNCTION public.export_journal_csv(system text, from_date date, to_date date, tax_rate text DEFAULT 'Tax Exempt'::text) RETURNS SETOF text
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5260,7 +5260,7 @@ BEGIN
             ON role.account_id = account.id
         LEFT JOIN public.export_accounts AS mapped
             ON mapped.role = role.role
-           AND mapped.system = stall_export_journal_csv.system
+           AND mapped.system = export_journal_csv.system
         WHERE line.posting_date >= from_date
           AND line.posting_date <= to_date
           AND mapped.external_code IS NULL
@@ -5278,11 +5278,11 @@ BEGIN
     RETURN QUERY
     SELECT
         CASE
-            WHEN stall_export_journal_csv.system = 'quickbooks' THEN
-                public.stall_csv_field(line.journal_no::text)
-                || ',' || public.stall_csv_field(to_char(line.posting_date, 'MM/DD/YYYY'))
-                || ',' || public.stall_csv_field(mapped.external_code)
-                || ',' || public.stall_csv_field(
+            WHEN export_journal_csv.system = 'quickbooks' THEN
+                public.csv_field(line.journal_no::text)
+                || ',' || public.csv_field(to_char(line.posting_date, 'MM/DD/YYYY'))
+                || ',' || public.csv_field(mapped.external_code)
+                || ',' || public.csv_field(
                     CASE
                         WHEN line.debit_minor > 0 THEN to_char(
                             line.debit_minor::numeric / (10::numeric ^ book.currency_scale),
@@ -5294,7 +5294,7 @@ BEGIN
                         ELSE ''
                     END
                 )
-                || ',' || public.stall_csv_field(
+                || ',' || public.csv_field(
                     CASE
                         WHEN line.credit_minor > 0 THEN to_char(
                             line.credit_minor::numeric / (10::numeric ^ book.currency_scale),
@@ -5306,8 +5306,8 @@ BEGIN
                         ELSE ''
                     END
                 )
-                || ',' || public.stall_csv_field(line.posting_key || ' ' || line.description)
-                || ',' || public.stall_csv_field(
+                || ',' || public.csv_field(line.posting_key || ' ' || line.description)
+                || ',' || public.csv_field(
                     CASE
                         WHEN line.subledger_type = 'vendor' THEN vendor.name
                         WHEN line.subledger_type = 'assignment' THEN stay_vendor.name || ' (' || booth.name || ')'
@@ -5315,12 +5315,12 @@ BEGIN
                     END
                 )
             ELSE
-                public.stall_csv_field(line.posting_key)
-                || ',' || public.stall_csv_field(to_char(line.posting_date, 'YYYY-MM-DD'))
-                || ',' || public.stall_csv_field(line.description)
-                || ',' || public.stall_csv_field(mapped.external_code)
-                || ',' || public.stall_csv_field(tax_rate)
-                || ',' || public.stall_csv_field(
+                public.csv_field(line.posting_key)
+                || ',' || public.csv_field(to_char(line.posting_date, 'YYYY-MM-DD'))
+                || ',' || public.csv_field(line.description)
+                || ',' || public.csv_field(mapped.external_code)
+                || ',' || public.csv_field(tax_rate)
+                || ',' || public.csv_field(
                     to_char(
                         CASE
                             WHEN line.debit_minor > 0 THEN line.debit_minor::numeric
@@ -5347,7 +5347,7 @@ BEGIN
         ON role.account_id = account.id
     JOIN public.export_accounts AS mapped
         ON mapped.role = role.role
-       AND mapped.system = stall_export_journal_csv.system
+       AND mapped.system = export_journal_csv.system
     LEFT JOIN public.vendors AS vendor
         ON line.subledger_type = 'vendor'
        AND vendor.id = line.subledger_ref::uuid
@@ -5364,7 +5364,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_export_tie_delta(system text, from_date date, to_date date) RETURNS bigint
+CREATE FUNCTION public.export_tie_delta(system text, from_date date, to_date date) RETURNS bigint
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5396,7 +5396,7 @@ BEGIN
     END IF;
 
     PERFORM line
-    FROM public.stall_export_journal_csv(system, from_date, to_date) AS line;
+    FROM public.export_journal_csv(system, from_date, to_date) AS line;
 
     SELECT COALESCE(sum(line.debit_minor), 0), COALESCE(sum(line.credit_minor), 0)
     INTO ledger_debit, ledger_credit
@@ -5499,7 +5499,7 @@ BEGIN
         JOIN public.chart_roles AS role ON role.account_id = account.id
         JOIN public.export_accounts AS mapped
             ON mapped.role = role.role
-           AND mapped.system = stall_export_tie_delta.system
+           AND mapped.system = export_tie_delta.system
         WHERE journal.posting_date >= from_date
           AND journal.posting_date <= to_date
           AND NOT EXISTS (
@@ -5523,7 +5523,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_capabilities_stock() RETURNS trigger
+CREATE FUNCTION public.guard_capabilities_stock() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5544,7 +5544,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_commission_rule() RETURNS trigger
+CREATE FUNCTION public.guard_commission_rule() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5572,7 +5572,7 @@ $$;
 
 -- A piece that turns up after its vendor has left is set aside and held for
 -- them (decision 19). It is already at a count of zero, so nothing sells it.
-CREATE FUNCTION public.stall_guard_held_piece() RETURNS trigger
+CREATE FUNCTION public.guard_held_piece() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5608,7 +5608,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_item_placement() RETURNS trigger
+CREATE FUNCTION public.guard_item_placement() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5643,7 +5643,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     IF NEW.placement = 'booth' AND (TG_OP = 'INSERT' OR OLD.placement IS DISTINCT FROM 'booth') THEN
-        today := public.stall_business_date();
+        today := public.business_date();
         IF NOT EXISTS (
             SELECT 1
             FROM public.booth_assignments AS assignment
@@ -5666,7 +5666,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_markdown_step() RETURNS trigger
+CREATE FUNCTION public.guard_markdown_step() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5687,7 +5687,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_period_export() RETURNS trigger
+CREATE FUNCTION public.guard_period_export() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5695,7 +5695,7 @@ BEGIN
     IF NEW.status IS DISTINCT FROM 'closed' OR OLD.status IS NOT DISTINCT FROM 'closed' THEN
         RETURN NEW;
     END IF;
-    PERFORM public.stall_refuse_export_tie(NEW.starts_on, NEW.ends_on);
+    PERFORM public.refuse_export_tie(NEW.starts_on, NEW.ends_on);
 
     RETURN NEW;
 END;
@@ -5703,7 +5703,7 @@ $$;
 
 -- The store's reasons are data. At least one stays switched on, and a reason
 -- the history uses is never deleted.
-CREATE FUNCTION public.stall_guard_quantity_reason() RETURNS trigger
+CREATE FUNCTION public.guard_quantity_reason() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -5730,7 +5730,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_shop_capabilities() RETURNS trigger
+CREATE FUNCTION public.guard_shop_capabilities() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5743,7 +5743,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_guard_vendor_letter_copy() RETURNS trigger
+CREATE FUNCTION public.guard_vendor_letter_copy() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5767,14 +5767,14 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_half_up(amount bigint, bps bigint) RETURNS bigint
+CREATE FUNCTION public.half_up(amount bigint, bps bigint) RETURNS bigint
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT (amount * bps + 5000) / 10000;
 $$;
 
-CREATE FUNCTION public.stall_item_tax_exempt(p_item_id uuid) RETURNS boolean
+CREATE FUNCTION public.item_tax_exempt(p_item_id uuid) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5787,7 +5787,7 @@ $$;
 -- Late fees due on a day: each rent period still unpaid takes a fee each time
 -- grace passes, through the end of the period. The first fee in a period uses
 -- the first amount, each later one the next amount. Grace 0 is one fee a day.
-CREATE FUNCTION public.stall_late_fees_due(today date) RETURNS TABLE(assignment_id uuid, period_start date, ordinal integer, fee_date date, amount_minor bigint)
+CREATE FUNCTION public.late_fees_due(today date) RETURNS TABLE(assignment_id uuid, period_start date, ordinal integer, fee_date date, amount_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -5819,7 +5819,7 @@ CREATE FUNCTION public.stall_late_fees_due(today date) RETURNS TABLE(assignment_
         SELECT stay, sum(credit_minor) AS credit FROM moves GROUP BY stay
     ), charges AS (
         SELECT moves.stay,
-               public.stall_rent_period_of(substring(moves.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$')) AS period,
+               public.rent_period_of(substring(moves.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$')) AS period,
                sum(moves.debit_minor) OVER (PARTITION BY moves.stay ORDER BY moves.posting_date, moves.journal_no) AS running,
                moves.debit_minor
         FROM moves
@@ -5841,7 +5841,7 @@ CREATE FUNCTION public.stall_late_fees_due(today date) RETURNS TABLE(assignment_
         CROSS JOIN policy
         CROSS JOIN LATERAL generate_series(
             unpaid.period + policy.grace,
-            LEAST(today, public.stall_rent_period_end(unpaid.period)),
+            LEAST(today, public.rent_period_end(unpaid.period)),
             make_interval(days => GREATEST(policy.grace, 1))
         ) WITH ORDINALITY AS slot(on_day, ordinal)
         WHERE unpaid.period >= policy.effective
@@ -5854,20 +5854,20 @@ CREATE FUNCTION public.stall_late_fees_due(today date) RETURNS TABLE(assignment_
         SELECT 1
         FROM public.journals AS posted
         WHERE posted.posting_key = 'late-fee:' || slots.stay::text || ':'
-                  || public.stall_rent_charge_suffix(slots.period) || ':' || slots.ordinal::text
+                  || public.rent_charge_suffix(slots.period) || ':' || slots.ordinal::text
           AND NOT posted.is_reversal
     )
     ORDER BY slots.stay, slots.period, slots.ordinal
 $_$;
 
-CREATE FUNCTION public.stall_line(role text, debit bigint, credit bigint, kind text DEFAULT NULL::text, ref text DEFAULT NULL::text) RETURNS jsonb
+CREATE FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text DEFAULT NULL::text, ref text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT jsonb_build_object('role', role, 'debit', debit, 'credit', credit, 'subledger_type', kind, 'subledger_ref', ref)
 $$;
 
-CREATE FUNCTION public.stall_line_discount(ticket uuid, item uuid, kind text, value bigint) RETURNS bigint
+CREATE FUNCTION public.line_discount(ticket uuid, item uuid, kind text, value bigint) RETURNS bigint
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5884,7 +5884,7 @@ BEGIN
         RETURN 0;
     END IF;
     IF kind = 'percent' THEN
-        SELECT public.stall_half_up(
+        SELECT public.half_up(
             line.price_minor * line.quantity
                 - line.line_discount_minor
                 - line.offer_discount_minor
@@ -5938,7 +5938,7 @@ END;
 $$;
 
 -- The live journal that holds a posting key, if any.
-CREATE FUNCTION public.stall_live_journal(key text) RETURNS uuid
+CREATE FUNCTION public.live_journal(key text) RETURNS uuid
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -5951,7 +5951,7 @@ CREATE FUNCTION public.stall_live_journal(key text) RETURNS uuid
     LIMIT 1
 $$;
 
-CREATE FUNCTION public.stall_lock_vendor_of_line() RETURNS trigger
+CREATE FUNCTION public.lock_vendor_of_line() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -5974,12 +5974,12 @@ $$;
 
 -- The mall-wide sale's discount on a line worth `extended`, on that day, when
 -- the sale is absorbed by `absorbed` ('vendor' or 'mall'); zero otherwise.
-CREATE FUNCTION public.stall_mall_sale_off(extended bigint, on_date date, absorbed text) RETURNS bigint
+CREATE FUNCTION public.mall_sale_off(extended bigint, on_date date, absorbed text) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT COALESCE((
-        SELECT public.stall_half_up(extended, sale.percent_bps)
+        SELECT public.half_up(extended, sale.percent_bps)
         FROM public.mall_sales AS sale
         WHERE sale.starts_on <= on_date
           AND sale.ends_on >= on_date
@@ -5989,7 +5989,7 @@ CREATE FUNCTION public.stall_mall_sale_off(extended bigint, on_date date, absorb
     ), 0)::bigint
 $$;
 
-CREATE FUNCTION public.stall_mint_register_snaps(p_session_id uuid, p_ticket_id uuid) RETURNS SETOF text
+CREATE FUNCTION public.mint_register_snaps(p_session_id uuid, p_ticket_id uuid) RETURNS SETOF text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -6041,7 +6041,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    business := public.stall_business_date();
+    business := public.business_date();
 
     SELECT count(*)::integer INTO waiting_count
     FROM public.register_snaps AS snap
@@ -6052,7 +6052,7 @@ BEGIN
     mismatch := waiting_count IS DISTINCT FROM line_count
         OR EXISTS (
             SELECT 1
-            FROM public.stall_ticket_quote(p_ticket_id) AS quote
+            FROM public.ticket_quote(p_ticket_id) AS quote
             WHERE NOT EXISTS (
                   SELECT 1
                   FROM public.register_snaps AS snap
@@ -6091,7 +6091,7 @@ BEGIN
                quote.discount_minor,
                quote.store_discount_minor,
                quote.tax_minor
-        FROM public.stall_ticket_quote(p_ticket_id) AS quote
+        FROM public.ticket_quote(p_ticket_id) AS quote
         ORDER BY quote.line_no
     LOOP
         line_discount := ticket_line.discount_minor;
@@ -6148,9 +6148,9 @@ $$;
 -- count), so the piece must be tagged, still counted, and the owner alone
 -- posts it, with a note of what happened. The database finds the piece and its
 -- vendor, works out the share from the rate it keeps, and posts the journal
--- and its missed_sales row itself. stall_apply_missed_sale still checks the
+-- and its missed_sales row itself. apply_missed_sale still checks the
 -- lines and takes the piece off the count, as a second line of defense.
-CREATE FUNCTION public.stall_missed_sale_quote(tag_code text, price bigint) RETURNS TABLE(item_id uuid, vendor_id uuid, vendor_name text, description text, share_minor bigint)
+CREATE FUNCTION public.missed_sale_quote(tag_code text, price bigint) RETURNS TABLE(item_id uuid, vendor_id uuid, vendor_name text, description text, share_minor bigint)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -6190,7 +6190,7 @@ BEGIN
     vendor_id := piece_row.seller;
     vendor_name := piece_row.seller_name;
     description := piece_row.said;
-    share_minor := price - public.stall_half_up(price, piece_row.rate);
+    share_minor := price - public.half_up(price, piece_row.rate);
     IF share_minor IS NULL OR share_minor < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
@@ -6199,7 +6199,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_money_text(amount_minor bigint) RETURNS text
+CREATE FUNCTION public.money_text(amount_minor bigint) RETURNS text
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -6210,7 +6210,7 @@ $_$;
 
 -- Moves everything the store owes the vendor to unclaimed money. Owner only,
 -- with a reason, once nothing has moved on it for the dormancy days.
-CREATE FUNCTION public.stall_move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -6222,7 +6222,7 @@ DECLARE
     ordinal bigint;
     posted uuid;
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     IF said = '' THEN
         RAISE EXCEPTION 'Say why the store cannot pay them.'
             USING ERRCODE = '23514';
@@ -6237,8 +6237,8 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := public.stall_business_date();
-    SELECT * INTO unpaid FROM public.stall_vendor_unpaid(target_vendor);
+    today := public.business_date();
+    SELECT * INTO unpaid FROM public.vendor_unpaid(target_vendor);
     IF unpaid.owed_minor <= 0 THEN
         RAISE EXCEPTION 'The store owes % nothing.', seller
             USING ERRCODE = '23514';
@@ -6248,12 +6248,12 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     SELECT count(*) INTO ordinal FROM public.journals WHERE source_type = 'payable_to_unclaimed' AND source_reference = target_vendor::text;
-    posted := public.stall_post_lines(
+    posted := public.post_lines(
         'payable_to_unclaimed:' || target_vendor::text || ':' || ordinal, today, 'payable_to_unclaimed', target_vendor::text,
         'Moved to unclaimed money: ' || said,
         jsonb_build_array(
-            public.stall_line('vendor_payable', unpaid.owed_minor, 0, 'vendor', target_vendor::text),
-            public.stall_line('unclaimed_property_payable', 0, unpaid.owed_minor, 'vendor', target_vendor::text)
+            public.posting_line('vendor_payable', unpaid.owed_minor, 0, 'vendor', target_vendor::text),
+            public.posting_line('unclaimed_property_payable', 0, unpaid.owed_minor, 'vendor', target_vendor::text)
         )
     );
     INSERT INTO public.unclaimed_events (journal_id, vendor_id, kind, reason, owner_account, owner_username)
@@ -6262,14 +6262,14 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_organization_display_name(legal_name text, dba_name text DEFAULT NULL::text) RETURNS text
+CREATE FUNCTION public.organization_display_name(legal_name text, dba_name text DEFAULT NULL::text) RETURNS text
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'pg_catalog', 'public'
     AS $$
     SELECT COALESCE(NULLIF(btrim(dba_name), ''), btrim(legal_name));
 $$;
 
-CREATE FUNCTION public.stall_override_attempts(who text, addr text DEFAULT ''::text) RETURNS integer
+CREATE FUNCTION public.override_attempts(who text, addr text DEFAULT ''::text) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
@@ -6287,7 +6287,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_override_clear(who text) RETURNS void
+CREATE FUNCTION public.override_clear(who text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
@@ -6299,7 +6299,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_override_record(who text, addr text DEFAULT ''::text) RETURNS void
+CREATE FUNCTION public.override_record(who text, addr text DEFAULT ''::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $_$
@@ -6314,7 +6314,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_pack_checksum(run uuid) RETURNS text
+CREATE FUNCTION public.pack_checksum(run uuid) RETURNS text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -6346,7 +6346,7 @@ CREATE FUNCTION public.stall_pack_checksum(run uuid) RETURNS text
     );
 $$;
 
-CREATE FUNCTION public.stall_pack_checksum_frozen(run uuid) RETURNS text
+CREATE FUNCTION public.pack_checksum_frozen(run uuid) RETURNS text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -6378,74 +6378,74 @@ CREATE FUNCTION public.stall_pack_checksum_frozen(run uuid) RETURNS text
     );
 $$;
 
-CREATE FUNCTION public.stall_pack_run_id() RETURNS uuid
+CREATE FUNCTION public.pack_run_id() RETURNS uuid
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $_$
     SELECT CASE
-        WHEN current_setting('stall.pack_run', true) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        THEN current_setting('stall.pack_run', true)::uuid
+        WHEN current_setting('pc2.pack_run', true) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        THEN current_setting('pc2.pack_run', true)::uuid
         ELSE NULL
     END
 $_$;
 
-CREATE FUNCTION public.stall_pack_runs() RETURNS TABLE(id uuid, sales_from date, sales_to date, rent_month date, posting_date date)
+CREATE FUNCTION public.pack_runs() RETURNS TABLE(id uuid, sales_from date, sales_to date, rent_month date, posting_date date)
     LANGUAGE sql
     AS $_$
     SELECT run.id, run.sales_from, run.sales_to, run.rent_month, run.posting_date
     FROM public.payout_runs AS run
-    WHERE public.stall_pack_run_id() IS NULL
-       OR run.id = public.stall_pack_run_id()
+    WHERE public.pack_run_id() IS NULL
+       OR run.id = public.pack_run_id()
     UNION ALL
     SELECT
         '00000000-0000-0000-0000-000000000000'::uuid,
         CASE
-            WHEN current_setting('stall.pack_from', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            THEN current_setting('stall.pack_from', true)::date
+            WHEN current_setting('pc2.pack_from', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            THEN current_setting('pc2.pack_from', true)::date
         END,
         CASE
-            WHEN current_setting('stall.pack_to', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            THEN current_setting('stall.pack_to', true)::date
+            WHEN current_setting('pc2.pack_to', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            THEN current_setting('pc2.pack_to', true)::date
         END,
         CASE
-            WHEN current_setting('stall.pack_rent', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            THEN current_setting('stall.pack_rent', true)::date
+            WHEN current_setting('pc2.pack_rent', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            THEN current_setting('pc2.pack_rent', true)::date
         END,
         CASE
-            WHEN current_setting('stall.pack_posting', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-            THEN current_setting('stall.pack_posting', true)::date
+            WHEN current_setting('pc2.pack_posting', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            THEN current_setting('pc2.pack_posting', true)::date
         END
-    WHERE current_setting('stall.pack_from', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-      AND current_setting('stall.pack_to', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-      AND current_setting('stall.pack_posting', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-      AND public.stall_pack_run_id() IS NULL;
+    WHERE current_setting('pc2.pack_from', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      AND current_setting('pc2.pack_to', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      AND current_setting('pc2.pack_posting', true) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      AND public.pack_run_id() IS NULL;
 $_$;
 
-CREATE FUNCTION public.stall_pack_vendor_id() RETURNS uuid
+CREATE FUNCTION public.pack_vendor_id() RETURNS uuid
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $_$
     SELECT CASE
-        WHEN current_setting('stall.pack_vendor', true) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        THEN current_setting('stall.pack_vendor', true)::uuid
+        WHEN current_setting('pc2.pack_vendor', true) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        THEN current_setting('pc2.pack_vendor', true)::uuid
         ELSE NULL
     END
 $_$;
 
-CREATE FUNCTION public.stall_party_display_name(target_party uuid) RETURNS text
+CREATE FUNCTION public.party_display_name(target_party uuid) RETURNS text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'public'
     AS $$
     SELECT COALESCE(
-        (SELECT public.stall_person_display_name(p.first_name, p.last_name, p.display_name)
+        (SELECT public.person_display_name(p.first_name, p.last_name, p.display_name)
          FROM public.persons p WHERE p.party_id = target_party),
-        (SELECT public.stall_organization_display_name(o.legal_name, o.dba_name)
+        (SELECT public.organization_display_name(o.legal_name, o.dba_name)
          FROM public.organizations o WHERE o.party_id = target_party),
         ''
     );
 $$;
 
-CREATE FUNCTION public.stall_party_primary_email(target_party uuid) RETURNS text
+CREATE FUNCTION public.party_primary_email(target_party uuid) RETURNS text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -6457,7 +6457,7 @@ CREATE FUNCTION public.stall_party_primary_email(target_party uuid) RETURNS text
     LIMIT 1;
 $$;
 
-CREATE FUNCTION public.stall_party_primary_phone(target_party uuid) RETURNS text
+CREATE FUNCTION public.party_primary_phone(target_party uuid) RETURNS text
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -6469,17 +6469,17 @@ CREATE FUNCTION public.stall_party_primary_phone(target_party uuid) RETURNS text
     LIMIT 1;
 $$;
 
-CREATE FUNCTION public.stall_rent_charge_suffix(period_start date) RETURNS text
+CREATE FUNCTION public.rent_charge_suffix(period_start date) RETURNS text
     LANGUAGE sql STABLE
     AS $$
     SELECT CASE
-        WHEN public.stall_rent_cycle_day() = 1 THEN to_char(period_start, 'YYYY-MM')
+        WHEN public.rent_cycle_day() = 1 THEN to_char(period_start, 'YYYY-MM')
         ELSE to_char(period_start, 'YYYY-MM-DD')
     END
 $$;
 
 -- The rent period a rent charge or late fee key names, from its suffix.
-CREATE FUNCTION public.stall_rent_period_of(suffix text) RETURNS date
+CREATE FUNCTION public.rent_period_of(suffix text) RETURNS date
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -6493,15 +6493,15 @@ BEGIN
     ELSE
         RETURN NULL;
     END IF;
-    IF public.stall_rent_charge_suffix(named) <> suffix
-       OR public.stall_rent_period_start(named) <> named THEN
+    IF public.rent_charge_suffix(named) <> suffix
+       OR public.rent_period_start(named) <> named THEN
         RETURN NULL;
     END IF;
     RETURN named;
 END;
 $_$;
 
-CREATE FUNCTION public.stall_rent_period_start(on_date date) RETURNS date
+CREATE FUNCTION public.rent_period_start(on_date date) RETURNS date
     LANGUAGE plpgsql STABLE
     AS $$
 DECLARE
@@ -6509,7 +6509,7 @@ DECLARE
     month_start date;
     anchor date;
 BEGIN
-    cycle_day := public.stall_rent_cycle_day();
+    cycle_day := public.rent_cycle_day();
     IF cycle_day = 1 THEN
         RETURN date_trunc('month', on_date)::date;
     END IF;
@@ -6526,7 +6526,7 @@ $$;
 -- A period the assignment starts in after its first day is prorated from the
 -- start date, rounded down toward zero in the vendor's favor. A period it
 -- ends in is charged in full.
-CREATE FUNCTION public.stall_rent_quote(target_assignment uuid, period_start date) RETURNS bigint
+CREATE FUNCTION public.rent_quote(target_assignment uuid, period_start date) RETURNS bigint
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -6539,7 +6539,7 @@ BEGIN
         RAISE EXCEPTION 'a rent quote names an assignment and a rent period'
             USING ERRCODE = '22023';
     END IF;
-    IF public.stall_rent_period_start(period_start) <> period_start THEN
+    IF public.rent_period_start(period_start) <> period_start THEN
         RAISE EXCEPTION 'a rent period starts on the rent cycle day'
             USING ERRCODE = '22023';
     END IF;
@@ -6551,7 +6551,7 @@ BEGIN
         RAISE EXCEPTION 'a rent charge requires an assignment'
             USING ERRCODE = '23514';
     END IF;
-    period_end := public.stall_rent_period_end(period_start);
+    period_end := public.rent_period_end(period_start);
     IF stay.cancelled_on IS NOT NULL THEN
         RAISE EXCEPTION 'a cancelled reservation is not charged'
             USING ERRCODE = '23514';
@@ -6571,18 +6571,18 @@ BEGIN
         RAISE EXCEPTION 'a rent charge requires the booth rate from the assignment'
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_rent_prorated(rate_minor, period_start, stay.starts_on);
+    RETURN public.rent_prorated(rate_minor, period_start, stay.starts_on);
 END;
 $$;
 
-CREATE FUNCTION public.stall_vendor_balances(target uuid) RETURNS TABLE(rent_minor bigint, clawback_minor bigint, payable_minor bigint, deposit_minor bigint)
+CREATE FUNCTION public.vendor_balances(target uuid) RETURNS TABLE(rent_minor bigint, clawback_minor bigint, payable_minor bigint, deposit_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT public.stall_vendor_open_rent(target),
-           public.stall_vendor_open_clawback(target),
-           public.stall_vendor_open_payable(target),
-           public.stall_vendor_deposit_held(target)
+    SELECT public.vendor_open_rent(target),
+           public.vendor_open_clawback(target),
+           public.vendor_open_payable(target),
+           public.vendor_deposit_held(target)
 $$;
 
 CREATE TABLE public.booth_assignments (
@@ -6790,12 +6790,12 @@ CREATE VIEW public.payout_missing_rent AS
     assignment.id AS assignment_id,
     (series.period_start)::date AS month_start,
     GREATEST((series.period_start)::date, assignment.starts_on) AS posting_date,
-    public.stall_rent_quote(assignment.id, (series.period_start)::date) AS amount
-   FROM ((public.stall_pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
-     JOIN public.booth_assignments assignment ON (((public.stall_pack_vendor_id() IS NULL) OR (assignment.vendor_id = public.stall_pack_vendor_id()))))
-     JOIN LATERAL generate_series((public.stall_rent_period_start(assignment.starts_on))::timestamp without time zone, (public.stall_rent_period_start(LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date)))::timestamp without time zone, '1 mon'::interval) series(period_start) ON ((assignment.starts_on <= LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date))))
+    public.rent_quote(assignment.id, (series.period_start)::date) AS amount
+   FROM ((public.pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
+     JOIN public.booth_assignments assignment ON (((public.pack_vendor_id() IS NULL) OR (assignment.vendor_id = public.pack_vendor_id()))))
+     JOIN LATERAL generate_series((public.rent_period_start(assignment.starts_on))::timestamp without time zone, (public.rent_period_start(LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date)))::timestamp without time zone, '1 mon'::interval) series(period_start) ON ((assignment.starts_on <= LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date))))
   WHERE (( SELECT mall.booth_rentals_enabled
-           FROM public.mall) AND (assignment.cancelled_on IS NULL) AND public.stall_assignment_rated(assignment.id, (series.period_start)::date) AND (public.stall_live_journal(((('rent-charge:'::text || (assignment.id)::text) || ':'::text) || public.stall_rent_charge_suffix((series.period_start)::date))) IS NULL));
+           FROM public.mall) AND (assignment.cancelled_on IS NULL) AND public.assignment_rated(assignment.id, (series.period_start)::date) AND (public.live_journal(((('rent-charge:'::text || (assignment.id)::text) || ':'::text) || public.rent_charge_suffix((series.period_start)::date))) IS NULL));
 
 CREATE TABLE public.payout_run_journals (
     run_id uuid NOT NULL,
@@ -6838,13 +6838,13 @@ CREATE VIEW public.payout_pack_sales AS
     sale.tax_minor,
     sale.discount_minor,
     sale.quantity
-   FROM (((public.stall_pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
+   FROM (((public.pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
      JOIN public.journals journal ON (((journal.posting_date >= run.sales_from) AND (journal.posting_date <= run.sales_to) AND (journal.source_type = 'sale'::text) AND (NOT journal.is_reversal))))
      JOIN public.sale_lines sale ON ((sale.journal_id = journal.id)))
      JOIN public.items item ON ((item.id = sale.item_id)))
   WHERE ((NOT (EXISTS ( SELECT 1
            FROM public.payout_run_journals link
-          WHERE ((link.run_id = run.id) AND (link.journal_id = journal.id))))) AND (journal.posting_key !~~ (('settlement:'::text || (run.id)::text) || ':%'::text)) AND (journal.posting_key !~~ (('disbursement:'::text || (run.id)::text) || ':%'::text)) AND ((public.stall_pack_vendor_id() IS NULL) OR (item.vendor_id = public.stall_pack_vendor_id())));
+          WHERE ((link.run_id = run.id) AND (link.journal_id = journal.id))))) AND (journal.posting_key !~~ (('settlement:'::text || (run.id)::text) || ':%'::text)) AND (journal.posting_key !~~ (('disbursement:'::text || (run.id)::text) || ':%'::text)) AND ((public.pack_vendor_id() IS NULL) OR (item.vendor_id = public.pack_vendor_id())));
 
 CREATE TABLE public.vendors (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -6891,14 +6891,14 @@ CREATE VIEW public.payout_pack AS
             vendor.code,
             vendor.name,
             vendor.payout_mode AS mode
-           FROM (public.stall_pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
+           FROM (public.pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
              JOIN public.vendors vendor ON (((vendor.active OR (EXISTS ( SELECT 1
-                   FROM public.stall_vendor_balances(vendor.id) open(rent_minor, clawback_minor, payable_minor, deposit_minor)
-                  WHERE ((open.rent_minor <> 0) OR (open.clawback_minor <> 0) OR (open.payable_minor <> 0) OR (open.deposit_minor <> 0))))) AND ((public.stall_pack_vendor_id() IS NULL) OR (vendor.id = public.stall_pack_vendor_id())))))
+                   FROM public.vendor_balances(vendor.id) open(rent_minor, clawback_minor, payable_minor, deposit_minor)
+                  WHERE ((open.rent_minor <> 0) OR (open.clawback_minor <> 0) OR (open.payable_minor <> 0) OR (open.deposit_minor <> 0))))) AND ((public.pack_vendor_id() IS NULL) OR (vendor.id = public.pack_vendor_id())))))
         ), own AS (
          SELECT run.id AS run_id,
             journal.id AS journal_id
-           FROM (public.stall_pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
+           FROM (public.pack_runs() run(id, sales_from, sales_to, rent_month, posting_date)
              JOIN public.journals journal ON (((journal.posting_key ~~ (('settlement:'::text || (run.id)::text) || ':%'::text)) OR (journal.posting_key ~~ (('disbursement:'::text || (run.id)::text) || ':%'::text)))))
         UNION
          SELECT link.run_id,
@@ -6936,7 +6936,7 @@ CREATE VIEW public.payout_pack AS
             params.vendor_id,
             COALESCE(sum((line.debit_minor - line.credit_minor)), (0)::numeric) AS total_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE (journal.posting_date < params.sales_from)), (0)::numeric) AS before_minor,
-            COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_of("substring"(journal.posting_key, '^rent-charge:[0-9a-f-]{36}:(.+)$'::text)) = params.rent_month))), (0)::numeric) AS month_minor,
+            COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.rent_period_of("substring"(journal.posting_key, '^rent-charge:[0-9a-f-]{36}:(.+)$'::text)) = params.rent_month))), (0)::numeric) AS month_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'rent_payment'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS paid_minor,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.source_type = 'settlement'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS settlement_minor
            FROM (((params
@@ -6970,7 +6970,7 @@ CREATE VIEW public.payout_pack AS
             params.vendor_id,
             COALESCE(sum((line.debit_minor - line.credit_minor)), (0)::numeric) AS total_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE (journal.posting_date < params.sales_from)), (0)::numeric) AS before_minor,
-            COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.stall_rent_period_of("substring"(journal.posting_key, '^rent-charge:[0-9a-f-]{36}:(.+)$'::text)) = params.rent_month))), (0)::numeric) AS month_minor
+            COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'rent_charge'::text) AND (public.rent_period_of("substring"(journal.posting_key, '^rent-charge:[0-9a-f-]{36}:(.+)$'::text)) = params.rent_month))), (0)::numeric) AS month_minor
            FROM ((((params
              JOIN public.payout_run_journals link ON (((link.run_id = params.run_id) AND (link.role = 'rent_charge'::text))))
              JOIN public.journals journal ON ((journal.id = link.journal_id)))
@@ -7074,32 +7074,32 @@ CREATE VIEW public.payout_pack AS
           ORDER BY booth.code
          LIMIT 1) spot ON (true));
 
-CREATE FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
+CREATE FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
 DECLARE
     preview_id uuid := '00000000-0000-0000-0000-000000000000';
 BEGIN
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_from', window_from::text, true);
-    PERFORM set_config('stall.pack_to', window_to::text, true);
-    PERFORM set_config('stall.pack_rent', COALESCE(window_rent::text, ''), true);
-    PERFORM set_config('stall.pack_posting', window_posting::text, true);
+    PERFORM set_config('pc2.pack_run', '', true);
+    PERFORM set_config('pc2.pack_vendor', '', true);
+    PERFORM set_config('pc2.pack_from', window_from::text, true);
+    PERFORM set_config('pc2.pack_to', window_to::text, true);
+    PERFORM set_config('pc2.pack_rent', COALESCE(window_rent::text, ''), true);
+    PERFORM set_config('pc2.pack_posting', window_posting::text, true);
     RETURN QUERY
         SELECT *
         FROM payout_pack
         WHERE run_id = COALESCE(target_run, preview_id);
-    PERFORM set_config('stall.pack_from', '', true);
-    PERFORM set_config('stall.pack_to', '', true);
-    PERFORM set_config('stall.pack_rent', '', true);
-    PERFORM set_config('stall.pack_posting', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_run', '', true);
+    PERFORM set_config('pc2.pack_from', '', true);
+    PERFORM set_config('pc2.pack_to', '', true);
+    PERFORM set_config('pc2.pack_rent', '', true);
+    PERFORM set_config('pc2.pack_posting', '', true);
+    PERFORM set_config('pc2.pack_vendor', '', true);
+    PERFORM set_config('pc2.pack_run', '', true);
 END;
 $$;
 
-CREATE FUNCTION public.stall_payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
+CREATE FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -7109,27 +7109,27 @@ BEGIN
         RAISE EXCEPTION 'a payout quote needs a vendor'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', target_vendor::text, true);
-    PERFORM set_config('stall.pack_from', window_from::text, true);
-    PERFORM set_config('stall.pack_to', window_to::text, true);
-    PERFORM set_config('stall.pack_rent', COALESCE(window_rent::text, ''), true);
-    PERFORM set_config('stall.pack_posting', window_posting::text, true);
+    PERFORM set_config('pc2.pack_run', '', true);
+    PERFORM set_config('pc2.pack_vendor', target_vendor::text, true);
+    PERFORM set_config('pc2.pack_from', window_from::text, true);
+    PERFORM set_config('pc2.pack_to', window_to::text, true);
+    PERFORM set_config('pc2.pack_rent', COALESCE(window_rent::text, ''), true);
+    PERFORM set_config('pc2.pack_posting', window_posting::text, true);
     RETURN QUERY
         SELECT *
         FROM payout_pack
         WHERE run_id = preview_id
           AND vendor_id = target_vendor;
-    PERFORM set_config('stall.pack_from', '', true);
-    PERFORM set_config('stall.pack_to', '', true);
-    PERFORM set_config('stall.pack_rent', '', true);
-    PERFORM set_config('stall.pack_posting', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
-    PERFORM set_config('stall.pack_run', '', true);
+    PERFORM set_config('pc2.pack_from', '', true);
+    PERFORM set_config('pc2.pack_to', '', true);
+    PERFORM set_config('pc2.pack_rent', '', true);
+    PERFORM set_config('pc2.pack_posting', '', true);
+    PERFORM set_config('pc2.pack_vendor', '', true);
+    PERFORM set_config('pc2.pack_run', '', true);
 END;
 $$;
 
-CREATE FUNCTION public.stall_payout_run_quote(target_run uuid, target_vendor uuid) RETURNS SETOF public.payout_pack
+CREATE FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -7137,19 +7137,19 @@ BEGIN
         RAISE EXCEPTION 'a payout run quote needs a run and a vendor'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM set_config('stall.pack_run', target_run::text, true);
-    PERFORM set_config('stall.pack_vendor', target_vendor::text, true);
+    PERFORM set_config('pc2.pack_run', target_run::text, true);
+    PERFORM set_config('pc2.pack_vendor', target_vendor::text, true);
     RETURN QUERY
         SELECT *
         FROM payout_pack
         WHERE run_id = target_run
           AND vendor_id = target_vendor;
-    PERFORM set_config('stall.pack_run', '', true);
-    PERFORM set_config('stall.pack_vendor', '', true);
+    PERFORM set_config('pc2.pack_run', '', true);
+    PERFORM set_config('pc2.pack_vendor', '', true);
 END;
 $$;
 
-CREATE FUNCTION public.stall_person_display_name(first_name text, last_name text, display_name text DEFAULT NULL::text) RETURNS text
+CREATE FUNCTION public.person_display_name(first_name text, last_name text, display_name text DEFAULT NULL::text) RETURNS text
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7161,7 +7161,7 @@ CREATE FUNCTION public.stall_person_display_name(first_name text, last_name text
 $$;
 
 -- A charge for an extra (electricity, a sign) on one stay. The amount is typed.
-CREATE FUNCTION public.stall_post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) RETURNS uuid
+CREATE FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7180,23 +7180,23 @@ BEGIN
     END IF;
     -- One stay, one day, one reference: the same words can be used again on
     -- another booth or another day, and a double click posts once.
-    IF public.stall_live_journal('booth-charge:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference))) IS NOT NULL THEN
+    IF public.live_journal('booth-charge:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference))) IS NOT NULL THEN
         RAISE EXCEPTION 'That charge is already posted today.'
             USING ERRCODE = '23505';
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'booth-charge:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
         on_date, 'booth_charge', btrim(reference), 'Booth charge: ' || btrim(reference),
         jsonb_build_array(
-            public.stall_line('booth_rent_receivable', amount, 0, 'assignment', target_assignment::text),
-            public.stall_line('booth_other_revenue', 0, amount)
+            public.posting_line('booth_rent_receivable', amount, 0, 'assignment', target_assignment::text),
+            public.posting_line('booth_other_revenue', 0, amount)
         )
     );
 END;
 $$;
 
 -- A booth deposit taken in cash, or returned in cash, on one stay.
-CREATE FUNCTION public.stall_post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) RETURNS uuid
+CREATE FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7213,7 +7213,7 @@ BEGIN
         RAISE EXCEPTION 'Choose a booth.'
             USING ERRCODE = '23514';
     END IF;
-    IF public.stall_live_journal(
+    IF public.live_journal(
         CASE WHEN releasing THEN 'booth-deposit-release:' ELSE 'booth-deposit:' END
             || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference))
     ) IS NOT NULL THEN
@@ -7221,27 +7221,27 @@ BEGIN
             USING ERRCODE = '23505';
     END IF;
     IF releasing THEN
-        RETURN public.stall_post_lines(
+        RETURN public.post_lines(
             'booth-deposit-release:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
             on_date, 'booth_deposit', btrim(reference), 'Booth deposit returned: ' || btrim(reference),
             jsonb_build_array(
-                public.stall_line('booth_deposit_held', amount, 0, 'assignment', target_assignment::text),
-                public.stall_line('cash', 0, amount)
+                public.posting_line('booth_deposit_held', amount, 0, 'assignment', target_assignment::text),
+                public.posting_line('cash', 0, amount)
             )
         );
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'booth-deposit:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
         on_date, 'booth_deposit', btrim(reference), 'Booth deposit: ' || btrim(reference),
         jsonb_build_array(
-            public.stall_line('cash', amount, 0),
-            public.stall_line('booth_deposit_held', 0, amount, 'assignment', target_assignment::text)
+            public.posting_line('cash', amount, 0),
+            public.posting_line('booth_deposit_held', 0, amount, 'assignment', target_assignment::text)
         )
     );
 END;
 $$;
 
-CREATE FUNCTION public.stall_post_late_fees(today date) RETURNS integer
+CREATE FUNCTION public.post_late_fees(today date) RETURNS integer
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7250,18 +7250,18 @@ DECLARE
     posted integer := 0;
     suffix text;
 BEGIN
-    FOR fee IN SELECT * FROM public.stall_late_fees_due(today)
+    FOR fee IN SELECT * FROM public.late_fees_due(today)
     LOOP
-        suffix := public.stall_rent_charge_suffix(fee.period_start) || ':' || fee.ordinal::text;
-        PERFORM public.stall_post_lines(
+        suffix := public.rent_charge_suffix(fee.period_start) || ':' || fee.ordinal::text;
+        PERFORM public.post_lines(
             'late-fee:' || fee.assignment_id::text || ':' || suffix,
             fee.fee_date,
             'late_fee',
             fee.assignment_id::text || ':' || suffix,
             'Late fee',
             jsonb_build_array(
-                public.stall_line('booth_rent_receivable', fee.amount_minor, 0, 'assignment', fee.assignment_id::text),
-                public.stall_line('late_fee_income', 0, fee.amount_minor)
+                public.posting_line('booth_rent_receivable', fee.amount_minor, 0, 'assignment', fee.assignment_id::text),
+                public.posting_line('late_fee_income', 0, fee.amount_minor)
             )
         );
         posted := posted + 1;
@@ -7278,7 +7278,7 @@ $$;
 -- amount from database facts. The assert triggers stay as a second defense.
 -- Writes one balanced journal on the mall book. Lines are
 -- [{role, debit, credit, subledger_type, subledger_ref}].
-CREATE FUNCTION public.stall_post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) RETURNS uuid
+CREATE FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7346,7 +7346,7 @@ END;
 $$;
 
 -- The form token makes a second press of the button return the same journal.
-CREATE FUNCTION public.stall_post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -7355,7 +7355,7 @@ DECLARE
     quoted record;
     posted uuid;
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     IF what = '' THEN
         RAISE EXCEPTION 'Say what happened.'
             USING ERRCODE = '23514';
@@ -7370,12 +7370,12 @@ BEGIN
     IF posted IS NOT NULL THEN
         RETURN posted;
     END IF;
-    SELECT quote.* INTO quoted FROM public.stall_missed_sale_quote(tag_code, price) AS quote;
-    posted := public.stall_post_lines(
+    SELECT quote.* INTO quoted FROM public.missed_sale_quote(tag_code, price) AS quote;
+    posted := public.post_lines(
         'missed-sale:' || token, on_date, 'missed_sale', token, 'Sold but not rung up',
         jsonb_build_array(
-            public.stall_line('operating_expense', quoted.share_minor, 0),
-            public.stall_line('vendor_payable', 0, quoted.share_minor, 'vendor', quoted.vendor_id::text)
+            public.posting_line('operating_expense', quoted.share_minor, 0),
+            public.posting_line('vendor_payable', 0, quoted.share_minor, 'vendor', quoted.vendor_id::text)
         )
     );
     INSERT INTO public.missed_sales (journal_id, vendor_id, item_id, price_minor, description, memo)
@@ -7385,7 +7385,7 @@ END;
 $_$;
 
 -- Charges one rent period on one assignment. Posting it twice returns the first.
-CREATE FUNCTION public.stall_post_rent_charge(target_assignment uuid, period_start date, on_date date) RETURNS uuid
+CREATE FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7398,9 +7398,9 @@ BEGIN
         RAISE EXCEPTION 'Enter the date of the rent charge.'
             USING ERRCODE = '22023';
     END IF;
-    amount := public.stall_rent_quote(target_assignment, period_start);
-    suffix := public.stall_rent_charge_suffix(period_start);
-    existing := public.stall_live_journal('rent-charge:' || target_assignment::text || ':' || suffix);
+    amount := public.rent_quote(target_assignment, period_start);
+    suffix := public.rent_charge_suffix(period_start);
+    existing := public.live_journal('rent-charge:' || target_assignment::text || ':' || suffix);
     IF existing IS NOT NULL THEN
         RETURN existing;
     END IF;
@@ -7408,18 +7408,18 @@ BEGIN
         RAISE EXCEPTION 'there is no rent to charge for that period'
             USING ERRCODE = '23514';
     END IF;
-    existing := public.stall_post_lines(
+    existing := public.post_lines(
         'rent-charge:' || target_assignment::text || ':' || suffix,
         on_date,
         'rent_charge',
         target_assignment::text || ':' || suffix,
         'Rent charge',
         jsonb_build_array(
-            public.stall_line('booth_rent_receivable', amount, 0, 'assignment', target_assignment::text),
-            public.stall_line('rent_revenue', 0, amount)
+            public.posting_line('booth_rent_receivable', amount, 0, 'assignment', target_assignment::text),
+            public.posting_line('rent_revenue', 0, amount)
         )
     );
-    PERFORM public.stall_apply_rent_paid_ahead(target_assignment, on_date);
+    PERFORM public.apply_rent_paid_ahead(target_assignment, on_date);
     RETURN existing;
 END;
 $$;
@@ -7428,7 +7428,7 @@ $$;
 -- decides which stays they pay.
 -- form_key is the rent form's one-time key: the same form sent again names
 -- the same posting key, so the journals' unique key refuses a second receipt.
-CREATE FUNCTION public.stall_post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text) RETURNS uuid
+CREATE FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -7454,29 +7454,29 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
     PERFORM pg_advisory_xact_lock_shared(87401, hashtext(target_vendor::text));
-    owed := public.stall_vendor_open_rent(target_vendor);
+    owed := public.vendor_open_rent(target_vendor);
     IF total > owed THEN
         RAISE EXCEPTION 'a rent receipt cannot exceed the open rent'
             USING ERRCODE = '23514';
     END IF;
     IF cash_minor > 0 THEN
-        lines := lines || public.stall_line('cash', cash_minor, 0);
+        lines := lines || public.posting_line('cash', cash_minor, 0);
     END IF;
     IF card_minor > 0 THEN
-        lines := lines || public.stall_line('card', card_minor, 0);
+        lines := lines || public.posting_line('card', card_minor, 0);
     END IF;
     IF checks_minor > 0 THEN
-        lines := lines || public.stall_line('checks', checks_minor, 0);
+        lines := lines || public.posting_line('checks', checks_minor, 0);
     END IF;
-    FOR share IN SELECT * FROM public.stall_rent_payment_split(target_vendor, total)
+    FOR share IN SELECT * FROM public.rent_payment_split(target_vendor, total)
     LOOP
-        lines := lines || public.stall_line('booth_rent_receivable', 0, share.amount_minor, 'assignment', share.assignment_id::text);
+        lines := lines || public.posting_line('booth_rent_receivable', 0, share.amount_minor, 'assignment', share.assignment_id::text);
     END LOOP;
-    RETURN public.stall_post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines);
+    RETURN public.post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines);
 END;
 $_$;
 
-CREATE FUNCTION public.stall_propose_markdowns(on_date date) RETURNS integer
+CREATE FUNCTION public.propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -7541,7 +7541,7 @@ BEGIN
             SELECT price_minor INTO original FROM public.items WHERE id = piece.id;
         END IF;
 
-        SELECT public.stall_half_up(original, 10000 - step.percent * 100)
+        SELECT public.half_up(original, 10000 - step.percent * 100)
         INTO proposed
         FROM public.markdown_steps AS step
         WHERE step.id = next_step;
@@ -7555,7 +7555,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_quantity_deal(item uuid, units integer, tag bigint) RETURNS TABLE(picked_offer uuid, vendor_discount bigint, store_discount bigint)
+CREATE FUNCTION public.quantity_deal(item uuid, units integer, tag bigint) RETURNS TABLE(picked_offer uuid, vendor_discount bigint, store_discount bigint)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7579,7 +7579,7 @@ BEGIN
         RETURN;
     END IF;
 
-    mall_day := public.stall_business_date();
+    mall_day := public.business_date();
 
     SELECT items.vendor_id INTO vendor
     FROM public.items AS items
@@ -7634,7 +7634,7 @@ $$;
 -- returned by the bank. The database finds the check, takes its amount from
 -- what was taken, and posts it once. Nothing is typed but the check number.
 -- A check the store took: a journal with a check number and checks taken in.
-CREATE FUNCTION public.stall_received_checks(wanted_number text) RETURNS TABLE(journal_id uuid, check_number text, received_on date, amount_minor bigint, said text, bounced boolean)
+CREATE FUNCTION public.received_checks(wanted_number text) RETURNS TABLE(journal_id uuid, check_number text, received_on date, amount_minor bigint, said text, bounced boolean)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7668,7 +7668,7 @@ $$;
 
 -- The nightly run: each reserved stay whose first period has arrived is charged
 -- its first rent, which the money paid ahead then pays. Returns how many.
-CREATE FUNCTION public.stall_recognize_rent_paid_in_advance(today date) RETURNS integer
+CREATE FUNCTION public.recognize_rent_paid_in_advance(today date) RETURNS integer
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7676,11 +7676,11 @@ DECLARE
     stay record;
     applied integer := 0;
 BEGIN
-    FOR stay IN SELECT * FROM public.stall_rent_paid_ahead_due(today)
+    FOR stay IN SELECT * FROM public.rent_paid_ahead_due(today)
     LOOP
-        PERFORM public.stall_post_rent_charge(stay.assignment_id, stay.first_period, stay.on_date);
-        IF public.stall_rent_paid_ahead(stay.assignment_id) > 0 THEN
-            PERFORM public.stall_apply_rent_paid_ahead(stay.assignment_id, stay.on_date);
+        PERFORM public.post_rent_charge(stay.assignment_id, stay.first_period, stay.on_date);
+        IF public.rent_paid_ahead(stay.assignment_id) > 0 THEN
+            PERFORM public.apply_rent_paid_ahead(stay.assignment_id, stay.on_date);
         END IF;
         applied := applied + 1;
     END LOOP;
@@ -7688,7 +7688,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_blank_list_name() RETURNS trigger
+CREATE FUNCTION public.refuse_blank_list_name() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7709,7 +7709,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_booth_deposit_overdraw() RETURNS trigger
+CREATE FUNCTION public.refuse_booth_deposit_overdraw() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -7748,7 +7748,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_booth_overlap() RETURNS trigger
+CREATE FUNCTION public.refuse_booth_overlap() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7771,7 +7771,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_assignment_rent_rate() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_assignment_rent_rate() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7789,7 +7789,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_booth_code() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_booth_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7805,7 +7805,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_brand_name() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_brand_name() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7821,7 +7821,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_item_barcode() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_item_barcode() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7844,7 +7844,7 @@ $$;
 -- Duplicate tag, barcode, and certificate refusals keep the cashier sentence
 -- and use a dedicated SQLSTATE so the app retries on the code, not the text.
 -- P1001 tag, P1002 barcode, P1003 stored-value number.
-CREATE FUNCTION public.stall_refuse_duplicate_item_code() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_item_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7861,7 +7861,7 @@ END;
 $$;
 
 -- Cashier-facing unique refusals: plain English (no constraint-name maps in PHP).
-CREATE FUNCTION public.stall_refuse_duplicate_list_name() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_list_name() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7907,7 +7907,7 @@ $$;
 -- A staff sign-in name is unique in the store across staff and owners
 -- (platform.owners_refuse_staff_username is the owner side, under the same
 -- advisory lock). It reads platform.owners, so it runs as the schema owner.
-CREATE FUNCTION public.stall_refuse_duplicate_staff_username() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_staff_username() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -7937,7 +7937,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_stored_value_number() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_stored_value_number() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7955,7 +7955,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_duplicate_vendor_code() RETURNS trigger
+CREATE FUNCTION public.refuse_duplicate_vendor_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -7971,7 +7971,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_export_tie(from_date date, to_date date) RETURNS void
+CREATE FUNCTION public.refuse_export_tie(from_date date, to_date date) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -7980,7 +7980,7 @@ DECLARE
     delta bigint;
 BEGIN
     FOREACH export_system IN ARRAY ARRAY['quickbooks', 'xero'] LOOP
-        delta := public.stall_export_tie_delta(export_system, from_date, to_date);
+        delta := public.export_tie_delta(export_system, from_date, to_date);
         IF delta <> 0 THEN
             RAISE EXCEPTION 'the export does not tie to the books'
                 USING ERRCODE = '23514';
@@ -7991,7 +7991,7 @@ $$;
 
 -- D11: a piece left behind after a booth ends becomes store stock, only when the
 -- owner has set a waiting time and it has passed.
-CREATE FUNCTION public.stall_refuse_keeping_left_behind(target uuid, seller uuid, seller_name text, today date) RETURNS void
+CREATE FUNCTION public.refuse_keeping_left_behind(target uuid, seller uuid, seller_name text, today date) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8045,7 +8045,7 @@ $$;
 
 -- T4 (audit 2026-11-27, closes M3). A price changed on a ticket line never
 -- goes below the item's floor, whoever changes it and however.
-CREATE FUNCTION public.stall_refuse_price_below_floor() RETURNS trigger
+CREATE FUNCTION public.refuse_price_below_floor() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8066,7 +8066,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_rent_roll() RETURNS void
+CREATE FUNCTION public.refuse_rent_roll() RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8088,7 +8088,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT COALESCE(sum(open_minor), 0) INTO roll_minor FROM public.stall_report_rent();
+    SELECT COALESCE(sum(open_minor), 0) INTO roll_minor FROM public.report_rent();
     SELECT COALESCE(sum(line.debit_minor - line.credit_minor), 0) INTO books_minor
     FROM public.journal_lines AS line
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'booth_rent_receivable';
@@ -8099,7 +8099,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_report_drift(report_minor bigint, books_minor bigint) RETURNS void
+CREATE FUNCTION public.refuse_report_drift(report_minor bigint, books_minor bigint) RETURNS void
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -8110,7 +8110,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_role_drift(role_name text) RETURNS void
+CREATE FUNCTION public.refuse_role_drift(role_name text) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8136,11 +8136,11 @@ BEGIN
     FROM public.account_balances AS balance
     JOIN public.chart_roles AS role ON role.account_id = balance.account_id
     WHERE role.role = role_name;
-    PERFORM public.stall_refuse_report_drift(from_lines, from_view);
+    PERFORM public.refuse_report_drift(from_lines, from_view);
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_stored_value() RETURNS void
+CREATE FUNCTION public.refuse_stored_value() RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8150,7 +8150,7 @@ DECLARE
     normal text;
 BEGIN
     FOR listed IN
-        SELECT kind, balance_minor FROM public.stall_report_stored_value()
+        SELECT kind, balance_minor FROM public.report_stored_value()
     LOOP
         SELECT account.normal_balance INTO normal
         FROM public.chart_roles AS role
@@ -8173,7 +8173,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_tax_drift(starts_on date, ends_on date) RETURNS void
+CREATE FUNCTION public.refuse_tax_drift(starts_on date, ends_on date) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8182,14 +8182,14 @@ DECLARE
     books_minor bigint;
 BEGIN
     SELECT COALESCE(sum(row.tax_minor), 0) INTO sheet_minor
-    FROM public.stall_sales_tax_sheet(starts_on, ends_on) AS row
+    FROM public.sales_tax_sheet(starts_on, ends_on) AS row
     WHERE row.section IN ('taxable', 'exempt', 'return', 'void', 'void_exempt');
-    books_minor := public.stall_sales_tax_collected(starts_on, ends_on);
-    PERFORM public.stall_refuse_tax_pair(sheet_minor, books_minor);
+    books_minor := public.sales_tax_collected(starts_on, ends_on);
+    PERFORM public.refuse_tax_pair(sheet_minor, books_minor);
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_tax_pair(sheet_minor bigint, books_minor bigint) RETURNS void
+CREATE FUNCTION public.refuse_tax_pair(sheet_minor bigint, books_minor bigint) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8201,7 +8201,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_refuse_ticket_discount(ticket uuid, kind text, value bigint) RETURNS void
+CREATE FUNCTION public.refuse_ticket_discount(ticket uuid, kind text, value bigint) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8232,7 +8232,7 @@ BEGIN
         WHERE line.ticket_id = ticket
         ORDER BY line.line_no
     LOOP
-        share := public.stall_line_discount(ticket, line_item, kind, value);
+        share := public.line_discount(ticket, line_item, kind, value);
         IF share < 0 OR line_off + offer_off + store_off + share > line_price THEN
             RAISE EXCEPTION 'the discount is more than the price'
                 USING ERRCODE = '23514';
@@ -8242,7 +8242,7 @@ END;
 $$;
 
 -- The signed-in owner of this store, as platform.owners knows them.
-CREATE FUNCTION public.stall_refuse_unless_owner(owner_account uuid, owner_username text) RETURNS void
+CREATE FUNCTION public.refuse_unless_owner(owner_account uuid, owner_username text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8267,7 +8267,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_register_expected_cash(target_session uuid) RETURNS bigint
+CREATE FUNCTION public.register_expected_cash(target_session uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8285,7 +8285,7 @@ CREATE FUNCTION public.stall_register_expected_cash(target_session uuid) RETURNS
     WHERE session.id = target_session;
 $$;
 
-CREATE FUNCTION public.stall_reject_assignment_rent_rate_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_assignment_rent_rate_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8295,7 +8295,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_assignment_rent_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_assignment_rent_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8319,7 +8319,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_assignment_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_assignment_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -8352,7 +8352,7 @@ BEGIN
           AND NOT posted.is_reversal
           AND posted.posting_key LIKE 'rent-charge:' || OLD.id::text || ':%'
           AND NOT EXISTS (SELECT 1 FROM public.journals AS reversal WHERE reversal.reverses_journal_id = posted.id)
-          AND public.stall_rent_period_of(substring(posted.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$'))
+          AND public.rent_period_of(substring(posted.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$'))
               > COALESCE(NEW.ends_on, 'infinity'::date)
     ) THEN
         RAISE EXCEPTION 'an assignment end cannot uncover rent already posted'
@@ -8380,7 +8380,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_reject_audit_write() RETURNS trigger
+CREATE FUNCTION public.reject_audit_write() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -8389,7 +8389,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_bad_debt_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_bad_debt_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8399,7 +8399,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_booth_place() RETURNS trigger
+CREATE FUNCTION public.reject_booth_place() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8425,7 +8425,7 @@ BEGIN
     INTO default_width, default_depth, floor_width, floor_depth
     FROM public.mall
     FOR UPDATE;
-    PERFORM public.stall_assert_booth_on_floor(
+    PERFORM public.assert_booth_on_floor(
         NEW.id, NEW.floor_id, NEW.x_ft, NEW.z_ft, NEW.width_ft, NEW.depth_ft,
         default_width, default_depth, floor_width, floor_depth
     );
@@ -8433,7 +8433,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_buy_of_store_use() RETURNS trigger
+CREATE FUNCTION public.reject_buy_of_store_use() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8450,7 +8450,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_chart_account_change() RETURNS trigger
+CREATE FUNCTION public.reject_chart_account_change() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8471,7 +8471,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_chart_account_delete() RETURNS trigger
+CREATE FUNCTION public.reject_chart_account_delete() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8484,7 +8484,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_chart_role_change() RETURNS trigger
+CREATE FUNCTION public.reject_chart_role_change() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8494,7 +8494,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_close_with_open_ticket() RETURNS trigger
+CREATE FUNCTION public.reject_close_with_open_ticket() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8526,7 +8526,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_closed_payout_window() RETURNS trigger
+CREATE FUNCTION public.reject_closed_payout_window() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8557,7 +8557,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_control_source() RETURNS trigger
+CREATE FUNCTION public.reject_control_source() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8602,7 +8602,7 @@ $$;
 
 -- A change row is history. The one update allowed is the count trigger marking
 -- it used, in the transaction that wrote it.
-CREATE FUNCTION public.stall_reject_count_row_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_count_row_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8621,7 +8621,7 @@ END;
 $$;
 
 -- Booth deposits are a store switch. Turning it off is refused while a deposit is held.
-CREATE FUNCTION public.stall_reject_deposit_switch_off() RETURNS trigger
+CREATE FUNCTION public.reject_deposit_switch_off() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8649,7 +8649,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_duplicate_disbursement_check() RETURNS trigger
+CREATE FUNCTION public.reject_duplicate_disbursement_check() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8724,7 +8724,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_duplicate_opening() RETURNS trigger
+CREATE FUNCTION public.reject_duplicate_opening() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8774,7 +8774,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_earlier_open_period(book uuid, period_start date) RETURNS void
+CREATE FUNCTION public.reject_earlier_open_period(book uuid, period_start date) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8794,7 +8794,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_floor_change() RETURNS trigger
+CREATE FUNCTION public.reject_floor_change() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8809,7 +8809,7 @@ BEGIN
         FROM public.booths
         WHERE x_ft IS NOT NULL
     LOOP
-        PERFORM public.stall_assert_booth_on_floor(
+        PERFORM public.assert_booth_on_floor(
             placed.id, placed.floor_id, placed.x_ft, placed.z_ft, placed.width_ft, placed.depth_ft,
             NEW.booth_width_ft, NEW.booth_depth_ft, NEW.floor_width_ft, NEW.floor_depth_ft
         );
@@ -8818,7 +8818,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_inactive_with_open_balance() RETURNS trigger
+CREATE FUNCTION public.reject_inactive_with_open_balance() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8831,17 +8831,17 @@ BEGIN
     PERFORM pg_advisory_xact_lock(87401, hashtext(OLD.id::text));
     SELECT string_agg(listed.sentence, ' ' ORDER BY listed.ordinality)
     INTO told
-    FROM public.stall_vendor_open_reasons(OLD.id) WITH ORDINALITY AS listed;
+    FROM public.vendor_open_reasons(OLD.id) WITH ORDINALITY AS listed;
     IF told IS NOT NULL THEN
         RAISE EXCEPTION '% can''t be made inactive yet. %', OLD.name, told
             USING ERRCODE = '23514',
-                  DETAIL = (SELECT string_agg(listed.reason, ',') FROM public.stall_vendor_open_reasons(OLD.id) AS listed);
+                  DETAIL = (SELECT string_agg(listed.reason, ',') FROM public.vendor_open_reasons(OLD.id) AS listed);
     END IF;
     RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_last_register() RETURNS trigger
+CREATE FUNCTION public.reject_last_register() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8854,7 +8854,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_live_posting_key() RETURNS trigger
+CREATE FUNCTION public.reject_live_posting_key() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8883,7 +8883,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_map_floor_delete() RETURNS trigger
+CREATE FUNCTION public.reject_map_floor_delete() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8900,7 +8900,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_map_floor_insert() RETURNS trigger
+CREATE FUNCTION public.reject_map_floor_insert() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8913,7 +8913,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_missed_sale_write() RETURNS trigger
+CREATE FUNCTION public.reject_missed_sale_write() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8923,7 +8923,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_payout_rent_month() RETURNS trigger
+CREATE FUNCTION public.reject_payout_rent_month() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -8931,7 +8931,7 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.rent_month IS NOT DISTINCT FROM OLD.rent_month THEN
         RETURN NEW;
     END IF;
-    IF NEW.rent_month IS NOT NULL AND NEW.rent_month IS DISTINCT FROM public.stall_rent_period_start(NEW.rent_month) THEN
+    IF NEW.rent_month IS NOT NULL AND NEW.rent_month IS DISTINCT FROM public.rent_period_start(NEW.rent_month) THEN
         RAISE EXCEPTION 'a payout rent month is the start of a rent period'
             USING ERRCODE = '23514';
     END IF;
@@ -8939,7 +8939,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_period_before_closed() RETURNS trigger
+CREATE FUNCTION public.reject_period_before_closed() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -8963,7 +8963,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_posted_run_line() RETURNS trigger
+CREATE FUNCTION public.reject_posted_run_line() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9042,7 +9042,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_posted_run_sale() RETURNS trigger
+CREATE FUNCTION public.reject_posted_run_sale() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9076,7 +9076,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_referenced_party_delete() RETURNS trigger
+CREATE FUNCTION public.reject_referenced_party_delete() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9108,7 +9108,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_register_check() RETURNS trigger
+CREATE FUNCTION public.reject_register_check() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9122,7 +9122,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_rent_policy() RETURNS trigger
+CREATE FUNCTION public.reject_rent_policy() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9159,7 +9159,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_run_journal_change() RETURNS trigger
+CREATE FUNCTION public.reject_run_journal_change() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9169,7 +9169,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_run_status() RETURNS trigger
+CREATE FUNCTION public.reject_run_status() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9209,7 +9209,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_second_book() RETURNS trigger
+CREATE FUNCTION public.reject_second_book() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9219,7 +9219,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_second_vendor_memo() RETURNS trigger
+CREATE FUNCTION public.reject_second_vendor_memo() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9243,7 +9243,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_session_post() RETURNS trigger
+CREATE FUNCTION public.reject_session_post() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9298,7 +9298,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_session_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_session_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $_$
@@ -9377,7 +9377,7 @@ BEGIN
 END;
 $_$;
 
-CREATE FUNCTION public.stall_reject_sign_off_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_sign_off_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9387,7 +9387,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_store_use_write() RETURNS trigger
+CREATE FUNCTION public.reject_store_use_write() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9397,7 +9397,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_stored_value_change() RETURNS trigger
+CREATE FUNCTION public.reject_stored_value_change() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9420,7 +9420,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_unclaimed_rewrite() RETURNS trigger
+CREATE FUNCTION public.reject_unclaimed_rewrite() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9430,7 +9430,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_unknown_subledger() RETURNS trigger
+CREATE FUNCTION public.reject_unknown_subledger() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -9481,7 +9481,7 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
     ELSIF NEW.subledger_type = 'ticket' THEN
-        -- A layaway deposit names its ticket; stall_assert_layaway checks that ticket.
+        -- A layaway deposit names its ticket; assert_layaway checks that ticket.
         NULL;
     ELSIF NEW.subledger_type IS NOT NULL THEN
         RAISE EXCEPTION 'that subledger type is not one the books keep'
@@ -9491,7 +9491,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_vendor_letter() RETURNS trigger
+CREATE FUNCTION public.reject_vendor_letter() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9501,7 +9501,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_reject_vendor_memo_write() RETURNS trigger
+CREATE FUNCTION public.reject_vendor_memo_write() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9515,12 +9515,12 @@ $$;
 -- first, by date and journal number, so rent is paid before the late fee that
 -- follows it. Undone journals take no part. This is the one answer the rent
 -- payment split, the rent history and the rent payments report all use.
-CREATE FUNCTION public.stall_rent_allocation(target_vendor uuid) RETURNS TABLE(assignment_id uuid, charge_journal uuid, payment_journal uuid, amount_minor bigint)
+CREATE FUNCTION public.rent_allocation(target_vendor uuid) RETURNS TABLE(assignment_id uuid, charge_journal uuid, payment_journal uuid, amount_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH live AS (
-        SELECT * FROM public.stall_vendor_rent_moves(target_vendor) WHERE NOT undone
+        SELECT * FROM public.vendor_rent_moves(target_vendor) WHERE NOT undone
     ), charges AS (
         SELECT assignment_id, journal_id, debit_minor AS amount,
                sum(debit_minor) OVER (PARTITION BY assignment_id ORDER BY posting_date, journal_no, journal_id) AS upto
@@ -9543,19 +9543,19 @@ $$;
 
 -- The rent book: one row for each stay in each rent period that touches the
 -- days asked for, and one row for each empty booth with an asking rate.
-CREATE FUNCTION public.stall_rent_book(from_date date, to_date date) RETURNS TABLE(assignment_id uuid, booth_id uuid, booth_code text, booth_name text, vendor_id uuid, vendor_name text, starts_on date, ends_on date, period_start date, period_suffix text, quote_minor bigint, charge_journal uuid, charge_minor bigint, chargeable boolean, charge_date date, open_minor bigint)
+CREATE FUNCTION public.rent_book(from_date date, to_date date) RETURNS TABLE(assignment_id uuid, booth_id uuid, booth_code text, booth_name text, vendor_id uuid, vendor_name text, starts_on date, ends_on date, period_start date, period_suffix text, quote_minor bigint, charge_journal uuid, charge_minor bigint, chargeable boolean, charge_date date, open_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH today AS (
-        SELECT public.stall_business_date() AS day, mall.booth_rentals_enabled AS renting
+        SELECT public.business_date() AS day, mall.booth_rentals_enabled AS renting
         FROM public.mall
     ), stays AS (
         SELECT stay.*, period.start::date AS period_start
         FROM public.booth_assignments AS stay
         CROSS JOIN LATERAL generate_series(
-            public.stall_rent_period_start(GREATEST(from_date, stay.starts_on))::timestamp,
-            public.stall_rent_period_start(LEAST(to_date, COALESCE(stay.ends_on, to_date)))::timestamp,
+            public.rent_period_start(GREATEST(from_date, stay.starts_on))::timestamp,
+            public.rent_period_start(LEAST(to_date, COALESCE(stay.ends_on, to_date)))::timestamp,
             interval '1 month'
         ) AS period(start)
         WHERE stay.starts_on <= to_date
@@ -9563,11 +9563,11 @@ CREATE FUNCTION public.stall_rent_book(from_date date, to_date date) RETURNS TAB
           AND (stay.ends_on IS NULL OR stay.ends_on >= from_date)
     ), priced AS (
         SELECT stays.*,
-               public.stall_rent_charge_suffix(stays.period_start) AS suffix,
-               CASE WHEN public.stall_assignment_rated(stays.id, stays.period_start)
-                    THEN public.stall_rent_quote(stays.id, stays.period_start) END AS quote,
-               public.stall_live_journal(
-                   'rent-charge:' || stays.id::text || ':' || public.stall_rent_charge_suffix(stays.period_start)
+               public.rent_charge_suffix(stays.period_start) AS suffix,
+               CASE WHEN public.assignment_rated(stays.id, stays.period_start)
+                    THEN public.rent_quote(stays.id, stays.period_start) END AS quote,
+               public.live_journal(
+                   'rent-charge:' || stays.id::text || ':' || public.rent_charge_suffix(stays.period_start)
                ) AS charged
         FROM stays
     )
@@ -9576,8 +9576,8 @@ CREATE FUNCTION public.stall_rent_book(from_date date, to_date date) RETURNS TAB
            priced.charged, posted.debit_total_minor,
            (today.renting AND priced.quote IS NOT NULL AND priced.quote > 0 AND priced.charged IS NULL
                AND priced.period_start <= today.day),
-           public.stall_rent_charge_date(priced.id, priced.period_start),
-           public.stall_assignment_open_rent(priced.id)
+           public.rent_charge_date(priced.id, priced.period_start),
+           public.assignment_open_rent(priced.id)
     FROM priced
     CROSS JOIN today
     JOIN public.booths AS booth ON booth.id = priced.booth_id
@@ -9585,7 +9585,7 @@ CREATE FUNCTION public.stall_rent_book(from_date date, to_date date) RETURNS TAB
     LEFT JOIN public.journals AS posted ON posted.id = priced.charged
     UNION ALL
     SELECT NULL, booth.id, booth.code, booth.name, NULL, NULL, NULL, NULL,
-           public.stall_rent_period_start(from_date), public.stall_rent_charge_suffix(public.stall_rent_period_start(from_date)),
+           public.rent_period_start(from_date), public.rent_charge_suffix(public.rent_period_start(from_date)),
            rate.amount_minor, NULL, NULL, false, NULL, 0
     FROM public.booths AS booth
     JOIN public.booth_rent_rates AS rate ON rate.booth_id = booth.id
@@ -9600,22 +9600,22 @@ $$;
 
 -- The day a rent charge is dated: today inside its period, otherwise the first
 -- day of the period the stay covers.
-CREATE FUNCTION public.stall_rent_charge_date(target_assignment uuid, period_start date) RETURNS date
+CREATE FUNCTION public.rent_charge_date(target_assignment uuid, period_start date) RETURNS date
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT CASE
-        WHEN today.day BETWEEN period_start AND public.stall_rent_period_end(period_start) THEN today.day
+        WHEN today.day BETWEEN period_start AND public.rent_period_end(period_start) THEN today.day
         ELSE GREATEST(period_start, stay.starts_on)
     END
     FROM public.booth_assignments AS stay
-    CROSS JOIN (SELECT public.stall_business_date() AS day) AS today
+    CROSS JOIN (SELECT public.business_date() AS day) AS today
     WHERE stay.id = target_assignment
 $$;
 
 -- How a credit to a stay's rent was paid, in the words staff use, with the
 -- register and cashier of a desk payment and the payout of rent taken from sales.
-CREATE FUNCTION public.stall_rent_credit_source(target_journal uuid) RETURNS TABLE(paid_by text, how text, register_name text, cashier text, run_id uuid, run_date date)
+CREATE FUNCTION public.rent_credit_source(target_journal uuid) RETURNS TABLE(paid_by text, how text, register_name text, cashier text, run_id uuid, run_date date)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9683,7 +9683,7 @@ CREATE FUNCTION public.stall_rent_credit_source(target_journal uuid) RETURNS TAB
     FROM kind
 $$;
 
-CREATE FUNCTION public.stall_rent_cycle_day() RETURNS integer
+CREATE FUNCTION public.rent_cycle_day() RETURNS integer
     LANGUAGE sql STABLE
     AS $$
     SELECT rent_cycle_day FROM public.mall
@@ -9691,13 +9691,13 @@ $$;
 
 -- The days a stay pays for in the period it moves in during: from its start
 -- through the period's last day. 0 when it was already there on the first day.
-CREATE FUNCTION public.stall_rent_move_in_days(target_assignment uuid, period_start date) RETURNS integer
+CREATE FUNCTION public.rent_move_in_days(target_assignment uuid, period_start date) RETURNS integer
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT CASE
-        WHEN stay.starts_on > period_start AND stay.starts_on <= public.stall_rent_period_end(period_start)
-            THEN (public.stall_rent_period_end(period_start) - stay.starts_on) + 1
+        WHEN stay.starts_on > period_start AND stay.starts_on <= public.rent_period_end(period_start)
+            THEN (public.rent_period_end(period_start) - stay.starts_on) + 1
         ELSE 0
     END
     FROM public.booth_assignments AS stay
@@ -9706,21 +9706,21 @@ $$;
 
 -- The rent period a rent receivable debit belongs to: a rent charge and a late
 -- fee name it in their key; anything else falls in the period of its date.
-CREATE FUNCTION public.stall_rent_move_period(source text, key text, on_date date) RETURNS date
+CREATE FUNCTION public.rent_move_period(source text, key text, on_date date) RETURNS date
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT COALESCE(
         CASE
-            WHEN source = 'rent_charge' AND key LIKE 'rent-charge:%' THEN public.stall_rent_period_of(split_part(key, ':', 3))
-            WHEN source = 'late_fee' AND key LIKE 'late-fee:%' THEN public.stall_rent_period_of(split_part(key, ':', 3))
+            WHEN source = 'rent_charge' AND key LIKE 'rent-charge:%' THEN public.rent_period_of(split_part(key, ':', 3))
+            WHEN source = 'late_fee' AND key LIKE 'late-fee:%' THEN public.rent_period_of(split_part(key, ':', 3))
         END,
-        public.stall_rent_period_start(on_date)
+        public.rent_period_start(on_date)
     )
 $$;
 
 -- What a vendor paid ahead for a stay that has not started, still held.
-CREATE FUNCTION public.stall_rent_paid_ahead(target_assignment uuid) RETURNS bigint
+CREATE FUNCTION public.rent_paid_ahead(target_assignment uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9733,31 +9733,31 @@ $$;
 
 -- The reserved stays whose first period has arrived by today, and the day
 -- their first rent is charged.
-CREATE FUNCTION public.stall_rent_paid_ahead_due(today date) RETURNS TABLE(assignment_id uuid, first_period date, on_date date)
+CREATE FUNCTION public.rent_paid_ahead_due(today date) RETURNS TABLE(assignment_id uuid, first_period date, on_date date)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT assignment.id,
-           public.stall_rent_period_start(assignment.starts_on),
-           public.stall_rent_charge_date(assignment.id, public.stall_rent_period_start(assignment.starts_on))
+           public.rent_period_start(assignment.starts_on),
+           public.rent_charge_date(assignment.id, public.rent_period_start(assignment.starts_on))
     FROM public.booth_assignments AS assignment
     WHERE assignment.cancelled_on IS NULL
-      AND public.stall_rent_period_start(assignment.starts_on) <= today
-      AND public.stall_rent_paid_ahead(assignment.id) > 0
+      AND public.rent_period_start(assignment.starts_on) <= today
+      AND public.rent_paid_ahead(assignment.id) > 0
     ORDER BY assignment.starts_on, assignment.id
 $$;
 
 -- How a rent payment spreads over a vendor's stays: the stay with the oldest
 -- unpaid charge first, each up to what it still owes.
-CREATE FUNCTION public.stall_rent_payment_split(target_vendor uuid, amount bigint) RETURNS TABLE(assignment_id uuid, amount_minor bigint)
+CREATE FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) RETURNS TABLE(assignment_id uuid, amount_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH moves AS (
-        SELECT * FROM public.stall_vendor_rent_moves(target_vendor)
+        SELECT * FROM public.vendor_rent_moves(target_vendor)
     ), paid AS (
         SELECT charge_journal, assignment_id, sum(amount_minor) AS paid
-        FROM public.stall_rent_allocation(target_vendor)
+        FROM public.rent_allocation(target_vendor)
         GROUP BY charge_journal, assignment_id
     ), stays AS (
         SELECT moves.assignment_id AS stay,
@@ -9795,12 +9795,12 @@ $$;
 -- The totals under the rent payments list, for the same filters: the count
 -- and total, then by how it was paid, then by register for desk payments.
 -- Voided receipts are counted on their own and left out of every total.
-CREATE FUNCTION public.stall_rent_payment_totals(from_date date, to_date date, target_vendor uuid DEFAULT NULL::uuid, target_booth uuid DEFAULT NULL::uuid, target_paid_by text DEFAULT NULL::text, search text DEFAULT NULL::text) RETURNS TABLE(total_kind text, label text, payments bigint, amount_minor bigint)
+CREATE FUNCTION public.rent_payment_totals(from_date date, to_date date, target_vendor uuid DEFAULT NULL::uuid, target_booth uuid DEFAULT NULL::uuid, target_paid_by text DEFAULT NULL::text, search text DEFAULT NULL::text) RETURNS TABLE(total_kind text, label text, payments bigint, amount_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH listed AS (
-        SELECT * FROM public.stall_rent_payments(from_date, to_date, target_vendor, target_booth, target_paid_by, search)
+        SELECT * FROM public.rent_payments(from_date, to_date, target_vendor, target_booth, target_paid_by, search)
     ), counted AS (
         SELECT * FROM listed WHERE NOT voided
     ), totals AS (
@@ -9843,7 +9843,7 @@ $$;
 -- with how it was paid, the register and cashier, and the months it paid.
 -- A voided receipt stays listed, marked voided. The search matches the
 -- vendor's name or code, the booth, or the receipt number, as typed.
-CREATE FUNCTION public.stall_rent_payments(from_date date, to_date date, target_vendor uuid DEFAULT NULL::uuid, target_booth uuid DEFAULT NULL::uuid, target_paid_by text DEFAULT NULL::text, search text DEFAULT NULL::text) RETURNS TABLE(posted_on date, journal_id uuid, journal_no bigint, vendor_id uuid, vendor_code text, vendor_name text, assignment_id uuid, booth_code text, months text, paid_by text, how text, register_name text, cashier text, run_id uuid, run_date date, voided boolean, amount_minor bigint)
+CREATE FUNCTION public.rent_payments(from_date date, to_date date, target_vendor uuid DEFAULT NULL::uuid, target_booth uuid DEFAULT NULL::uuid, target_paid_by text DEFAULT NULL::text, search text DEFAULT NULL::text) RETURNS TABLE(posted_on date, journal_id uuid, journal_no bigint, vendor_id uuid, vendor_code text, vendor_name text, assignment_id uuid, booth_code text, months text, paid_by text, how text, register_name text, cashier text, run_id uuid, run_date date, voided boolean, amount_minor bigint)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9888,12 +9888,12 @@ BEGIN
                -- the month of the fee it waived.
                SELECT string_agg(to_char(covered.period, 'Mon YYYY'), ', ' ORDER BY covered.period)
                FROM (
-                   SELECT DISTINCT public.stall_rent_move_period(charge.source_type, charge.posting_key, charge.posting_date) AS period
-                   FROM public.stall_rent_allocation(credit.vendor_id) AS share
+                   SELECT DISTINCT public.rent_move_period(charge.source_type, charge.posting_key, charge.posting_date) AS period
+                   FROM public.rent_allocation(credit.vendor_id) AS share
                    JOIN public.journals AS charge ON charge.id = share.charge_journal
                    WHERE share.payment_journal = credit.journal AND share.assignment_id = credit.stay
                    UNION
-                   SELECT public.stall_rent_move_period(fee.source_type, fee.posting_key, fee.posting_date)
+                   SELECT public.rent_move_period(fee.source_type, fee.posting_key, fee.posting_date)
                    FROM public.journals AS waive
                    JOIN public.journals AS fee ON fee.id = waive.reverses_journal_id
                    WHERE waive.id = credit.journal AND credit.reversal
@@ -9910,7 +9910,7 @@ BEGIN
     FROM credits AS credit
     JOIN public.vendors AS vendor ON vendor.id = credit.vendor_id
     JOIN public.booths AS booth ON booth.id = credit.booth_id
-    CROSS JOIN LATERAL public.stall_rent_credit_source(credit.journal) AS source
+    CROSS JOIN LATERAL public.rent_credit_source(credit.journal) AS source
     WHERE (target_paid_by IS NULL OR source.paid_by = target_paid_by)
       AND (
           NULLIF(btrim(search), '') IS NULL
@@ -9923,7 +9923,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_rent_period_end(period_start date) RETURNS date
+CREATE FUNCTION public.rent_period_end(period_start date) RETURNS date
     LANGUAGE sql STABLE
     AS $$
     SELECT (period_start + interval '1 month' - interval '1 day')::date
@@ -9932,12 +9932,12 @@ $$;
 -- One period's rent at a rate for a stay starting on start_on: the full rate
 -- from the period's first day, otherwise the days from the start through the
 -- period's end, rounded down toward zero in the vendor's favor.
-CREATE FUNCTION public.stall_rent_prorated(rate_minor bigint, period_start date, start_on date) RETURNS bigint
+CREATE FUNCTION public.rent_prorated(rate_minor bigint, period_start date, start_on date) RETURNS bigint
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
-    period_end date := public.stall_rent_period_end(period_start);
+    period_end date := public.rent_period_end(period_start);
 BEGIN
     IF start_on > period_start THEN
         RETURN (((period_end - start_on) + 1) * rate_minor) / ((period_end - period_start) + 1);
@@ -9946,7 +9946,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_report_donated(starts_on date, ends_on date) RETURNS TABLE(posted_on date, code text, description text, vendor_name text, quantity integer)
+CREATE FUNCTION public.report_donated(starts_on date, ends_on date) RETURNS TABLE(posted_on date, code text, description text, vendor_name text, quantity integer)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9962,7 +9962,7 @@ CREATE FUNCTION public.stall_report_donated(starts_on date, ends_on date) RETURN
     ORDER BY disposition.posted_on, lower(disposition.code), disposition.code;
 $$;
 
-CREATE FUNCTION public.stall_report_expiring() RETURNS TABLE(code text, description text, vendor text, expires_on date, days_left integer, quantity bigint, price_minor bigint)
+CREATE FUNCTION public.report_expiring() RETURNS TABLE(code text, description text, vendor text, expires_on date, days_left integer, quantity bigint, price_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9973,12 +9973,12 @@ CREATE FUNCTION public.stall_report_expiring() RETURNS TABLE(code text, descript
            item.days_left::integer,
            item.quantity::bigint,
            item.price_minor
-    FROM public.stall_expiring_items AS item
+    FROM public.expiring_items AS item
     LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
     ORDER BY item.expires_on, lower(item.code), item.code;
 $$;
 
-CREATE FUNCTION public.stall_report_payouts(starts_on date, ends_on date) RETURNS TABLE(paid_on date, vendor text, amount_minor bigint, source_type text)
+CREATE FUNCTION public.report_payouts(starts_on date, ends_on date) RETURNS TABLE(paid_on date, vendor text, amount_minor bigint, source_type text)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -9998,7 +9998,7 @@ CREATE FUNCTION public.stall_report_payouts(starts_on date, ends_on date) RETURN
     ORDER BY journal.posting_date, lower(COALESCE(vendor.name, '')), journal.id;
 $$;
 
-CREATE FUNCTION public.stall_report_rent() RETURNS TABLE(booth text, vendor text, open_minor bigint)
+CREATE FUNCTION public.report_rent() RETURNS TABLE(booth text, vendor text, open_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10018,7 +10018,7 @@ CREATE FUNCTION public.stall_report_rent() RETURNS TABLE(booth text, vendor text
     ORDER BY booth.code, assignment.starts_on;
 $$;
 
-CREATE FUNCTION public.stall_report_sales(starts_on date, ends_on date, grouped text) RETURNS TABLE(label text, merchandise_minor bigint, tax_minor bigint, receipt_count bigint, taken_minor bigint)
+CREATE FUNCTION public.report_sales(starts_on date, ends_on date, grouped text) RETURNS TABLE(label text, merchandise_minor bigint, tax_minor bigint, receipt_count bigint, taken_minor bigint)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10162,7 +10162,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_report_sell_through(starts_on date, ends_on date) RETURNS TABLE(category text, sold_qty bigint, on_hand_qty bigint, sales_minor bigint, sold_percent integer)
+CREATE FUNCTION public.report_sell_through(starts_on date, ends_on date) RETURNS TABLE(category text, sold_qty bigint, on_hand_qty bigint, sales_minor bigint, sold_percent integer)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10243,7 +10243,7 @@ CREATE FUNCTION public.stall_report_sell_through(starts_on date, ends_on date) R
     ORDER BY lower(joined.category), joined.category;
 $$;
 
-CREATE FUNCTION public.stall_report_stored_value() RETURNS TABLE(kind text, balance_minor bigint)
+CREATE FUNCTION public.report_stored_value() RETURNS TABLE(kind text, balance_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10259,7 +10259,7 @@ CREATE FUNCTION public.stall_report_stored_value() RETURNS TABLE(kind text, bala
     END;
 $$;
 
-CREATE FUNCTION public.stall_require_audit_subject() RETURNS trigger
+CREATE FUNCTION public.require_audit_subject() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -10362,7 +10362,7 @@ $_$;
 
 -- The count changes only when this transaction wrote a matching row. Each row
 -- is used once, so one row can never stand for two changes.
-CREATE FUNCTION public.stall_require_count_row() RETURNS trigger
+CREATE FUNCTION public.require_count_row() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10394,7 +10394,7 @@ $$;
 -- A discount or a tax-free sale on a ticket stands only with a sign-off for
 -- that register shift, in the same transaction, covering at least that much
 -- (an amount off counts as the whole price).
-CREATE FUNCTION public.stall_require_ticket_sign_off() RETURNS trigger
+CREATE FUNCTION public.require_ticket_sign_off() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10446,33 +10446,33 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_restore_commission_rate() RETURNS trigger
+CREATE FUNCTION public.restore_commission_rate() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
 DECLARE
     prior_tax text;
 BEGIN
-    IF current_setting('stall.prior_bps', true) IS NOT NULL THEN
+    IF current_setting('pc2.prior_bps', true) IS NOT NULL THEN
         UPDATE public.items
-        SET commission_bps = NULLIF(current_setting('stall.prior_bps', true), '')::integer
+        SET commission_bps = NULLIF(current_setting('pc2.prior_bps', true), '')::integer
         WHERE id = NEW.item_id
           AND placement <> 'store';
     END IF;
-    prior_tax := current_setting('stall.prior_tax', true);
+    prior_tax := current_setting('pc2.prior_tax', true);
     IF prior_tax IS NOT NULL AND prior_tax <> '' THEN
         UPDATE public.mall
         SET tax_bps = prior_tax::integer;
     END IF;
-    PERFORM set_config('stall.snap_priced', '', true);
-    PERFORM set_config('stall.prior_bps', '', true);
-    PERFORM set_config('stall.prior_tax', '', true);
+    PERFORM set_config('pc2.snap_priced', '', true);
+    PERFORM set_config('pc2.prior_bps', '', true);
+    PERFORM set_config('pc2.prior_tax', '', true);
 
     RETURN NULL;
 END;
 $$;
 
-CREATE FUNCTION public.stall_restore_missed_sale() RETURNS trigger
+CREATE FUNCTION public.restore_missed_sale() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10492,7 +10492,7 @@ BEGIN
         RAISE EXCEPTION 'a second void is refused'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM public.stall_count_item(missed.item_id, 1, 'missed_sale_undone', NEW.id)
+    PERFORM public.count_item(missed.item_id, 1, 'missed_sale_undone', NEW.id)
     FROM public.missed_sales AS missed
     WHERE missed.journal_id = NEW.reverses_journal_id
       AND missed.item_id IS NOT NULL;
@@ -10500,7 +10500,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_restore_on_hand() RETURNS trigger
+CREATE FUNCTION public.restore_on_hand() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10552,11 +10552,11 @@ BEGIN
             WHERE sale.journal_id = NEW.reverses_journal_id
         LOOP
             IF units > 0 THEN
-                PERFORM public.stall_count_item(item, units, 'sale_undone', NEW.id);
+                PERFORM public.count_item(item, units, 'sale_undone', NEW.id);
             END IF;
         END LOOP;
     ELSIF NEW.source_type = 'item_return' THEN
-        PERFORM public.stall_count_item(returned.item_id, -returned.quantity, 'customer_return_undone', NEW.id)
+        PERFORM public.count_item(returned.item_id, -returned.quantity, 'customer_return_undone', NEW.id)
         FROM public.item_returns AS returned
         WHERE returned.journal_id = NEW.reverses_journal_id;
     END IF;
@@ -10565,7 +10565,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_restore_store_use() RETURNS trigger
+CREATE FUNCTION public.restore_store_use() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10585,7 +10585,7 @@ BEGIN
         RAISE EXCEPTION 'a second void is refused'
             USING ERRCODE = '23514';
     END IF;
-    PERFORM public.stall_count_item(used.item_id, 1, 'store_use_undone', NEW.id)
+    PERFORM public.count_item(used.item_id, 1, 'store_use_undone', NEW.id)
     FROM public.store_uses AS used
     WHERE used.journal_id = NEW.reverses_journal_id
       AND used.item_id IS NOT NULL;
@@ -10597,7 +10597,7 @@ $$;
 -- till, parked or laid away, its waiting snaps are gone, so a
 -- held offline copy can never post the same goods a second time and the
 -- register's unsynced total counts only sales the till could not send.
-CREATE FUNCTION public.stall_retire_ticket_snaps() RETURNS trigger
+CREATE FUNCTION public.retire_ticket_snaps() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10612,7 +10612,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_return_check(received uuid, on_date date) RETURNS uuid
+CREATE FUNCTION public.return_check(received uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -10621,7 +10621,7 @@ DECLARE
 BEGIN
     SELECT listed.* INTO taken
     FROM public.register_checks AS checked
-    CROSS JOIN LATERAL public.stall_received_checks(checked.check_number) AS listed
+    CROSS JOIN LATERAL public.received_checks(checked.check_number) AS listed
     WHERE checked.journal_id = received
       AND listed.journal_id = received;
     IF NOT FOUND THEN
@@ -10636,20 +10636,20 @@ BEGIN
         RAISE EXCEPTION 'A check cannot bounce before the day it was taken.'
             USING ERRCODE = '23514';
     END IF;
-    RETURN public.stall_post_lines(
+    RETURN public.post_lines(
         'check-return:' || received::text || ':' || (
             SELECT count(*) FROM public.journals WHERE source_type = 'check_return' AND source_reference = received::text AND NOT is_reversal
         ),
         on_date, 'check_return', received::text, 'Bounced check ' || taken.check_number,
         jsonb_build_array(
-            public.stall_line('returned_checks', taken.amount_minor, 0),
-            public.stall_line('checks', 0, taken.amount_minor)
+            public.posting_line('returned_checks', taken.amount_minor, 0),
+            public.posting_line('checks', 0, taken.amount_minor)
         )
     );
 END;
 $$;
 
-CREATE FUNCTION public.stall_reverse_payout_run(target uuid, entry_day date, actor text, reason text) RETURNS uuid
+CREATE FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10752,7 +10752,7 @@ $$;
 -- posting key, or for a snapped line, the ticket the snap was taken from. A
 -- sale line's discount and tax waiver come from that ticket only, never from
 -- some other open ticket that happens to hold the same item.
-CREATE FUNCTION public.stall_sale_ticket(p_journal uuid) RETURNS uuid
+CREATE FUNCTION public.sale_ticket(p_journal uuid) RETURNS uuid
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10768,7 +10768,7 @@ CREATE FUNCTION public.stall_sale_ticket(p_journal uuid) RETURNS uuid
     );
 $$;
 
-CREATE FUNCTION public.stall_sales_tax_collected(starts_on date, ends_on date) RETURNS bigint
+CREATE FUNCTION public.sales_tax_collected(starts_on date, ends_on date) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10782,7 +10782,7 @@ CREATE FUNCTION public.stall_sales_tax_collected(starts_on date, ends_on date) R
       AND journal.source_type IN ('sale', 'item_return');
 $$;
 
-CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
+CREATE FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10949,7 +10949,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
     JOIN public.chart_roles AS role ON role.account_id = line.account_id AND role.role = 'sales_tax_payable'
     WHERE journal.posting_date < starts_on
     UNION ALL
-    SELECT 'liability', 'Collected', 0, 0, 0, 0, 0, public.stall_sales_tax_collected(starts_on, ends_on)
+    SELECT 'liability', 'Collected', 0, 0, 0, 0, 0, public.sales_tax_collected(starts_on, ends_on)
     UNION ALL
     SELECT 'liability', 'Paid', 0, 0, 0, 0, 0,
            COALESCE(sum(line.debit_minor - line.credit_minor), 0)::bigint
@@ -10972,7 +10972,7 @@ CREATE FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) RETUR
            )::bigint;
 $$;
 
-CREATE FUNCTION public.stall_seed_assignment_rent_rate() RETURNS trigger
+CREATE FUNCTION public.seed_assignment_rent_rate() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -10993,7 +10993,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_seed_customer_person(first text, last text, target_party uuid DEFAULT NULL::uuid, email text DEFAULT NULL::text, phone text DEFAULT NULL::text, address text DEFAULT NULL::text, display_name text DEFAULT NULL::text) RETURNS uuid
+CREATE FUNCTION public.seed_customer_person(first text, last text, target_party uuid DEFAULT NULL::uuid, email text DEFAULT NULL::text, phone text DEFAULT NULL::text, address text DEFAULT NULL::text, display_name text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -11029,7 +11029,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_seed_export_accounts() RETURNS void
+CREATE FUNCTION public.seed_export_accounts() RETURNS void
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11051,8 +11051,8 @@ $$;
 -- Proof seeds. Identity lives on the person. The vendor, wait list, and customer rows are roles.
 -- display_name is the old vendors.business_name. A vendor role stays active so the extension row can exist
 -- while vendors.active records standing.
--- The stall_seed_vendor parameter is vendor_id, not id, which would clash with RETURNING id on parties.
-CREATE FUNCTION public.stall_seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer DEFAULT NULL::integer, tax_exempt boolean DEFAULT false, tax_exempt_number text DEFAULT NULL::text, email text DEFAULT NULL::text, active boolean DEFAULT true, email_bounced boolean DEFAULT false, payout_mode text DEFAULT 'pay'::text, phone text DEFAULT NULL::text, address text DEFAULT NULL::text, agreement_starts_on date DEFAULT NULL::date, keep_days integer DEFAULT NULL::integer, discount_by text DEFAULT 'staff'::text, expiry_action text DEFAULT 'return'::text, display_name text DEFAULT NULL::text) RETURNS uuid
+-- The seed_vendor parameter is vendor_id, not id, which would clash with RETURNING id on parties.
+CREATE FUNCTION public.seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer DEFAULT NULL::integer, tax_exempt boolean DEFAULT false, tax_exempt_number text DEFAULT NULL::text, email text DEFAULT NULL::text, active boolean DEFAULT true, email_bounced boolean DEFAULT false, payout_mode text DEFAULT 'pay'::text, phone text DEFAULT NULL::text, address text DEFAULT NULL::text, agreement_starts_on date DEFAULT NULL::date, keep_days integer DEFAULT NULL::integer, discount_by text DEFAULT 'staff'::text, expiry_action text DEFAULT 'return'::text, display_name text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -11109,7 +11109,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_seed_wait_person(first text, last text, email text, phone text, party_id uuid DEFAULT NULL::uuid, width_ft numeric DEFAULT NULL::numeric, depth_ft numeric DEFAULT NULL::numeric, status text DEFAULT 'waiting'::text, notes text DEFAULT NULL::text) RETURNS uuid
+CREATE FUNCTION public.seed_wait_person(first text, last text, email text, phone text, party_id uuid DEFAULT NULL::uuid, width_ft numeric DEFAULT NULL::numeric, depth_ft numeric DEFAULT NULL::numeric, status text DEFAULT 'waiting'::text, notes text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -11143,7 +11143,7 @@ $$;
 
 -- The application's door: records the sign-off for the signed-in account and,
 -- when one was needed, the second person whose password it checked.
-CREATE FUNCTION public.stall_sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) RETURNS uuid
+CREATE FUNCTION public.sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -11160,12 +11160,12 @@ $$;
 -- Whether that action by that account needs a second person: only a cashier
 -- or manager, only while the store asks for second signatures, and for a
 -- discount or tax-free sale only above their own ceiling.
-CREATE FUNCTION public.stall_sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) RETURNS boolean
+CREATE FUNCTION public.sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) RETURNS boolean
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
-    signed_role text := public.stall_signed_in_role(who_account, who_name);
+    signed_role text := public.signed_in_role(who_account, who_name);
     ceiling bigint;
 BEGIN
     IF signed_role IS NULL OR signed_role NOT IN ('owner', 'manager', 'cashier') THEN
@@ -11189,7 +11189,7 @@ $$;
 
 -- The role of the signed-in account: 'owner' for an owner of this store, the
 -- staff role for staff, NULL for anyone else.
-CREATE FUNCTION public.stall_signed_in_role(who_account uuid, who_name text) RETURNS text
+CREATE FUNCTION public.signed_in_role(who_account uuid, who_name text) RETURNS text
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -11216,7 +11216,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_sticker_deal(item uuid) RETURNS text
+CREATE FUNCTION public.sticker_deal(item uuid) RETURNS text
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11240,7 +11240,7 @@ BEGIN
         RETURN '';
     END IF;
 
-    mall_day := public.stall_business_date();
+    mall_day := public.business_date();
 
     FOR row_offer, row_name, row_kind, row_threshold, row_deal IN
         SELECT offer.id, offer.name, offer.kind, offer.threshold_qty, offer.deal_minor
@@ -11267,7 +11267,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_sync_snap(snap_key text) RETURNS bigint
+CREATE FUNCTION public.sync_snap(snap_key text) RETURNS bigint
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -11398,7 +11398,7 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    SELECT item.quantity, item.vendor_id, public.stall_item_tax_exempt(item.id)
+    SELECT item.quantity, item.vendor_id, public.item_tax_exempt(item.id)
     INTO on_hand, vendor, vendor_exempt
     FROM public.items AS item
     LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
@@ -11421,8 +11421,8 @@ BEGIN
     END IF;
 
     net := snap.price_minor * snap.quantity - snap.discount_minor - snap.store_discount_minor;
-    commission_bps := public.stall_commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.stall_half_up(
+    commission_bps := public.commission_for(snap.item_id, snap.price_minor, snap.business_date);
+    commission_minor := public.half_up(
         snap.price_minor * snap.quantity - snap.discount_minor,
         commission_bps
     );
@@ -11430,7 +11430,7 @@ BEGIN
     IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
         tax_expected := 0;
     ELSE
-        tax_expected := public.stall_tax_minor(net, mall_tax);
+        tax_expected := public.tax_minor(net, mall_tax);
     END IF;
 
     IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
@@ -11452,7 +11452,7 @@ BEGIN
     -- The cash taken rounds to the store's cash step, as it does at the till.
     round_delta := CASE
         WHEN round_step IS NULL OR round_step < 2 THEN 0
-        ELSE public.stall_cash_round_delta(net + snap.tax_minor, round_step)
+        ELSE public.cash_round_delta(net + snap.tax_minor, round_step)
     END;
     posted_id := uuidv7();
 
@@ -11536,7 +11536,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_sync_vendor_display_name() RETURNS trigger
+CREATE FUNCTION public.sync_vendor_display_name() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
@@ -11546,8 +11546,8 @@ DECLARE
     mail text;
 BEGIN
     IF TG_TABLE_NAME = 'vendors' THEN
-        SELECT public.stall_person_display_name(person.first_name, person.last_name, person.display_name),
-               public.stall_party_primary_email(NEW.party_id)
+        SELECT public.person_display_name(person.first_name, person.last_name, person.display_name),
+               public.party_primary_email(NEW.party_id)
         INTO NEW.name, NEW.email
         FROM public.persons AS person
         WHERE person.party_id = NEW.party_id;
@@ -11559,14 +11559,14 @@ BEGIN
     END IF;
     IF TG_TABLE_NAME = 'persons' THEN
         UPDATE public.vendors
-        SET name = public.stall_person_display_name(NEW.first_name, NEW.last_name, NEW.display_name)
+        SET name = public.person_display_name(NEW.first_name, NEW.last_name, NEW.display_name)
         WHERE party_id = NEW.party_id;
         RETURN NEW;
     END IF;
     IF TG_TABLE_NAME = 'party_contacts' THEN
         party := COALESCE(NEW.party_id, OLD.party_id);
         IF TG_OP = 'DELETE' OR (NEW.method = 'email') OR (OLD.method = 'email') THEN
-            mail := public.stall_party_primary_email(party);
+            mail := public.party_primary_email(party);
             UPDATE public.vendors
             SET email = mail
             WHERE party_id = party;
@@ -11577,18 +11577,18 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_tax_minor(net bigint, tax_bps bigint) RETURNS bigint
+CREATE FUNCTION public.tax_minor(net bigint, tax_bps bigint) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT CASE
-        WHEN current_setting('stall.line_tax_exempt', true) = '1' THEN 0
+        WHEN current_setting('pc2.line_tax_exempt', true) = '1' THEN 0
         ELSE (net * tax_bps + 50000) / 100000
     END;
 $$;
 
 -- The tender lines of money handed over at the desk.
-CREATE FUNCTION public.stall_tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) RETURNS jsonb
+CREATE FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) RETURNS jsonb
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11600,13 +11600,13 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
     IF COALESCE(cash_minor, 0) > 0 THEN
-        lines := lines || CASE WHEN giving_back THEN public.stall_line('cash', 0, cash_minor) ELSE public.stall_line('cash', cash_minor, 0) END;
+        lines := lines || CASE WHEN giving_back THEN public.posting_line('cash', 0, cash_minor) ELSE public.posting_line('cash', cash_minor, 0) END;
     END IF;
     IF COALESCE(card_minor, 0) > 0 THEN
-        lines := lines || CASE WHEN giving_back THEN public.stall_line('card', 0, card_minor) ELSE public.stall_line('card', card_minor, 0) END;
+        lines := lines || CASE WHEN giving_back THEN public.posting_line('card', 0, card_minor) ELSE public.posting_line('card', card_minor, 0) END;
     END IF;
     IF COALESCE(checks_minor, 0) > 0 THEN
-        lines := lines || CASE WHEN giving_back THEN public.stall_line('checks', 0, checks_minor) ELSE public.stall_line('checks', checks_minor, 0) END;
+        lines := lines || CASE WHEN giving_back THEN public.posting_line('checks', 0, checks_minor) ELSE public.posting_line('checks', checks_minor, 0) END;
     END IF;
     RETURN lines;
 END;
@@ -11616,29 +11616,29 @@ $$;
 -- line, as the sale will post them: the discount the vendor shares (line,
 -- deal, ticket share and a vendor-absorbed mall-wide sale), the store's own
 -- discount (store deals and a mall-absorbed mall-wide sale), the store take,
--- and the tax. stall_assert_sale_shape checks a posted sale against the same
+-- and the tax. assert_sale_shape checks a posted sale against the same
 -- rules. PHP shows these figures; it keeps no copy of the math.
-CREATE FUNCTION public.stall_ticket_quote(target_ticket uuid) RETURNS TABLE(line_no integer, item_id uuid, price_minor bigint, quantity integer, commission_bps integer, discount_minor bigint, store_discount_minor bigint, commission_minor bigint, tax_minor bigint, tax_exempt boolean)
+CREATE FUNCTION public.ticket_quote(target_ticket uuid) RETURNS TABLE(line_no integer, item_id uuid, price_minor bigint, quantity integer, commission_bps integer, discount_minor bigint, store_discount_minor bigint, commission_minor bigint, tax_minor bigint, tax_exempt boolean)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH today AS (
-        SELECT public.stall_business_date() AS on_date, mall.tax_bps AS rate
+        SELECT public.business_date() AS on_date, mall.tax_bps AS rate
         FROM public.mall
     ),
     priced AS (
         SELECT line.line_no AS number, line.item_id AS piece, line.price_minor AS unit, line.quantity AS units,
                line.price_minor * line.quantity AS extended,
                line.line_discount_minor + line.offer_discount_minor
-                   + public.stall_line_discount(ticket.id, line.item_id, ticket.discount_kind, ticket.discount_value)
-                   + public.stall_mall_sale_off(line.price_minor * line.quantity, today.on_date, 'vendor') AS taken,
+                   + public.line_discount(ticket.id, line.item_id, ticket.discount_kind, ticket.discount_value)
+                   + public.mall_sale_off(line.price_minor * line.quantity, today.on_date, 'vendor') AS taken,
                line.store_discount_minor
-                   + public.stall_mall_sale_off(line.price_minor * line.quantity, today.on_date, 'mall') AS kept,
+                   + public.mall_sale_off(line.price_minor * line.quantity, today.on_date, 'mall') AS kept,
                CASE
                    WHEN item.placement = 'store' THEN 0
-                   ELSE public.stall_commission_for(item.id, line.price_minor, today.on_date)
+                   ELSE public.commission_for(item.id, line.price_minor, today.on_date)
                END AS take_bps,
-               COALESCE(public.stall_item_tax_exempt(item.id), false) AS exempt,
+               COALESCE(public.item_tax_exempt(item.id), false) AS exempt,
                ticket.tax_waiver_reason IS NOT NULL AS waived,
                today.rate
         FROM public.tickets AS ticket
@@ -11648,7 +11648,7 @@ CREATE FUNCTION public.stall_ticket_quote(target_ticket uuid) RETURNS TABLE(line
         WHERE ticket.id = target_ticket
     )
     SELECT number, piece, unit, units, take_bps, taken, kept,
-           public.stall_half_up(extended - taken, take_bps),
+           public.half_up(extended - taken, take_bps),
            CASE WHEN exempt OR waived THEN 0 ELSE ((extended - taken - kept) * rate + 50000) / 100000 END,
            exempt
     FROM priced
@@ -11657,7 +11657,7 @@ $$;
 
 -- The yearly state filing: what is held for each vendor, since when, and how
 -- old it is, with what was paid out and sent so far.
-CREATE FUNCTION public.stall_unclaimed_balances(today date) RETURNS TABLE(vendor_id uuid, vendor text, code text, moved_on date, moved_minor bigint, paid_minor bigint, remitted_minor bigint, held_minor bigint, days_held integer, remitted_refs text)
+CREATE FUNCTION public.unclaimed_balances(today date) RETURNS TABLE(vendor_id uuid, vendor text, code text, moved_on date, moved_minor bigint, paid_minor bigint, remitted_minor bigint, held_minor bigint, days_held integer, remitted_refs text)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11666,7 +11666,7 @@ CREATE FUNCTION public.stall_unclaimed_balances(today date) RETURNS TABLE(vendor
            COALESCE(sum(posted.debit_total_minor) FILTER (WHERE event.kind = 'move'), 0)::bigint,
            COALESCE(sum(posted.debit_total_minor) FILTER (WHERE event.kind = 'payout'), 0)::bigint,
            COALESCE(sum(posted.debit_total_minor) FILTER (WHERE event.kind = 'remittance'), 0)::bigint,
-           public.stall_vendor_unclaimed(vendor.id),
+           public.vendor_unclaimed(vendor.id),
            (today - min(posted.posting_date) FILTER (WHERE event.kind = 'move'))::integer,
            string_agg(event.reference, ', ' ORDER BY posted.posting_date) FILTER (WHERE event.kind = 'remittance')
     FROM public.unclaimed_events AS event
@@ -11678,7 +11678,7 @@ $$;
 
 -- The vendor turns up: pay them from unclaimed money, in cash on the open
 -- register (PHP links the drawer) or by check from the bank.
-CREATE FUNCTION public.stall_unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -11689,7 +11689,7 @@ DECLARE
     posted uuid;
     number text := NULLIF(btrim(COALESCE(check_number, '')), '');
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     IF way IS NULL OR way NOT IN ('cash', 'check') THEN
         RAISE EXCEPTION 'Choose how they are paid.'
             USING ERRCODE = '23514';
@@ -11699,23 +11699,23 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := public.stall_business_date();
-    held := public.stall_vendor_unclaimed(target_vendor);
+    today := public.business_date();
+    held := public.vendor_unclaimed(target_vendor);
     IF amount_minor IS NULL OR amount_minor < 1 THEN
         RAISE EXCEPTION 'Enter the amount.'
             USING ERRCODE = '23514';
     END IF;
     IF amount_minor > held THEN
-        RAISE EXCEPTION 'The store holds % for them.', public.stall_money_text(held)
+        RAISE EXCEPTION 'The store holds % for them.', public.money_text(held)
             USING ERRCODE = '23514';
     END IF;
     SELECT count(*) INTO ordinal FROM public.journals WHERE source_type = 'unclaimed_payout' AND source_reference = target_vendor::text;
-    posted := public.stall_post_lines(
+    posted := public.post_lines(
         'unclaimed_payout:' || target_vendor::text || ':' || ordinal, today, 'unclaimed_payout', target_vendor::text,
         CASE WHEN way = 'cash' THEN 'Unclaimed money paid in cash' ELSE 'Unclaimed money paid by check ' || number END,
         jsonb_build_array(
-            public.stall_line('unclaimed_property_payable', amount_minor, 0, 'vendor', target_vendor::text),
-            public.stall_line(CASE WHEN way = 'cash' THEN 'cash' ELSE 'bank' END, 0, amount_minor)
+            public.posting_line('unclaimed_property_payable', amount_minor, 0, 'vendor', target_vendor::text),
+            public.posting_line(CASE WHEN way = 'cash' THEN 'cash' ELSE 'bank' END, 0, amount_minor)
         )
     );
     INSERT INTO public.unclaimed_events (journal_id, vendor_id, kind, reason, reference, owner_account, owner_username)
@@ -11725,7 +11725,7 @@ END;
 $$;
 
 -- Sent to the state as unclaimed property, with the state's reference.
-CREATE FUNCTION public.stall_unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -11736,7 +11736,7 @@ DECLARE
     posted uuid;
     reference text := NULLIF(btrim(COALESCE(state_reference, '')), '');
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     IF reference IS NULL THEN
         RAISE EXCEPTION 'Enter the state''s report number.'
             USING ERRCODE = '23514';
@@ -11746,23 +11746,23 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := public.stall_business_date();
-    held := public.stall_vendor_unclaimed(target_vendor);
+    today := public.business_date();
+    held := public.vendor_unclaimed(target_vendor);
     IF amount_minor IS NULL OR amount_minor < 1 THEN
         RAISE EXCEPTION 'Enter the amount.'
             USING ERRCODE = '23514';
     END IF;
     IF amount_minor > held THEN
-        RAISE EXCEPTION 'The store holds % for them.', public.stall_money_text(held)
+        RAISE EXCEPTION 'The store holds % for them.', public.money_text(held)
             USING ERRCODE = '23514';
     END IF;
     SELECT count(*) INTO ordinal FROM public.journals WHERE source_type = 'unclaimed_remittance' AND source_reference = target_vendor::text;
-    posted := public.stall_post_lines(
+    posted := public.post_lines(
         'unclaimed_remittance:' || target_vendor::text || ':' || ordinal, today, 'unclaimed_remittance', target_vendor::text,
         'Sent to the state as unclaimed property, report ' || reference,
         jsonb_build_array(
-            public.stall_line('unclaimed_property_payable', amount_minor, 0, 'vendor', target_vendor::text),
-            public.stall_line('bank', 0, amount_minor)
+            public.posting_line('unclaimed_property_payable', amount_minor, 0, 'vendor', target_vendor::text),
+            public.posting_line('bank', 0, amount_minor)
         )
     );
     INSERT INTO public.unclaimed_events (journal_id, vendor_id, kind, reason, reference, owner_account, owner_username)
@@ -11776,14 +11776,14 @@ $$;
 -- date of its newest live charge (oldest charges are paid first, so while any
 -- of it is open, the newest charge is); it can be written off
 -- write_off_wait_days after that.
-CREATE FUNCTION public.stall_vendor_debts(target uuid, today date) RETURNS TABLE(kind text, ref uuid, booth text, open_minor bigint, since date, eligible_on date)
+CREATE FUNCTION public.vendor_debts(target uuid, today date) RETURNS TABLE(kind text, ref uuid, booth text, open_minor bigint, since date, eligible_on date)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     SELECT 'rent'::text,
            stay.id,
            booth.code,
-           public.stall_assignment_open_rent(stay.id),
+           public.assignment_open_rent(stay.id),
            moves.since,
            moves.since + mall.write_off_wait_days
     FROM public.booth_assignments AS stay
@@ -11793,20 +11793,20 @@ CREATE FUNCTION public.stall_vendor_debts(target uuid, today date) RETURNS TABLE
         -- Rent and late fees are due on their period's first day; anything
         -- else (an extra, money taken back after a write-off) on its own date.
         SELECT max(CASE WHEN move.source_type IN ('rent_charge', 'late_fee')
-                        THEN public.stall_rent_move_period(move.source_type, move.posting_key, move.posting_date)
+                        THEN public.rent_move_period(move.source_type, move.posting_key, move.posting_date)
                         ELSE move.posting_date END) AS since
-        FROM public.stall_vendor_rent_moves(target) AS move
+        FROM public.vendor_rent_moves(target) AS move
         WHERE move.assignment_id = stay.id
           AND move.debit_minor > 0
           AND NOT move.undone
     ) AS moves
     WHERE stay.vendor_id = target
-      AND public.stall_assignment_open_rent(stay.id) > 0
+      AND public.assignment_open_rent(stay.id) > 0
     UNION ALL
     SELECT 'clawback'::text,
            target,
            NULL::text,
-           public.stall_vendor_open_clawback(target),
+           public.vendor_open_clawback(target),
            (
                SELECT max(posted.posting_date)
                FROM public.journal_lines AS line
@@ -11820,10 +11820,10 @@ CREATE FUNCTION public.stall_vendor_debts(target uuid, today date) RETURNS TABLE
            ),
            NULL::date
     FROM public.mall
-    WHERE public.stall_vendor_open_clawback(target) > 0
+    WHERE public.vendor_open_clawback(target) > 0
 $$;
 
-CREATE FUNCTION public.stall_vendor_deposit_held(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_deposit_held(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11836,7 +11836,7 @@ CREATE FUNCTION public.stall_vendor_deposit_held(target uuid) RETURNS bigint
       )
 $$;
 
-CREATE FUNCTION public.stall_vendor_open(entry_hash text) RETURNS uuid
+CREATE FUNCTION public.vendor_open(entry_hash text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -11877,7 +11877,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.stall_vendor_open_clawback(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_open_clawback(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11888,7 +11888,7 @@ CREATE FUNCTION public.stall_vendor_open_clawback(target uuid) RETURNS bigint
       AND line.subledger_ref = target::text
 $$;
 
-CREATE FUNCTION public.stall_vendor_open_payable(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_open_payable(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11901,7 +11901,7 @@ $$;
 
 -- A vendor is Active-eligible for removal only with nothing open: no balance
 -- in either direction and no current or scheduled booth.
-CREATE FUNCTION public.stall_vendor_open_reasons(target uuid) RETURNS TABLE(reason text, sentence text)
+CREATE FUNCTION public.vendor_open_reasons(target uuid) RETURNS TABLE(reason text, sentence text)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11910,35 +11910,35 @@ DECLARE
     today date;
     units bigint;
 BEGIN
-    SELECT * INTO open FROM public.stall_vendor_balances(target);
-    today := public.stall_business_date();
+    SELECT * INTO open FROM public.vendor_balances(target);
+    today := public.business_date();
     IF open.rent_minor > 0 THEN
         reason := 'rent';
-        sentence := 'They owe ' || public.stall_money_text(open.rent_minor) || ' in rent.';
+        sentence := 'They owe ' || public.money_text(open.rent_minor) || ' in rent.';
         RETURN NEXT;
     END IF;
     IF open.clawback_minor > 0 THEN
         reason := 'clawback';
-        sentence := 'They owe ' || public.stall_money_text(open.clawback_minor) || ' from returns.';
+        sentence := 'They owe ' || public.money_text(open.clawback_minor) || ' from returns.';
         RETURN NEXT;
     END IF;
     IF open.payable_minor > 0 THEN
         reason := 'payable';
-        sentence := 'The store owes them ' || public.stall_money_text(open.payable_minor) || '.';
+        sentence := 'The store owes them ' || public.money_text(open.payable_minor) || '.';
         RETURN NEXT;
     ELSIF open.payable_minor < 0 THEN
         reason := 'payable';
-        sentence := 'They owe ' || public.stall_money_text(-open.payable_minor) || ' on their payout balance.';
+        sentence := 'They owe ' || public.money_text(-open.payable_minor) || ' on their payout balance.';
         RETURN NEXT;
     END IF;
-    IF public.stall_vendor_rent_paid_ahead(target) > 0 THEN
+    IF public.vendor_rent_paid_ahead(target) > 0 THEN
         reason := 'paid_ahead';
-        sentence := 'They have paid ' || public.stall_money_text(public.stall_vendor_rent_paid_ahead(target)) || ' ahead for a booth.';
+        sentence := 'They have paid ' || public.money_text(public.vendor_rent_paid_ahead(target)) || ' ahead for a booth.';
         RETURN NEXT;
     END IF;
     IF open.deposit_minor > 0 THEN
         reason := 'deposit';
-        sentence := 'The store still holds a ' || public.stall_money_text(open.deposit_minor) || ' booth deposit for them.';
+        sentence := 'The store still holds a ' || public.money_text(open.deposit_minor) || ' booth deposit for them.';
         RETURN NEXT;
     END IF;
     IF EXISTS (
@@ -11975,7 +11975,7 @@ END;
 $$;
 
 -- One answer for each balance. Every screen, trigger, report and payout reads these.
-CREATE FUNCTION public.stall_vendor_open_rent(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_open_rent(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -11988,7 +11988,7 @@ CREATE FUNCTION public.stall_vendor_open_rent(target uuid) RETURNS bigint
       )
 $$;
 
-CREATE FUNCTION public.stall_vendor_prefer(mode text) RETURNS void
+CREATE FUNCTION public.vendor_prefer(mode text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
     AS $$
@@ -12001,7 +12001,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     BEGIN
-        vendor := NULLIF(current_setting('stall.vendor_id', true), '')::uuid;
+        vendor := NULLIF(current_setting('pc2.vendor_id', true), '')::uuid;
     EXCEPTION WHEN invalid_text_representation THEN
         vendor := NULL;
     END;
@@ -12037,7 +12037,7 @@ $$;
 -- store owes the vendor; negative means the vendor owes the store. The first
 -- row is the opening balance; after the lines come the totals and the split.
 -- With a booth, only that booth's rent and deposit lines are shown.
-CREATE FUNCTION public.stall_vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid DEFAULT NULL::uuid) RETURNS TABLE(row_kind text, posted_on date, journal_id uuid, journal_no bigint, what text, booth_code text, debit_minor bigint, credit_minor bigint, balance_minor bigint)
+CREATE FUNCTION public.vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid DEFAULT NULL::uuid) RETURNS TABLE(row_kind text, posted_on date, journal_id uuid, journal_no bigint, what text, booth_code text, debit_minor bigint, credit_minor bigint, balance_minor bigint)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -12084,16 +12084,16 @@ BEGIN
                    WHEN lines.reversal THEN 'Undone: ' || lines.description
                    WHEN lines.source = 'sale' AND lines.role = 'vendor_payable' THEN
                        'Sale #' || lines.number || COALESCE((
-                           SELECT ', store kept ' || public.stall_money_text(sum(sale.commission_minor)::bigint)
+                           SELECT ', store kept ' || public.money_text(sum(sale.commission_minor)::bigint)
                            FROM public.sale_lines AS sale
                            JOIN public.items AS item ON item.id = sale.item_id
                            WHERE sale.journal_id = lines.journal AND item.vendor_id = target_vendor
                            HAVING sum(sale.commission_minor) > 0
                        ), '')
                    WHEN lines.source = 'rent_charge' THEN
-                       'Rent for ' || to_char(public.stall_rent_move_period(lines.source, lines.posting_key, lines.day), 'FMMonth YYYY')
+                       'Rent for ' || to_char(public.rent_move_period(lines.source, lines.posting_key, lines.day), 'FMMonth YYYY')
                    WHEN lines.source = 'late_fee' THEN
-                       'Late fee for ' || to_char(public.stall_rent_move_period(lines.source, lines.posting_key, lines.day), 'FMMonth YYYY')
+                       'Late fee for ' || to_char(public.rent_move_period(lines.source, lines.posting_key, lines.day), 'FMMonth YYYY')
                    WHEN lines.source = 'rent_payment' THEN 'Rent payment, receipt #' || lines.number
                    WHEN lines.source = 'settlement' AND lines.role = 'vendor_payable' THEN 'Rent taken from sales at payout'
                    WHEN lines.source = 'settlement' THEN 'Rent paid from sales at payout'
@@ -12167,18 +12167,18 @@ $$;
 -- The rent history card: one row per charge on each of a vendor's stays,
 -- newest month first, with how it was paid and what is still owed. A waived
 -- late fee stays under its month, marked waived, owing nothing.
-CREATE FUNCTION public.stall_vendor_rent_history(target_vendor uuid) RETURNS TABLE(assignment_id uuid, booth_code text, period_start date, kind text, journal_id uuid, journal_no bigint, posted_on date, what text, charged_minor bigint, waived boolean, paid_minor bigint, owed_minor bigint, payments jsonb)
+CREATE FUNCTION public.vendor_rent_history(target_vendor uuid) RETURNS TABLE(assignment_id uuid, booth_code text, period_start date, kind text, journal_id uuid, journal_no bigint, posted_on date, what text, charged_minor bigint, waived boolean, paid_minor bigint, owed_minor bigint, payments jsonb)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
     WITH moves AS (
-        SELECT * FROM public.stall_vendor_rent_moves(target_vendor)
+        SELECT * FROM public.vendor_rent_moves(target_vendor)
     ), allocation AS (
-        SELECT * FROM public.stall_rent_allocation(target_vendor)
+        SELECT * FROM public.rent_allocation(target_vendor)
     ), charges AS (
         SELECT moves.*,
                moves.undone AS waived,
-               public.stall_rent_move_period(moves.source_type, moves.posting_key, moves.posting_date) AS period,
+               public.rent_move_period(moves.source_type, moves.posting_key, moves.posting_date) AS period,
                CASE moves.source_type
                    WHEN 'rent_charge' THEN 'rent'
                    WHEN 'late_fee' THEN 'late_fee'
@@ -12227,7 +12227,7 @@ CREATE FUNCTION public.stall_vendor_rent_history(target_vendor uuid) RETURNS TAB
                ) ORDER BY payment.posting_date, payment.journal_no) AS payments
         FROM allocation AS share
         JOIN public.journals AS payment ON payment.id = share.payment_journal
-        CROSS JOIN LATERAL public.stall_rent_credit_source(payment.id) AS source
+        CROSS JOIN LATERAL public.rent_credit_source(payment.id) AS source
         WHERE share.charge_journal = charge.journal_id AND share.assignment_id = charge.assignment_id
     ) AS paid ON true
     ORDER BY charge.period DESC, booth.code, stay.starts_on,
@@ -12238,7 +12238,7 @@ $$;
 -- Every journal that moved rent receivable on one of a vendor's stays, netted
 -- per journal and stay. A journal that was reversed, and its reversal, are
 -- marked undone: together they move nothing, so they never pay or owe.
-CREATE FUNCTION public.stall_vendor_rent_moves(target_vendor uuid) RETURNS TABLE(assignment_id uuid, journal_id uuid, posting_date date, journal_no bigint, source_type text, posting_key text, is_reversal boolean, undone boolean, debit_minor bigint, credit_minor bigint)
+CREATE FUNCTION public.vendor_rent_moves(target_vendor uuid) RETURNS TABLE(assignment_id uuid, journal_id uuid, posting_date date, journal_no bigint, source_type text, posting_key text, is_reversal boolean, undone boolean, debit_minor bigint, credit_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -12263,17 +12263,17 @@ CREATE FUNCTION public.stall_vendor_rent_moves(target_vendor uuid) RETURNS TABLE
     HAVING sum(line.debit_minor - line.credit_minor) <> 0
 $$;
 
-CREATE FUNCTION public.stall_vendor_rent_paid_ahead(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_rent_paid_ahead(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT COALESCE(sum(public.stall_rent_paid_ahead(stay.id)), 0)::bigint
+    SELECT COALESCE(sum(public.rent_paid_ahead(stay.id)), 0)::bigint
     FROM public.booth_assignments AS stay
     WHERE stay.vendor_id = target
 $$;
 
 -- What the store holds as unclaimed money for a vendor.
-CREATE FUNCTION public.stall_vendor_unclaimed(target uuid) RETURNS bigint
+CREATE FUNCTION public.vendor_unclaimed(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
@@ -12286,14 +12286,14 @@ $$;
 
 -- What the store owes a vendor, since when nothing has moved on it, and when
 -- it can be moved to unclaimed money.
-CREATE FUNCTION public.stall_vendor_unpaid(target uuid) RETURNS TABLE(owed_minor bigint, since date, movable_on date, held_minor bigint)
+CREATE FUNCTION public.vendor_unpaid(target uuid) RETURNS TABLE(owed_minor bigint, since date, movable_on date, held_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $$
-    SELECT public.stall_vendor_open_payable(target),
+    SELECT public.vendor_open_payable(target),
            last_move.since,
            last_move.since + mall.unclaimed_dormancy_days,
-           public.stall_vendor_unclaimed(target)
+           public.vendor_unclaimed(target)
     FROM public.mall
     CROSS JOIN LATERAL (
         SELECT max(posted.posting_date) AS since
@@ -12306,17 +12306,17 @@ CREATE FUNCTION public.stall_vendor_unpaid(target uuid) RETURNS TABLE(owed_minor
 $$;
 
 -- D7. Each write-off for a vendor, with what was taken back so far.
-CREATE FUNCTION public.stall_vendor_write_offs(target uuid) RETURNS TABLE(journal_id uuid, posting_date date, kind text, booth text, amount_minor bigint, recovered_minor bigint, reason text, who text, said text)
+CREATE FUNCTION public.vendor_write_offs(target uuid) RETURNS TABLE(journal_id uuid, posting_date date, kind text, booth text, amount_minor bigint, recovered_minor bigint, reason text, who text, said text)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
     AS $_$
     SELECT listed.journal_id, listed.posting_date, listed.kind, listed.booth, listed.amount_minor,
            listed.recovered_minor, listed.reason, listed.who,
-           'Written off ' || public.stall_money_text(listed.amount_minor) || ' on '
+           'Written off ' || public.money_text(listed.amount_minor) || ' on '
                || to_char(listed.posting_date, 'Mon FMDD, YYYY') || ': ' || listed.reason
                || CASE WHEN listed.reason ~ '[.!?]$' THEN '' ELSE '.' END
                || CASE WHEN listed.recovered_minor > 0
-                       THEN ' Taken back so far: ' || public.stall_money_text(listed.recovered_minor) || '.'
+                       THEN ' Taken back so far: ' || public.money_text(listed.recovered_minor) || '.'
                        ELSE '' END
     FROM (
     SELECT posted.id,
@@ -12344,7 +12344,7 @@ CREATE FUNCTION public.stall_vendor_write_offs(target uuid) RETURNS TABLE(journa
 $_$;
 
 -- Waives one late fee by reversing it, while it is still unpaid on that stay.
-CREATE FUNCTION public.stall_waive_late_fee(fee_journal uuid, on_date date, note text) RETURNS uuid
+CREATE FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
     AS $$
@@ -12372,7 +12372,7 @@ BEGIN
     END IF;
     entry_day := GREATEST(on_date, fee.posting_date);
     -- The reversal and its lines are checked together, at commit or at the
-    -- caller's SET CONSTRAINTS ALL IMMEDIATE, as stall_post_lines does.
+    -- caller's SET CONSTRAINTS ALL IMMEDIATE, as post_lines does.
     SET CONSTRAINTS ALL DEFERRED;
     INSERT INTO public.journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
@@ -12405,7 +12405,7 @@ $$;
 -- D4. Writes off every debt the vendor owes, each in full, as bad debt. Owner
 -- only, with a reason, after the store has applied what it owes them, once
 -- every debt is old enough. Returns how many journals it posted.
-CREATE FUNCTION public.stall_write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) RETURNS integer
+CREATE FUNCTION public.write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -12421,7 +12421,7 @@ DECLARE
     posted uuid;
     done integer := 0;
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     IF said = '' THEN
         RAISE EXCEPTION 'Say why it is written off.'
             USING ERRCODE = '23514';
@@ -12437,52 +12437,52 @@ BEGIN
     END IF;
     -- Exclusive: no sale, payment or Make inactive for this vendor meanwhile.
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := public.stall_business_date();
+    today := public.business_date();
 
-    owed_them := public.stall_vendor_open_payable(target_vendor);
+    owed_them := public.vendor_open_payable(target_vendor);
     IF owed_them > 0 THEN
-        RAISE EXCEPTION 'The store owes % %. Apply that first.', seller, public.stall_money_text(owed_them)
+        RAISE EXCEPTION 'The store owes % %. Apply that first.', seller, public.money_text(owed_them)
             USING ERRCODE = '23514';
     END IF;
-    deposit := public.stall_vendor_deposit_held(target_vendor);
+    deposit := public.vendor_deposit_held(target_vendor);
     IF deposit > 0 AND (SELECT booth_deposits_enabled AND deposit_covers_rent FROM public.mall) THEN
-        RAISE EXCEPTION 'The store holds a % booth deposit for %. Apply it to the rent first.', public.stall_money_text(deposit), seller
+        RAISE EXCEPTION 'The store holds a % booth deposit for %. Apply it to the rent first.', public.money_text(deposit), seller
             USING ERRCODE = '23514';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM public.stall_vendor_debts(target_vendor, today)) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.vendor_debts(target_vendor, today)) THEN
         RAISE EXCEPTION '% owes nothing to write off.', seller
             USING ERRCODE = '23514';
     END IF;
     SELECT max(listed.eligible_on) INTO last_eligible
-    FROM public.stall_vendor_debts(target_vendor, today) AS listed;
+    FROM public.vendor_debts(target_vendor, today) AS listed;
     IF last_eligible > today THEN
         RAISE EXCEPTION '%''s debts can be written off from %.', seller, to_char(last_eligible, 'MM-DD-YYYY')
             USING ERRCODE = '23514';
     END IF;
 
-    FOR debt IN SELECT * FROM public.stall_vendor_debts(target_vendor, today) ORDER BY kind DESC, booth LOOP
+    FOR debt IN SELECT * FROM public.vendor_debts(target_vendor, today) ORDER BY kind DESC, booth LOOP
         SELECT count(*) INTO ordinal
         FROM public.journals AS earlier
         WHERE earlier.source_type = debt.kind || '_write_off'
           AND earlier.source_reference = debt.ref::text
           AND NOT earlier.is_reversal;
         IF debt.kind = 'rent' THEN
-            posted := public.stall_post_lines(
+            posted := public.post_lines(
                 'rent_write_off:' || debt.ref::text || ':' || ordinal, today, 'rent_write_off', debt.ref::text,
                 'Written off: ' || said,
                 jsonb_build_array(
-                    public.stall_line('bad_debt_expense', debt.open_minor, 0),
-                    public.stall_line('booth_rent_receivable', 0, debt.open_minor, 'assignment', debt.ref::text)
+                    public.posting_line('bad_debt_expense', debt.open_minor, 0),
+                    public.posting_line('booth_rent_receivable', 0, debt.open_minor, 'assignment', debt.ref::text)
                 )
             );
         ELSE
-            posted := public.stall_post_lines(
+            posted := public.post_lines(
                 'clawback_write_off:' || debt.ref::text || ':' || ordinal, today, 'clawback_write_off', debt.ref::text,
                 'Written off: ' || said,
                 jsonb_build_array(
-                    public.stall_line('bad_debt_expense', debt.open_minor, 0),
-                    public.stall_line('vendor_receivable', 0, debt.open_minor, 'vendor', debt.ref::text)
+                    public.posting_line('bad_debt_expense', debt.open_minor, 0),
+                    public.posting_line('vendor_receivable', 0, debt.open_minor, 'vendor', debt.ref::text)
                 )
             );
         END IF;
@@ -12497,7 +12497,7 @@ $$;
 -- D5. The vendor pays after a write-off: the owner takes back up to what that
 -- write-off took, less what was already taken back, dated today. The payment
 -- then posts as an ordinary rent payment or returns repayment.
-CREATE FUNCTION public.stall_write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -12510,7 +12510,7 @@ DECLARE
     ordinal bigint;
     posted uuid;
 BEGIN
-    PERFORM public.stall_refuse_unless_owner(owner_account, owner_username);
+    PERFORM public.refuse_unless_owner(owner_account, owner_username);
     SELECT posted_journal.id, posted_journal.source_type, posted_journal.source_reference, event.vendor_id
     INTO original
     FROM public.journals AS posted_journal
@@ -12522,7 +12522,7 @@ BEGIN
     END IF;
     seller := original.vendor_id;
     PERFORM pg_advisory_xact_lock(87401, hashtext(seller::text));
-    today := public.stall_business_date();
+    today := public.business_date();
 
     SELECT COALESCE(sum(line.debit_minor), 0) INTO took
     FROM public.journal_lines AS line
@@ -12538,28 +12538,28 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     IF amount_minor > took - back THEN
-        RAISE EXCEPTION 'You can take back up to % for this write-off.', public.stall_money_text(took - back)
+        RAISE EXCEPTION 'You can take back up to % for this write-off.', public.money_text(took - back)
             USING ERRCODE = '23514';
     END IF;
     SELECT count(*) INTO ordinal
     FROM public.bad_debt_events AS event
     WHERE event.written_off_journal = written_off;
     IF original.source_type = 'rent_write_off' THEN
-        posted := public.stall_post_lines(
+        posted := public.post_lines(
             'rent_write_off_recovery:' || written_off::text || ':' || ordinal, today, 'rent_write_off_recovery', original.source_reference,
             'Taken back after a write-off',
             jsonb_build_array(
-                public.stall_line('booth_rent_receivable', amount_minor, 0, 'assignment', original.source_reference),
-                public.stall_line('bad_debt_recovered', 0, amount_minor)
+                public.posting_line('booth_rent_receivable', amount_minor, 0, 'assignment', original.source_reference),
+                public.posting_line('bad_debt_recovered', 0, amount_minor)
             )
         );
     ELSE
-        posted := public.stall_post_lines(
+        posted := public.post_lines(
             'clawback_write_off_recovery:' || written_off::text || ':' || ordinal, today, 'clawback_write_off_recovery', original.source_reference,
             'Taken back after a write-off',
             jsonb_build_array(
-                public.stall_line('vendor_receivable', amount_minor, 0, 'vendor', original.source_reference),
-                public.stall_line('bad_debt_recovered', 0, amount_minor)
+                public.posting_line('vendor_receivable', amount_minor, 0, 'vendor', original.source_reference),
+                public.posting_line('bad_debt_recovered', 0, amount_minor)
             )
         );
     END IF;
@@ -12665,8 +12665,8 @@ CREATE TABLE public.audit_events (
     CONSTRAINT audit_events_subject_chk CHECK ((((account_id IS NULL) AND (account_kind IS NULL) AND (username IS NULL)) OR ((account_id IS NOT NULL) AND (account_kind = ANY (ARRAY['owner'::text, 'staff'::text])) AND (username = btrim(username)) AND (username ~ '^[a-z][a-z0-9-]{0,62}$'::text))))
 );
 
--- Who wrote off or took back, and why. Written only by stall_write_off and
--- stall_write_off_recover, in the journal's own transaction.
+-- Who wrote off or took back, and why. Written only by write_off and
+-- write_off_recover, in the journal's own transaction.
 CREATE TABLE public.bad_debt_events (
     journal_id uuid NOT NULL,
     vendor_id uuid NOT NULL,
@@ -13356,7 +13356,7 @@ CREATE TABLE public.staff (
 
 -- A consigned piece still on the floor: counted, not returned, donated or
 -- bought. Its expire date decides the two lists below.
-CREATE VIEW public.stall_consigned_on_floor AS
+CREATE VIEW public.consigned_on_floor AS
  SELECT id,
     vendor_id,
     code,
@@ -13375,7 +13375,7 @@ CREATE VIEW public.stall_consigned_on_floor AS
 -- store's business date. A piece that expires today is still on the floor.
 -- The expire desk, the register, the store's buy, a return or donation, and
 -- the vendor's share all read this.
-CREATE VIEW public.stall_expired_items AS
+CREATE VIEW public.expired_items AS
  SELECT id,
     vendor_id,
     code,
@@ -13383,13 +13383,13 @@ CREATE VIEW public.stall_expired_items AS
     expires_on,
     quantity,
     price_minor
-   FROM public.stall_consigned_on_floor
-  WHERE (expires_on < public.stall_business_date());
+   FROM public.consigned_on_floor
+  WHERE (expires_on < public.business_date());
 
 -- The one definition of expiring soon: on the floor and expiring through
--- stall_expiring_soon_until(), expired pieces included. The owner's report
+-- expiring_soon_until(), expired pieces included. The owner's report
 -- and the vendor's page both read this.
-CREATE VIEW public.stall_expiring_items AS
+CREATE VIEW public.expiring_items AS
  SELECT id,
     vendor_id,
     code,
@@ -13397,26 +13397,26 @@ CREATE VIEW public.stall_expiring_items AS
     expires_on,
     quantity,
     price_minor,
-    (expires_on - public.stall_business_date()) AS days_left
-   FROM public.stall_consigned_on_floor
-  WHERE (expires_on <= public.stall_expiring_soon_until());
+    (expires_on - public.business_date()) AS days_left
+   FROM public.consigned_on_floor
+  WHERE (expires_on <= public.expiring_soon_until());
 
-CREATE VIEW public.stall_vendor_agreement WITH (security_barrier='true') AS
+CREATE VIEW public.vendor_agreement WITH (security_barrier='true') AS
  SELECT agreement_starts_on,
     agreement_ends_on,
     payout_mode
    FROM public.vendors vendor
-  WHERE (id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
+  WHERE (id = (NULLIF(current_setting('pc2.vendor_id'::text, true), ''::text))::uuid);
 
-CREATE VIEW public.stall_vendor_expiring WITH (security_barrier='true') AS
+CREATE VIEW public.vendor_expiring WITH (security_barrier='true') AS
  SELECT id,
     code,
     description,
     expires_on
-   FROM public.stall_expiring_items
-  WHERE (vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
+   FROM public.expiring_items
+  WHERE (vendor_id = (NULLIF(current_setting('pc2.vendor_id'::text, true), ''::text))::uuid);
 
-CREATE VIEW public.stall_vendor_items WITH (security_barrier='true') AS
+CREATE VIEW public.vendor_items WITH (security_barrier='true') AS
  SELECT id,
     code,
     description,
@@ -13424,7 +13424,7 @@ CREATE VIEW public.stall_vendor_items WITH (security_barrier='true') AS
     quantity,
     expires_on
    FROM public.items item
-  WHERE (vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
+  WHERE (vendor_id = (NULLIF(current_setting('pc2.vendor_id'::text, true), ''::text))::uuid);
 
 CREATE VIEW public.vendor_statement AS
  SELECT
@@ -13450,12 +13450,12 @@ CREATE VIEW public.vendor_statement AS
      LEFT JOIN public.booth_assignments assignment ON (((role.role = ANY (ARRAY['booth_rent_receivable'::text, 'booth_deposit_held'::text])) AND (line.subledger_type = 'assignment'::text) AND ((assignment.id)::text = line.subledger_ref))))
   WHERE (role.role = ANY (ARRAY['vendor_payable'::text, 'vendor_receivable'::text, 'booth_rent_receivable'::text, 'booth_deposit_held'::text]));
 
-CREATE VIEW public.stall_vendor_payable WITH (security_barrier='true') AS
+CREATE VIEW public.vendor_payable WITH (security_barrier='true') AS
  SELECT (COALESCE(sum((credit_minor - debit_minor)), (0)::numeric))::bigint AS open_minor
    FROM public.vendor_statement line
-  WHERE ((vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid) AND (role = 'vendor_payable'::text));
+  WHERE ((vendor_id = (NULLIF(current_setting('pc2.vendor_id'::text, true), ''::text))::uuid) AND (role = 'vendor_payable'::text));
 
-CREATE VIEW public.stall_vendor_sales WITH (security_barrier='true') AS
+CREATE VIEW public.vendor_sales WITH (security_barrier='true') AS
  SELECT sale.journal_id,
     sale.price_minor,
     sale.quantity,
@@ -13464,7 +13464,7 @@ CREATE VIEW public.stall_vendor_sales WITH (security_barrier='true') AS
    FROM ((public.sale_lines sale
      JOIN public.journals journal ON ((journal.id = sale.journal_id)))
      JOIN public.items item ON ((item.id = sale.item_id)))
-  WHERE (item.vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
+  WHERE (item.vendor_id = (NULLIF(current_setting('pc2.vendor_id'::text, true), ''::text))::uuid);
 
 CREATE TABLE public.store_uses (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -13563,8 +13563,8 @@ CREATE VIEW public.vendor_display AS
     person.first_name,
     person.last_name,
     person.display_name AS business_name,
-    public.stall_party_primary_phone(vendor.party_id) AS phone,
-    public.stall_party_primary_email(vendor.party_id) AS email,
+    public.party_primary_phone(vendor.party_id) AS phone,
+    public.party_primary_email(vendor.party_id) AS email,
     ( SELECT addr.street
            FROM public.party_addresses addr
           WHERE ((addr.party_id = vendor.party_id) AND (addr.kind = 'physical'::text))
@@ -13654,763 +13654,763 @@ CREATE TABLE public.wait_list (
     CONSTRAINT wait_list_size_chk CHECK ((((width_ft IS NULL) = (depth_ft IS NULL)) AND ((width_ft IS NULL) OR ((width_ft > 0) AND (depth_ft > 0))))),
     CONSTRAINT wait_list_status_chk CHECK ((status = ANY (ARRAY['waiting'::text, 'contacted'::text, 'placed'::text, 'declined'::text])))
 );
-GRANT USAGE ON SCHEMA public TO stall_poster;
-GRANT USAGE ON SCHEMA public TO stall_vendor;
-GRANT USAGE ON SCHEMA public TO stall_vendor_entry;
+GRANT USAGE ON SCHEMA public TO pc2_poster;
+GRANT USAGE ON SCHEMA public TO pc2_vendor;
+GRANT USAGE ON SCHEMA public TO pc2_vendor_entry;
 REVOKE ALL ON FUNCTION public.items_reject_disabled_attribute() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.items_reject_disabled_attribute() TO stall_poster;
+GRANT ALL ON FUNCTION public.items_reject_disabled_attribute() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.items_reject_disabled_brand() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.items_reject_disabled_brand() TO stall_poster;
+GRANT ALL ON FUNCTION public.items_reject_disabled_brand() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_assert_journal_balance() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_assert_journal_balance() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_assert_journal_balance() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_assert_reversal() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_assert_reversal() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_assert_reversal() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_account_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_account_change() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_account_change() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_book_currency() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_book_currency() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_book_currency() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_journal_context() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_journal_context() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_journal_context() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_line_account() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_line_account() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_line_account() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_line_after_post() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_line_after_post() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_line_after_post() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_mutation() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_mutation() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_mutation() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_period_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_period_change() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_period_change() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_reject_truncate() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_reject_truncate() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_reject_truncate() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_seed_journal_counter() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ledger_seed_journal_counter() TO stall_poster;
+GRANT ALL ON FUNCTION public.ledger_seed_journal_counter() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.mall_reject_delete() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.mall_reject_delete() TO stall_poster;
+GRANT ALL ON FUNCTION public.mall_reject_delete() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.mall_reject_zone() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.mall_reject_zone() TO stall_poster;
+GRANT ALL ON FUNCTION public.mall_reject_zone() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_expire_password_resets() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.staff_expire_password_resets() TO stall_poster;
+GRANT ALL ON FUNCTION public.staff_expire_password_resets() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_sign_in_directory() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.staff_sign_in_directory() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_commission_rate() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_commission_rate() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_disposition() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_disposition() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_item_buy() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_item_buy() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_item_tax_exempt() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_item_tax_exempt() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_markdown() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_markdown() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_missed_sale() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_missed_sale() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_rent_paid_ahead(target_assignment uuid, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_rent_paid_ahead(target_assignment uuid, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_snap_price() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_snap_price() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_store_use() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_store_use() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_vendor_letter_copy() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_vendor_letter_copy() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_apply_vendor_memo() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_apply_vendor_memo() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_adjustment() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_adjustment() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_bad_debt() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_booth_correction() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_cash_drop() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_cash_drop() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_check_return() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_clawback() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_clawback() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_count_row_used() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_disbursement() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_disbursement() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_frozen_checksum(run uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_frozen_checksum(run uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_item_return() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_item_return() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_late_fee() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_layaway() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_layaway() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_missed_sale() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_missed_sale() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_offer() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_offer() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_opening() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_opening() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_pack_checksum(run uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_pack_checksum(run uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_party_subtype() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_party_subtype() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_payout() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_payout() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_period_close() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_period_close() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_register_close() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_register_close() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_register_session() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_register_session() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_register_variance() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_register_variance() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_rent_advance() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_rent_advance() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_rent_charge() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_rent_charge() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_rent_payment() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_rent_payment() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_sale_not_on_ticket() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_sale_not_on_ticket() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_sale_shape() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_sale_shape() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_settlement() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_settlement() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_store_purchase() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_store_purchase() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_store_use() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_store_use() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_stored_value_issue() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_stored_value_issue() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_subledger_non_negative() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_subledger_non_negative() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_tax_payment() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_tax_payment() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_ticket() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_ticket() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_ticket_customer_role() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_ticket_customer_role() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_ticket_line() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_ticket_line() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_unclaimed() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_assert_vendor_extension_role() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_vendor_extension_role() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_vendor_memo() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_vendor_memo() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_vendor_role_person() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_vendor_role_person() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_wait_list_open_email() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_wait_list_open_email() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_wait_list_party(p_party_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_wait_list_party(p_party_id uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_wait_list_party_contacts() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_wait_list_party_contacts() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_wait_list_party_required(p_party_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_wait_list_party_required(p_party_id uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assert_wait_list_role() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assert_wait_list_role() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assign_payout_run_no() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assign_payout_run_no() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_assignment_open_rent(target_assignment uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assignment_open_rent(target_assignment uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_assignment_open_rent(target_assignment uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_assignment_rated(target_assignment uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_assignment_rated(target_assignment uuid, period_start date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_assignment_rated(target_assignment uuid, period_start date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_bad_debts(from_date date, to_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_bad_debts(from_date date, to_date date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_bad_debts(from_date date, to_date date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_business_date() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_business_date() TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_business_date() TO stall_vendor;
-REVOKE ALL ON FUNCTION public.stall_cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_cash_round_delta(exact_cents bigint, step integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_cash_round_delta(exact_cents bigint, step integer) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_charge_rent(target_assignment uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_charge_rent(target_assignment uuid, period_start date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_check_sign_off() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_clawback_apply(target_vendor uuid, run_ref text, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_clawback_apply(target_vendor uuid, run_ref text, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_clawback_due(target_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_clawback_due(target_vendor uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_clawback_reclass(sale_journal uuid, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_clawback_reclass(sale_journal uuid, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_close_quiet_period(closed_period uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_close_quiet_period(closed_period uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_commission_for(item uuid, unit_price bigint, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_commission_for(item uuid, unit_price bigint, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_count_item(target uuid, change integer, why text, journal uuid, reason uuid, who_kind text, who text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_csv_field(value text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_csv_field(value text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_end_booth(target_assignment uuid, end_on date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_end_booth(target_assignment uuid, end_on date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_expiring_soon_until() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_expiring_soon_until() TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_expiring_soon_until() TO stall_vendor;
-REVOKE ALL ON FUNCTION public.stall_export_file_hash(system text, from_date date, to_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_export_file_hash(system text, from_date date, to_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_export_journal_csv(system text, from_date date, to_date date, tax_rate text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_export_journal_csv(system text, from_date date, to_date date, tax_rate text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_export_tie_delta(system text, from_date date, to_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_export_tie_delta(system text, from_date date, to_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_capabilities_stock() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_capabilities_stock() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_commission_rule() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_commission_rule() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_held_piece() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_guard_item_placement() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_item_placement() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_markdown_step() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_markdown_step() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_period_export() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_period_export() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_quantity_reason() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_guard_shop_capabilities() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_shop_capabilities() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_guard_vendor_letter_copy() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_guard_vendor_letter_copy() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_half_up(amount bigint, bps bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_half_up(amount bigint, bps bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_item_tax_exempt(p_item_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_item_tax_exempt(p_item_id uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_late_fees_due(today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_late_fees_due(today date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_late_fees_due(today date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_line(role text, debit bigint, credit bigint, kind text, ref text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_line(role text, debit bigint, credit bigint, kind text, ref text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_line_discount(ticket uuid, item uuid, kind text, value bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_line_discount(ticket uuid, item uuid, kind text, value bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_live_journal(key text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_live_journal(key text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_live_journal(key text) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_lock_vendor_of_line() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_mall_sale_off(extended bigint, on_date date, absorbed text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_mall_sale_off(extended bigint, on_date date, absorbed text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_mint_register_snaps(p_session_id uuid, p_ticket_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_mint_register_snaps(p_session_id uuid, p_ticket_id uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_missed_sale_quote(tag_code text, price bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_missed_sale_quote(tag_code text, price bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_money_text(amount_minor bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_money_text(amount_minor bigint) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_money_text(amount_minor bigint) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_organization_display_name(legal_name text, dba_name text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_override_attempts(who text, addr text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_override_attempts(who text, addr text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_override_clear(who text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_override_clear(who text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_override_record(who text, addr text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_override_record(who text, addr text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_pack_checksum(run uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_pack_checksum(run uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_pack_checksum_frozen(run uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_pack_checksum_frozen(run uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_pack_run_id() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_pack_run_id() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_pack_runs() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_pack_runs() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_pack_vendor_id() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_pack_vendor_id() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_party_display_name(target_party uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_party_display_name(target_party uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_party_primary_email(target_party uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_party_primary_email(target_party uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_party_primary_email(target_party uuid) TO stall_vendor_entry;
-REVOKE ALL ON FUNCTION public.stall_party_primary_phone(target_party uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_party_primary_phone(target_party uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_charge_suffix(period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_charge_suffix(period_start date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_period_of(suffix text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_period_of(suffix text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_period_of(suffix text) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_period_start(on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_period_start(on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_quote(target_assignment uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_quote(target_assignment uuid, period_start date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_quote(target_assignment uuid, period_start date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_balances(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_balances(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_balances(target uuid) TO stall_backup;
-GRANT SELECT,INSERT,UPDATE ON TABLE public.booth_assignments TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.booths TO stall_poster;
-GRANT SELECT ON TABLE public.chart_roles TO stall_poster;
-GRANT SELECT,INSERT,DELETE ON TABLE public.items TO stall_poster;
-GRANT UPDATE(code) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(vendor_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(brand_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(description) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(price_minor) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(barcode) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(commission_bps) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(intake_on) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(expires_on) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(color_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(category_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(size_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(condition_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(department_id) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(has_photo) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(placement) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(cost_minor) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(held) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(sticker_printed_at) ON TABLE public.items TO stall_poster;
-GRANT UPDATE(tax_exempt) ON TABLE public.items TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.journal_lines TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.journals TO stall_poster;
-GRANT SELECT,UPDATE ON TABLE public.mall TO stall_poster;
-GRANT SELECT ON TABLE public.payout_missing_rent TO stall_poster;
-GRANT SELECT ON TABLE public.payout_missing_rent TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_journals TO stall_poster;
-GRANT SELECT ON TABLE public.payout_run_journals TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.sale_lines TO stall_poster;
-GRANT SELECT ON TABLE public.sale_lines TO stall_backup;
-GRANT SELECT ON TABLE public.payout_pack_sales TO stall_poster;
-GRANT SELECT ON TABLE public.payout_pack_sales TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.vendors TO stall_poster;
-GRANT SELECT(id) ON TABLE public.vendors TO stall_vendor_entry;
-GRANT SELECT(active) ON TABLE public.vendors TO stall_vendor_entry;
-GRANT SELECT(email) ON TABLE public.vendors TO stall_vendor_entry;
-GRANT SELECT(party_id) ON TABLE public.vendors TO stall_vendor_entry;
-GRANT SELECT ON TABLE public.payout_pack TO stall_poster;
-GRANT SELECT ON TABLE public.payout_pack TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_payout_pack(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_payout_run_quote(target_run uuid, target_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_payout_run_quote(target_run uuid, target_vendor uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_person_display_name(first_name text, last_name text, display_name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_person_display_name(first_name text, last_name text, display_name text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_late_fees(today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_late_fees(today date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_rent_charge(target_assignment uuid, period_start date, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_rent_charge(target_assignment uuid, period_start date, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_propose_markdowns(on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_propose_markdowns(on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_quantity_deal(item uuid, units integer, tag bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_quantity_deal(item uuid, units integer, tag bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_received_checks(wanted_number text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_received_checks(wanted_number text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_recognize_rent_paid_in_advance(today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_recognize_rent_paid_in_advance(today date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_blank_list_name() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_blank_list_name() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_booth_deposit_overdraw() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_booth_deposit_overdraw() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_booth_overlap() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_booth_overlap() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_assignment_rent_rate() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_assignment_rent_rate() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_booth_code() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_booth_code() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_brand_name() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_brand_name() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_item_barcode() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_item_barcode() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_item_code() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_item_code() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_list_name() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_list_name() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_staff_username() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_staff_username() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_stored_value_number() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_stored_value_number() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_duplicate_vendor_code() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_duplicate_vendor_code() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_export_tie(from_date date, to_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_export_tie(from_date date, to_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_keeping_left_behind(target uuid, seller uuid, seller_name text, today date) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_refuse_price_below_floor() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_refuse_report_drift(report_minor bigint, books_minor bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_report_drift(report_minor bigint, books_minor bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_role_drift(role_name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_role_drift(role_name text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_tax_drift(starts_on date, ends_on date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_tax_drift(starts_on date, ends_on date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_tax_pair(sheet_minor bigint, books_minor bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_tax_pair(sheet_minor bigint, books_minor bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_ticket_discount(ticket uuid, kind text, value bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_refuse_ticket_discount(ticket uuid, kind text, value bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_refuse_unless_owner(owner_account uuid, owner_username text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_register_expected_cash(target_session uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_register_expected_cash(target_session uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_assignment_rent_rate_rewrite() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_assignment_rent_rate_rewrite() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_assignment_rent_rewrite() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_assignment_rent_rewrite() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_assignment_rewrite() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_assignment_rewrite() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_audit_write() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_audit_write() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_bad_debt_rewrite() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_booth_place() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_booth_place() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_buy_of_store_use() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_buy_of_store_use() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_chart_account_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_chart_account_change() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_chart_account_delete() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_chart_account_delete() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_chart_role_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_chart_role_change() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_close_with_open_ticket() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_close_with_open_ticket() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_closed_payout_window() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_closed_payout_window() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_control_source() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_control_source() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_count_row_rewrite() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_deposit_switch_off() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_duplicate_disbursement_check() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_duplicate_disbursement_check() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_duplicate_opening() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_duplicate_opening() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_earlier_open_period(book uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_earlier_open_period(book uuid, period_start date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_floor_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_floor_change() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_inactive_with_open_balance() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_last_register() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_last_register() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_live_posting_key() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_live_posting_key() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_map_floor_delete() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_map_floor_delete() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_map_floor_insert() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_map_floor_insert() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_missed_sale_write() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_missed_sale_write() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_payout_rent_month() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_payout_rent_month() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_period_before_closed() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_period_before_closed() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_posted_run_line() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_posted_run_line() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_posted_run_sale() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_posted_run_sale() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_referenced_party_delete() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_referenced_party_delete() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_register_check() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_register_check() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_rent_policy() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_rent_policy() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_run_journal_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_run_journal_change() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_run_status() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_run_status() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_second_book() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_second_book() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_second_vendor_memo() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_second_vendor_memo() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_session_post() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_session_post() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_session_rewrite() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_session_rewrite() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_sign_off_rewrite() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_store_use_write() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_store_use_write() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_stored_value_change() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_stored_value_change() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_unclaimed_rewrite() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_reject_unknown_subledger() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_unknown_subledger() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_vendor_letter() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_vendor_letter() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reject_vendor_memo_write() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reject_vendor_memo_write() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_allocation(target_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_allocation(target_vendor uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_allocation(target_vendor uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_book(from_date date, to_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_book(from_date date, to_date date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_book(from_date date, to_date date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_charge_date(target_assignment uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_charge_date(target_assignment uuid, period_start date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_charge_date(target_assignment uuid, period_start date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_credit_source(target_journal uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_credit_source(target_journal uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_credit_source(target_journal uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_cycle_day() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_cycle_day() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_move_in_days(target_assignment uuid, period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_move_in_days(target_assignment uuid, period_start date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_move_in_days(target_assignment uuid, period_start date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_move_period(source text, key text, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_move_period(source text, key text, on_date date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_move_period(source text, key text, on_date date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_paid_ahead(target_assignment uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_paid_ahead(target_assignment uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_paid_ahead(target_assignment uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_paid_ahead_due(today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_paid_ahead_due(today date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_paid_ahead_due(today date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_payment_split(target_vendor uuid, amount bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_payment_split(target_vendor uuid, amount bigint) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_payment_split(target_vendor uuid, amount bigint) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_rent_period_end(period_start date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_period_end(period_start date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_rent_prorated(rate_minor bigint, period_start date, start_on date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_rent_prorated(rate_minor bigint, period_start date, start_on date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_rent_prorated(rate_minor bigint, period_start date, start_on date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_require_audit_subject() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_require_audit_subject() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_require_count_row() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_require_ticket_sign_off() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_restore_commission_rate() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_restore_commission_rate() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_restore_missed_sale() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_restore_missed_sale() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_restore_on_hand() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_restore_on_hand() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_restore_store_use() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_restore_store_use() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_retire_ticket_snaps() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_retire_ticket_snaps() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_return_check(received uuid, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_return_check(received uuid, on_date date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_reverse_payout_run(target uuid, entry_day date, actor text, reason text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_reverse_payout_run(target uuid, entry_day date, actor text, reason text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sale_ticket(p_journal uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sale_ticket(p_journal uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sales_tax_collected(starts_on date, ends_on date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sales_tax_collected(starts_on date, ends_on date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sales_tax_sheet(starts_on date, ends_on date) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_seed_assignment_rent_rate() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_seed_assignment_rent_rate() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_seed_customer_person(first text, last text, target_party uuid, email text, phone text, address text, display_name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_seed_customer_person(first text, last text, target_party uuid, email text, phone text, address text, display_name text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_seed_export_accounts() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_seed_export_accounts() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer, tax_exempt boolean, tax_exempt_number text, email text, active boolean, email_bounced boolean, payout_mode text, phone text, address text, agreement_starts_on date, keep_days integer, discount_by text, expiry_action text, display_name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer, tax_exempt boolean, tax_exempt_number text, email text, active boolean, email_bounced boolean, payout_mode text, phone text, address text, agreement_starts_on date, keep_days integer, discount_by text, expiry_action text, display_name text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_seed_wait_person(first text, last text, email text, phone text, party_id uuid, width_ft numeric, depth_ft numeric, status text, notes text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_seed_wait_person(first text, last text, email text, phone text, party_id uuid, width_ft numeric, depth_ft numeric, status text, notes text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_signed_in_role(who_account uuid, who_name text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.stall_sticker_deal(item uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sticker_deal(item uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sync_snap(snap_key text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sync_snap(snap_key text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_sync_vendor_display_name() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_sync_vendor_display_name() TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_tax_minor(net bigint, tax_bps bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_tax_minor(net bigint, tax_bps bigint) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_ticket_quote(target_ticket uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_ticket_quote(target_ticket uuid) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_unclaimed_balances(today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_unclaimed_balances(today date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_unclaimed_balances(today date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_vendor_debts(target uuid, today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_debts(target uuid, today date) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_debts(target uuid, today date) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_deposit_held(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_deposit_held(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_deposit_held(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_open(entry_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_open(entry_hash text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_open(entry_hash text) TO stall_vendor_entry;
-REVOKE ALL ON FUNCTION public.stall_vendor_open_clawback(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_open_clawback(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_open_clawback(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_open_payable(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_open_payable(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_open_payable(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_open_reasons(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_open_reasons(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_open_reasons(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_open_rent(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_open_rent(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_open_rent(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_prefer(mode text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_prefer(mode text) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_prefer(mode text) TO stall_vendor;
-REVOKE ALL ON FUNCTION public.stall_vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_rent_history(target_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_history(target_vendor uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_history(target_vendor uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_rent_moves(target_vendor uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_moves(target_vendor uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_moves(target_vendor uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_rent_paid_ahead(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_paid_ahead(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_rent_paid_ahead(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_unclaimed(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_unclaimed(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_unclaimed(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_unpaid(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_unpaid(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_unpaid(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_vendor_write_offs(target uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_vendor_write_offs(target uuid) TO stall_poster;
-GRANT ALL ON FUNCTION public.stall_vendor_write_offs(target uuid) TO stall_backup;
-REVOKE ALL ON FUNCTION public.stall_waive_late_fee(fee_journal uuid, on_date date, note text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_waive_late_fee(fee_journal uuid, on_date date, note text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO stall_poster;
-REVOKE ALL ON FUNCTION public.stall_write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.stall_write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) TO stall_poster;
-GRANT SELECT ON TABLE public.accounts TO stall_poster;
-GRANT SELECT ON TABLE public.account_balances TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.accounting_periods TO stall_poster;
-GRANT SELECT ON TABLE public.active_sellers TO stall_poster;
-GRANT SELECT ON TABLE public.active_sellers TO stall_backup;
-GRANT SELECT,INSERT,UPDATE ON TABLE public.assignment_rent TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.assignment_rent_rates TO stall_poster;
-GRANT SELECT ON TABLE public.assignment_rent_rates TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.audit_events TO stall_poster;
-GRANT SELECT ON TABLE public.bad_debt_events TO stall_poster;
-GRANT SELECT ON TABLE public.bad_debt_events TO stall_backup;
-GRANT SELECT ON TABLE public.book_journal_counters TO stall_poster;
-GRANT SELECT,UPDATE ON TABLE public.book_payout_run_counters TO stall_poster;
-GRANT SELECT ON TABLE public.book_payout_run_counters TO stall_backup;
-GRANT SELECT,INSERT,UPDATE ON TABLE public.booth_rent_rates TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.brands TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.categories TO stall_poster;
-GRANT SELECT ON TABLE public.chart_source_rules TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.colors TO stall_poster;
-GRANT ALL ON TABLE public.commission_rules TO stall_poster;
-GRANT SELECT ON TABLE public.commission_rules TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.conditions TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.departments TO stall_poster;
-GRANT SELECT ON TABLE public.export_accounts TO stall_poster;
-GRANT SELECT ON TABLE public.export_lines TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.floor_findings TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.pickups TO stall_poster;
-GRANT SELECT ON TABLE public.held_pieces TO stall_poster;
-GRANT SELECT ON TABLE public.held_pieces TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.item_buys TO stall_poster;
-GRANT SELECT ON TABLE public.item_quantity_changes TO stall_poster;
-GRANT SELECT ON TABLE public.item_quantity_changes TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.quantity_reasons TO stall_poster;
-GRANT SELECT ON TABLE public.quantity_reasons TO stall_backup;
-GRANT SELECT ON TABLE public.item_count_history TO stall_poster;
-GRANT SELECT ON TABLE public.item_count_history TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.item_dispositions TO stall_poster;
-GRANT ALL ON TABLE public.item_floors TO stall_poster;
-GRANT SELECT ON TABLE public.item_floors TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.item_photos TO stall_poster;
-GRANT SELECT ON TABLE public.item_photos TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.item_price_events TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.item_returns TO stall_poster;
-GRANT SELECT ON TABLE public.item_returns TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.job_mail_sent TO stall_poster;
-GRANT SELECT ON TABLE public.job_mail_sent TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.journal_cash_tendered TO stall_poster;
-GRANT SELECT ON TABLE public.journal_cash_tendered TO stall_backup;
-GRANT SELECT ON TABLE public.ledger_books TO stall_poster;
-GRANT SELECT,INSERT,DELETE ON TABLE public.mall_sales TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.map_floors TO stall_poster;
-GRANT ALL ON TABLE public.markdown_proposals TO stall_poster;
-GRANT SELECT ON TABLE public.markdown_proposals TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.markdown_steps TO stall_poster;
-GRANT SELECT ON TABLE public.missed_sales TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.offers TO stall_poster;
-GRANT SELECT ON TABLE public.offers TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organizations TO stall_poster;
-GRANT SELECT ON TABLE public.organizations TO stall_backup;
-GRANT SELECT ON TABLE public.override_sign_in_failures TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.parties TO stall_poster;
-GRANT SELECT ON TABLE public.parties TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_addresses TO stall_poster;
-GRANT SELECT ON TABLE public.party_addresses TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_contacts TO stall_poster;
-GRANT SELECT ON TABLE public.party_contacts TO stall_backup;
-GRANT SELECT(party_id) ON TABLE public.party_contacts TO stall_vendor_entry;
-GRANT SELECT(method) ON TABLE public.party_contacts TO stall_vendor_entry;
-GRANT SELECT(value) ON TABLE public.party_contacts TO stall_vendor_entry;
-GRANT SELECT(is_primary) ON TABLE public.party_contacts TO stall_vendor_entry;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_roles TO stall_poster;
-GRANT SELECT ON TABLE public.party_roles TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_lines TO stall_poster;
-GRANT SELECT ON TABLE public.payout_run_lines TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_sales TO stall_poster;
-GRANT SELECT ON TABLE public.payout_run_sales TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_runs TO stall_poster;
-GRANT SELECT ON TABLE public.payout_runs TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.persons TO stall_poster;
-GRANT SELECT ON TABLE public.persons TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.register_checks TO stall_poster;
-GRANT SELECT ON TABLE public.register_checks TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.register_session_posts TO stall_poster;
-GRANT SELECT ON TABLE public.register_session_posts TO stall_backup;
-GRANT SELECT,INSERT,UPDATE ON TABLE public.register_sessions TO stall_poster;
-GRANT SELECT ON TABLE public.register_sessions TO stall_backup;
-GRANT SELECT ON TABLE public.register_snaps TO stall_poster;
-GRANT SELECT ON TABLE public.register_snaps TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.registers TO stall_poster;
-GRANT SELECT ON TABLE public.registers TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_reports TO stall_poster;
-GRANT SELECT ON TABLE public.sign_offs TO stall_poster;
-GRANT SELECT ON TABLE public.sign_offs TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sizes TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.staff TO stall_poster;
-GRANT SELECT ON TABLE public.staff TO stall_app;
-GRANT SELECT ON TABLE public.staff TO stall_backup;
-GRANT SELECT ON TABLE public.stall_consigned_on_floor TO stall_poster;
-GRANT SELECT ON TABLE public.stall_expired_items TO stall_poster;
-GRANT SELECT ON TABLE public.stall_expiring_items TO stall_poster;
-GRANT SELECT ON TABLE public.stall_vendor_agreement TO stall_vendor;
-GRANT SELECT ON TABLE public.stall_vendor_expiring TO stall_vendor;
-GRANT SELECT ON TABLE public.stall_vendor_items TO stall_vendor;
-GRANT SELECT ON TABLE public.vendor_statement TO stall_poster;
-GRANT SELECT ON TABLE public.stall_vendor_payable TO stall_vendor;
-GRANT SELECT ON TABLE public.stall_vendor_sales TO stall_vendor;
-GRANT SELECT,INSERT ON TABLE public.store_uses TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.stored_values TO stall_poster;
-GRANT SELECT ON TABLE public.stored_values TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ticket_lines TO stall_poster;
-GRANT SELECT ON TABLE public.ticket_lines TO stall_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ticket_tenders TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tickets TO stall_poster;
-GRANT SELECT ON TABLE public.tickets TO stall_backup;
-GRANT SELECT ON TABLE public.unclaimed_events TO stall_poster;
-GRANT SELECT ON TABLE public.unclaimed_events TO stall_backup;
-GRANT SELECT ON TABLE public.vendor_display TO stall_poster;
-GRANT SELECT ON TABLE public.vendor_display TO stall_backup;
-GRANT SELECT,INSERT ON TABLE public.vendor_entry_requests TO stall_poster;
-GRANT SELECT ON TABLE public.vendor_entry_requests TO stall_backup;
-GRANT SELECT,INSERT,DELETE ON TABLE public.vendor_entry_requests TO stall_vendor_entry;
-GRANT SELECT,INSERT ON TABLE public.vendor_entry_tokens TO stall_poster;
-GRANT SELECT ON TABLE public.vendor_entry_tokens TO stall_backup;
-GRANT INSERT ON TABLE public.vendor_entry_tokens TO stall_vendor_entry;
-GRANT SELECT,INSERT ON TABLE public.vendor_letter_copies TO stall_poster;
-GRANT UPDATE(sent_at) ON TABLE public.vendor_letter_copies TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.vendor_letters TO stall_poster;
-GRANT SELECT,INSERT ON TABLE public.vendor_memos TO stall_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.wait_list TO stall_poster;
-GRANT SELECT ON TABLE public.wait_list TO stall_backup;
+GRANT ALL ON FUNCTION public.staff_sign_in_directory() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_commission_rate() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_commission_rate() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_disposition() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_disposition() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_item_buy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_item_buy() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_item_tax_exempt() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_item_tax_exempt() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_markdown() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_markdown() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_missed_sale() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_missed_sale() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_rent_paid_ahead(target_assignment uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_rent_paid_ahead(target_assignment uuid, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_snap_price() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_snap_price() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_store_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_store_use() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_vendor_letter_copy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_vendor_letter_copy() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_vendor_memo() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_vendor_memo() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_adjustment() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_adjustment() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_bad_debt() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_booth_correction() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_booth_on_floor(booth uuid, place_floor uuid, place_x integer, place_z integer, place_width integer, place_depth integer, default_width integer, default_depth integer, floor_width integer, floor_depth integer) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_cash_drop() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_cash_drop() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_check_return() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_clawback() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_clawback() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_count_row_used() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_disbursement() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_disbursement() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_frozen_checksum(run uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_frozen_checksum(run uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_item_return() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_item_return() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_late_fee() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_layaway() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_layaway() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_missed_sale() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_missed_sale() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_offer() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_offer() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_opening() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_opening() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_pack_checksum(run uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_pack_checksum(run uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_party_subtype() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_party_subtype() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_payout() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_payout() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_period_close() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_period_close() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_register_close() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_register_close() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_register_session() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_register_session() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_register_variance() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_register_variance() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_rent_advance() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_rent_advance() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_rent_charge() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_rent_charge() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_rent_payment() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_rent_payment() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_sale_not_on_ticket() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_sale_not_on_ticket() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_sale_shape() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_sale_shape() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_settlement() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_settlement() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_store_purchase() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_store_purchase() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_store_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_store_use() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_stored_value_issue() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_stored_value_issue() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_subledger_non_negative() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_subledger_non_negative() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_tax_payment() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_tax_payment() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_ticket() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_ticket() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_ticket_customer_role() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_ticket_customer_role() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_ticket_line() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_ticket_line() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_unclaimed() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.assert_vendor_extension_role() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_vendor_extension_role() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_vendor_memo() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_vendor_memo() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_vendor_role_person() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_vendor_role_person() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_wait_list_open_email() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_wait_list_open_email() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_wait_list_party(p_party_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_wait_list_party(p_party_id uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_wait_list_party_contacts() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_wait_list_party_contacts() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_wait_list_party_required(p_party_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_wait_list_party_required(p_party_id uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assert_wait_list_role() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_wait_list_role() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assign_payout_run_no() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assign_payout_run_no() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assignment_open_rent(target_assignment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assignment_open_rent(target_assignment uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.assignment_open_rent(target_assignment uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.assignment_rated(target_assignment uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assignment_rated(target_assignment uuid, period_start date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.assignment_rated(target_assignment uuid, period_start date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.bad_debts(from_date date, to_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.bad_debts(from_date date, to_date date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.bad_debts(from_date date, to_date date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.business_date() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.business_date() TO pc2_poster;
+GRANT ALL ON FUNCTION public.business_date() TO pc2_vendor;
+REVOKE ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.cash_round_delta(exact_cents bigint, step integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cash_round_delta(exact_cents bigint, step integer) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.charge_rent(target_assignment uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.charge_rent(target_assignment uuid, period_start date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.check_sign_off() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.clawback_apply(target_vendor uuid, run_ref text, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.clawback_apply(target_vendor uuid, run_ref text, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.clawback_due(target_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.clawback_due(target_vendor uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.clawback_reclass(sale_journal uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.clawback_reclass(sale_journal uuid, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.close_quiet_period(closed_period uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_quiet_period(closed_period uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.count_item(target uuid, change integer, why text, journal uuid, reason uuid, who_kind text, who text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.csv_field(value text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.csv_field(value text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.expiring_soon_until() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.expiring_soon_until() TO pc2_poster;
+GRANT ALL ON FUNCTION public.expiring_soon_until() TO pc2_vendor;
+REVOKE ALL ON FUNCTION public.export_file_hash(system text, from_date date, to_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.export_file_hash(system text, from_date date, to_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.export_journal_csv(system text, from_date date, to_date date, tax_rate text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.export_journal_csv(system text, from_date date, to_date date, tax_rate text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.export_tie_delta(system text, from_date date, to_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.export_tie_delta(system text, from_date date, to_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_capabilities_stock() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_capabilities_stock() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_commission_rule() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_commission_rule() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_held_piece() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.guard_item_placement() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_item_placement() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_markdown_step() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_markdown_step() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_period_export() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_period_export() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_quantity_reason() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.guard_shop_capabilities() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_shop_capabilities() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.guard_vendor_letter_copy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_vendor_letter_copy() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.half_up(amount bigint, bps bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.half_up(amount bigint, bps bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.late_fees_due(today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text, ref text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text, ref text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.line_discount(ticket uuid, item uuid, kind text, value bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.line_discount(ticket uuid, item uuid, kind text, value bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.live_journal(key text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.live_journal(key text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.live_journal(key text) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.lock_vendor_of_line() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mall_sale_off(extended bigint, on_date date, absorbed text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mall_sale_off(extended bigint, on_date date, absorbed text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.mint_register_snaps(p_session_id uuid, p_ticket_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mint_register_snaps(p_session_id uuid, p_ticket_id uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.missed_sale_quote(tag_code text, price bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.missed_sale_quote(tag_code text, price bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.money_text(amount_minor bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_poster;
+GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.override_attempts(who text, addr text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.override_attempts(who text, addr text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.override_clear(who text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.override_clear(who text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.override_record(who text, addr text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.override_record(who text, addr text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.pack_checksum(run uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pack_checksum(run uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.pack_checksum_frozen(run uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pack_checksum_frozen(run uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.pack_run_id() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pack_run_id() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.pack_runs() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pack_runs() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.pack_vendor_id() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pack_vendor_id() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.party_display_name(target_party uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.party_display_name(target_party uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.party_primary_email(target_party uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.party_primary_email(target_party uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.party_primary_email(target_party uuid) TO pc2_vendor_entry;
+REVOKE ALL ON FUNCTION public.party_primary_phone(target_party uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.party_primary_phone(target_party uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_charge_suffix(period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_charge_suffix(period_start date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_period_of(suffix text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_period_of(suffix text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_period_of(suffix text) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_period_start(on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_period_start(on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_quote(target_assignment uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_quote(target_assignment uuid, period_start date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_quote(target_assignment uuid, period_start date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_balances(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_balances(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_balances(target uuid) TO pc2_backup;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.booth_assignments TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.booths TO pc2_poster;
+GRANT SELECT ON TABLE public.chart_roles TO pc2_poster;
+GRANT SELECT,INSERT,DELETE ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(code) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(vendor_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(brand_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(description) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(price_minor) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(barcode) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(commission_bps) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(intake_on) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(expires_on) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(color_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(category_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(size_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(condition_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(department_id) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(has_photo) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(placement) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(cost_minor) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(held) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(sticker_printed_at) ON TABLE public.items TO pc2_poster;
+GRANT UPDATE(tax_exempt) ON TABLE public.items TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.journal_lines TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.journals TO pc2_poster;
+GRANT SELECT,UPDATE ON TABLE public.mall TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_journals TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_run_journals TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.sale_lines TO pc2_poster;
+GRANT SELECT ON TABLE public.sale_lines TO pc2_backup;
+GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.vendors TO pc2_poster;
+GRANT SELECT(id) ON TABLE public.vendors TO pc2_vendor_entry;
+GRANT SELECT(active) ON TABLE public.vendors TO pc2_vendor_entry;
+GRANT SELECT(email) ON TABLE public.vendors TO pc2_vendor_entry;
+GRANT SELECT(party_id) ON TABLE public.vendors TO pc2_vendor_entry;
+GRANT SELECT ON TABLE public.payout_pack TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_pack TO pc2_backup;
+REVOKE ALL ON FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_late_fees(today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_late_fees(today date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.propose_markdowns(on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.propose_markdowns(on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.quantity_deal(item uuid, units integer, tag bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.quantity_deal(item uuid, units integer, tag bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.received_checks(wanted_number text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.received_checks(wanted_number text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.recognize_rent_paid_in_advance(today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.recognize_rent_paid_in_advance(today date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_blank_list_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_blank_list_name() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_booth_deposit_overdraw() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_booth_deposit_overdraw() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_booth_overlap() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_booth_overlap() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_assignment_rent_rate() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_assignment_rent_rate() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_booth_code() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_booth_code() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_brand_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_brand_name() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_item_barcode() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_item_barcode() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_item_code() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_item_code() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_list_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_list_name() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_staff_username() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_staff_username() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_stored_value_number() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_stored_value_number() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_duplicate_vendor_code() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_duplicate_vendor_code() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_export_tie(from_date date, to_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_export_tie(from_date date, to_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_keeping_left_behind(target uuid, seller uuid, seller_name text, today date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.refuse_price_below_floor() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.refuse_report_drift(report_minor bigint, books_minor bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_report_drift(report_minor bigint, books_minor bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_role_drift(role_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_role_drift(role_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_tax_drift(starts_on date, ends_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_tax_drift(starts_on date, ends_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_tax_pair(sheet_minor bigint, books_minor bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_tax_pair(sheet_minor bigint, books_minor bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_ticket_discount(ticket uuid, kind text, value bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refuse_ticket_discount(ticket uuid, kind text, value bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.refuse_unless_owner(owner_account uuid, owner_username text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.register_expected_cash(target_session uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.register_expected_cash(target_session uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_assignment_rent_rate_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_assignment_rent_rate_rewrite() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_assignment_rent_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_assignment_rent_rewrite() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_assignment_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_assignment_rewrite() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_audit_write() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_audit_write() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_bad_debt_rewrite() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_booth_place() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_booth_place() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_buy_of_store_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_buy_of_store_use() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_chart_account_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_chart_account_change() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_chart_account_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_chart_account_delete() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_chart_role_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_chart_role_change() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_close_with_open_ticket() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_close_with_open_ticket() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_closed_payout_window() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_closed_payout_window() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_control_source() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_control_source() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_count_row_rewrite() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_deposit_switch_off() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_duplicate_disbursement_check() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_duplicate_disbursement_check() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_duplicate_opening() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_duplicate_opening() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_earlier_open_period(book uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_earlier_open_period(book uuid, period_start date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_floor_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_floor_change() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_inactive_with_open_balance() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_last_register() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_last_register() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_live_posting_key() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_live_posting_key() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_map_floor_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_map_floor_delete() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_map_floor_insert() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_map_floor_insert() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_missed_sale_write() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_missed_sale_write() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_payout_rent_month() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_payout_rent_month() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_period_before_closed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_period_before_closed() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_posted_run_line() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_posted_run_line() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_posted_run_sale() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_posted_run_sale() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_referenced_party_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_referenced_party_delete() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_register_check() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_register_check() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_rent_policy() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_rent_policy() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_run_journal_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_run_journal_change() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_run_status() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_run_status() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_second_book() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_second_book() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_second_vendor_memo() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_second_vendor_memo() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_session_post() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_session_post() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_session_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_session_rewrite() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_sign_off_rewrite() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_store_use_write() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_store_use_write() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_stored_value_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_stored_value_change() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_unclaimed_rewrite() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_unknown_subledger() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_unknown_subledger() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_vendor_letter() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_vendor_letter() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_vendor_memo_write() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_vendor_memo_write() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_allocation(target_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_allocation(target_vendor uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_allocation(target_vendor uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_book(from_date date, to_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_book(from_date date, to_date date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_book(from_date date, to_date date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_charge_date(target_assignment uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_charge_date(target_assignment uuid, period_start date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_charge_date(target_assignment uuid, period_start date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_credit_source(target_journal uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_credit_source(target_journal uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_credit_source(target_journal uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_cycle_day() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_cycle_day() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_move_in_days(target_assignment uuid, period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_move_in_days(target_assignment uuid, period_start date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_move_in_days(target_assignment uuid, period_start date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_move_period(source text, key text, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_move_period(source text, key text, on_date date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_move_period(source text, key text, on_date date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_paid_ahead(target_assignment uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_paid_ahead(target_assignment uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_paid_ahead(target_assignment uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_paid_ahead_due(today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_paid_ahead_due(today date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_paid_ahead_due(today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_payment_totals(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_payments(from_date date, to_date date, target_vendor uuid, target_booth uuid, target_paid_by text, search text) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_period_end(period_start date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_period_end(period_start date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.rent_prorated(rate_minor bigint, period_start date, start_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_prorated(rate_minor bigint, period_start date, start_on date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.rent_prorated(rate_minor bigint, period_start date, start_on date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.require_audit_subject() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.require_audit_subject() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.require_count_row() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.require_ticket_sign_off() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.restore_commission_rate() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_commission_rate() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.restore_missed_sale() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_missed_sale() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.restore_on_hand() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_on_hand() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.restore_store_use() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_store_use() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.retire_ticket_snaps() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.retire_ticket_snaps() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.return_check(received uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.return_check(received uuid, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sale_ticket(p_journal uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sale_ticket(p_journal uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sales_tax_collected(starts_on date, ends_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sales_tax_collected(starts_on date, ends_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.seed_assignment_rent_rate() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_assignment_rent_rate() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.seed_customer_person(first text, last text, target_party uuid, email text, phone text, address text, display_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_customer_person(first text, last text, target_party uuid, email text, phone text, address text, display_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.seed_export_accounts() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_export_accounts() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer, tax_exempt boolean, tax_exempt_number text, email text, active boolean, email_bounced boolean, payout_mode text, phone text, address text, agreement_starts_on date, keep_days integer, discount_by text, expiry_action text, display_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_vendor(vendor_id uuid, code text, first text, last text, commission_bps integer, tax_exempt boolean, tax_exempt_number text, email text, active boolean, email_bounced boolean, payout_mode text, phone text, address text, agreement_starts_on date, keep_days integer, discount_by text, expiry_action text, display_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.seed_wait_person(first text, last text, email text, phone text, party_id uuid, width_ft numeric, depth_ft numeric, status text, notes text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_wait_person(first text, last text, email text, phone text, party_id uuid, width_ft numeric, depth_ft numeric, status text, notes text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sign_off(wanted_action text, entity text, who_account uuid, who_name text, signer uuid, how_much bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sign_off_needed(wanted_action text, who_account uuid, who_name text, how_much bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.signed_in_role(who_account uuid, who_name text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.sticker_deal(item uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sticker_deal(item uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sync_snap(snap_key text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_snap(snap_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sync_vendor_display_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_vendor_display_name() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.ticket_quote(target_ticket uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ticket_quote(target_ticket uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.unclaimed_balances(today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.unclaimed_balances(today date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.unclaimed_balances(today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.vendor_debts(target uuid, today date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_debts(target uuid, today date) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_debts(target uuid, today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_deposit_held(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_deposit_held(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_deposit_held(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_open(entry_hash text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_open(entry_hash text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_open(entry_hash text) TO pc2_vendor_entry;
+REVOKE ALL ON FUNCTION public.vendor_open_clawback(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_open_clawback(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_open_clawback(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_open_payable(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_open_payable(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_open_payable(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_open_reasons(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_open_reasons(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_open_reasons(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_open_rent(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_open_rent(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_open_rent(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_prefer(mode text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_prefer(mode text) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_prefer(mode text) TO pc2_vendor;
+REVOKE ALL ON FUNCTION public.vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_register(target_vendor uuid, from_date date, to_date date, target_booth uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_rent_history(target_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_rent_history(target_vendor uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_rent_history(target_vendor uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_rent_moves(target_vendor uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_rent_moves(target_vendor uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_rent_moves(target_vendor uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_unclaimed(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_unclaimed(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_unclaimed(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_unpaid(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_unpaid(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_unpaid(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_write_offs(target uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_write_offs(target uuid) TO pc2_poster;
+GRANT ALL ON FUNCTION public.vendor_write_offs(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.write_off_recover(written_off uuid, amount_minor bigint, owner_account uuid, owner_username text) TO pc2_poster;
+GRANT SELECT ON TABLE public.accounts TO pc2_poster;
+GRANT SELECT ON TABLE public.account_balances TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.accounting_periods TO pc2_poster;
+GRANT SELECT ON TABLE public.active_sellers TO pc2_poster;
+GRANT SELECT ON TABLE public.active_sellers TO pc2_backup;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.assignment_rent TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.assignment_rent_rates TO pc2_poster;
+GRANT SELECT ON TABLE public.assignment_rent_rates TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.audit_events TO pc2_poster;
+GRANT SELECT ON TABLE public.bad_debt_events TO pc2_poster;
+GRANT SELECT ON TABLE public.bad_debt_events TO pc2_backup;
+GRANT SELECT ON TABLE public.book_journal_counters TO pc2_poster;
+GRANT SELECT,UPDATE ON TABLE public.book_payout_run_counters TO pc2_poster;
+GRANT SELECT ON TABLE public.book_payout_run_counters TO pc2_backup;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.booth_rent_rates TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.brands TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.categories TO pc2_poster;
+GRANT SELECT ON TABLE public.chart_source_rules TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.colors TO pc2_poster;
+GRANT ALL ON TABLE public.commission_rules TO pc2_poster;
+GRANT SELECT ON TABLE public.commission_rules TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.conditions TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.departments TO pc2_poster;
+GRANT SELECT ON TABLE public.export_accounts TO pc2_poster;
+GRANT SELECT ON TABLE public.export_lines TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.floor_findings TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.pickups TO pc2_poster;
+GRANT SELECT ON TABLE public.held_pieces TO pc2_poster;
+GRANT SELECT ON TABLE public.held_pieces TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.item_buys TO pc2_poster;
+GRANT SELECT ON TABLE public.item_quantity_changes TO pc2_poster;
+GRANT SELECT ON TABLE public.item_quantity_changes TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.quantity_reasons TO pc2_poster;
+GRANT SELECT ON TABLE public.quantity_reasons TO pc2_backup;
+GRANT SELECT ON TABLE public.item_count_history TO pc2_poster;
+GRANT SELECT ON TABLE public.item_count_history TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.item_dispositions TO pc2_poster;
+GRANT ALL ON TABLE public.item_floors TO pc2_poster;
+GRANT SELECT ON TABLE public.item_floors TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.item_photos TO pc2_poster;
+GRANT SELECT ON TABLE public.item_photos TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.item_price_events TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.item_returns TO pc2_poster;
+GRANT SELECT ON TABLE public.item_returns TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.job_mail_sent TO pc2_poster;
+GRANT SELECT ON TABLE public.job_mail_sent TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.journal_cash_tendered TO pc2_poster;
+GRANT SELECT ON TABLE public.journal_cash_tendered TO pc2_backup;
+GRANT SELECT ON TABLE public.ledger_books TO pc2_poster;
+GRANT SELECT,INSERT,DELETE ON TABLE public.mall_sales TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.map_floors TO pc2_poster;
+GRANT ALL ON TABLE public.markdown_proposals TO pc2_poster;
+GRANT SELECT ON TABLE public.markdown_proposals TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.markdown_steps TO pc2_poster;
+GRANT SELECT ON TABLE public.missed_sales TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.offers TO pc2_poster;
+GRANT SELECT ON TABLE public.offers TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.organizations TO pc2_poster;
+GRANT SELECT ON TABLE public.organizations TO pc2_backup;
+GRANT SELECT ON TABLE public.override_sign_in_failures TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.parties TO pc2_poster;
+GRANT SELECT ON TABLE public.parties TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_addresses TO pc2_poster;
+GRANT SELECT ON TABLE public.party_addresses TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_contacts TO pc2_poster;
+GRANT SELECT ON TABLE public.party_contacts TO pc2_backup;
+GRANT SELECT(party_id) ON TABLE public.party_contacts TO pc2_vendor_entry;
+GRANT SELECT(method) ON TABLE public.party_contacts TO pc2_vendor_entry;
+GRANT SELECT(value) ON TABLE public.party_contacts TO pc2_vendor_entry;
+GRANT SELECT(is_primary) ON TABLE public.party_contacts TO pc2_vendor_entry;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.party_roles TO pc2_poster;
+GRANT SELECT ON TABLE public.party_roles TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_lines TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_run_lines TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_sales TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_run_sales TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_runs TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_runs TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.persons TO pc2_poster;
+GRANT SELECT ON TABLE public.persons TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.register_checks TO pc2_poster;
+GRANT SELECT ON TABLE public.register_checks TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.register_session_posts TO pc2_poster;
+GRANT SELECT ON TABLE public.register_session_posts TO pc2_backup;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.register_sessions TO pc2_poster;
+GRANT SELECT ON TABLE public.register_sessions TO pc2_backup;
+GRANT SELECT ON TABLE public.register_snaps TO pc2_poster;
+GRANT SELECT ON TABLE public.register_snaps TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.registers TO pc2_poster;
+GRANT SELECT ON TABLE public.registers TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.saved_reports TO pc2_poster;
+GRANT SELECT ON TABLE public.sign_offs TO pc2_poster;
+GRANT SELECT ON TABLE public.sign_offs TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.sizes TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.staff TO pc2_poster;
+GRANT SELECT ON TABLE public.staff TO pc2_app;
+GRANT SELECT ON TABLE public.staff TO pc2_backup;
+GRANT SELECT ON TABLE public.consigned_on_floor TO pc2_poster;
+GRANT SELECT ON TABLE public.expired_items TO pc2_poster;
+GRANT SELECT ON TABLE public.expiring_items TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_agreement TO pc2_vendor;
+GRANT SELECT ON TABLE public.vendor_expiring TO pc2_vendor;
+GRANT SELECT ON TABLE public.vendor_items TO pc2_vendor;
+GRANT SELECT ON TABLE public.vendor_statement TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_payable TO pc2_vendor;
+GRANT SELECT ON TABLE public.vendor_sales TO pc2_vendor;
+GRANT SELECT,INSERT ON TABLE public.store_uses TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.stored_values TO pc2_poster;
+GRANT SELECT ON TABLE public.stored_values TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ticket_lines TO pc2_poster;
+GRANT SELECT ON TABLE public.ticket_lines TO pc2_backup;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ticket_tenders TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.tickets TO pc2_poster;
+GRANT SELECT ON TABLE public.tickets TO pc2_backup;
+GRANT SELECT ON TABLE public.unclaimed_events TO pc2_poster;
+GRANT SELECT ON TABLE public.unclaimed_events TO pc2_backup;
+GRANT SELECT ON TABLE public.vendor_display TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_display TO pc2_backup;
+GRANT SELECT,INSERT ON TABLE public.vendor_entry_requests TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_entry_requests TO pc2_backup;
+GRANT SELECT,INSERT,DELETE ON TABLE public.vendor_entry_requests TO pc2_vendor_entry;
+GRANT SELECT,INSERT ON TABLE public.vendor_entry_tokens TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_entry_tokens TO pc2_backup;
+GRANT INSERT ON TABLE public.vendor_entry_tokens TO pc2_vendor_entry;
+GRANT SELECT,INSERT ON TABLE public.vendor_letter_copies TO pc2_poster;
+GRANT UPDATE(sent_at) ON TABLE public.vendor_letter_copies TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.vendor_letters TO pc2_poster;
+GRANT SELECT,INSERT ON TABLE public.vendor_memos TO pc2_poster;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.wait_list TO pc2_poster;
+GRANT SELECT ON TABLE public.wait_list TO pc2_backup;
 
 -- Seed rows.
 INSERT INTO public.ledger_books (id, code, name, currency, currency_scale, is_default, created_at) VALUES ('01900000-0000-7000-8000-000000000001', 'mall', 'Mall', 'USD', 2, true, '2026-10-20 17:42:50.440076-07');
@@ -15312,18 +15312,18 @@ CREATE UNIQUE INDEX tickets_one_open ON public.tickets USING btree (session_id) 
 
 CREATE INDEX unclaimed_events_vendor_idx ON public.unclaimed_events USING btree (vendor_id, recorded_at);
 
-CREATE TRIGGER accounting_periods_before_closed BEFORE INSERT ON public.accounting_periods FOR EACH ROW EXECUTE FUNCTION public.stall_reject_period_before_closed();
+CREATE TRIGGER accounting_periods_before_closed BEFORE INSERT ON public.accounting_periods FOR EACH ROW EXECUTE FUNCTION public.reject_period_before_closed();
 
-CREATE TRIGGER accounting_periods_export_tie BEFORE UPDATE OF status ON public.accounting_periods FOR EACH ROW EXECUTE FUNCTION public.stall_guard_period_export();
+CREATE TRIGGER accounting_periods_export_tie BEFORE UPDATE OF status ON public.accounting_periods FOR EACH ROW EXECUTE FUNCTION public.guard_period_export();
 
 CREATE TRIGGER accounting_periods_frozen BEFORE DELETE OR UPDATE ON public.accounting_periods FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_period_change();
 
 CREATE TRIGGER accounting_periods_no_truncate BEFORE TRUNCATE ON public.accounting_periods FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.accounting_periods ENABLE ALWAYS TRIGGER accounting_periods_no_truncate;
 
-CREATE TRIGGER accounts_chart_frozen BEFORE UPDATE OF book_id, code, account_type, normal_balance, is_postable, is_control, subledger_type ON public.accounts FOR EACH ROW EXECUTE FUNCTION public.stall_reject_chart_account_change();
+CREATE TRIGGER accounts_chart_frozen BEFORE UPDATE OF book_id, code, account_type, normal_balance, is_postable, is_control, subledger_type ON public.accounts FOR EACH ROW EXECUTE FUNCTION public.reject_chart_account_change();
 
-CREATE TRIGGER accounts_chart_no_delete BEFORE DELETE ON public.accounts FOR EACH ROW EXECUTE FUNCTION public.stall_reject_chart_account_delete();
+CREATE TRIGGER accounts_chart_no_delete BEFORE DELETE ON public.accounts FOR EACH ROW EXECUTE FUNCTION public.reject_chart_account_delete();
 ALTER TABLE public.accounts ENABLE ALWAYS TRIGGER accounts_chart_no_delete;
 
 CREATE TRIGGER accounts_no_truncate BEFORE TRUNCATE ON public.accounts FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -15331,74 +15331,74 @@ ALTER TABLE public.accounts ENABLE ALWAYS TRIGGER accounts_no_truncate;
 
 CREATE TRIGGER accounts_posted_frozen BEFORE UPDATE OF book_id, is_postable, is_control, subledger_type, account_type, normal_balance, code ON public.accounts FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_account_change();
 
-CREATE TRIGGER assignment_rent_frozen_after_charge BEFORE DELETE OR UPDATE ON public.assignment_rent FOR EACH ROW EXECUTE FUNCTION public.stall_reject_assignment_rent_rewrite();
+CREATE TRIGGER assignment_rent_frozen_after_charge BEFORE DELETE OR UPDATE ON public.assignment_rent FOR EACH ROW EXECUTE FUNCTION public.reject_assignment_rent_rewrite();
 
 CREATE TRIGGER assignment_rent_no_truncate BEFORE TRUNCATE ON public.assignment_rent FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.assignment_rent ENABLE ALWAYS TRIGGER assignment_rent_no_truncate;
 
-CREATE TRIGGER assignment_rent_rates_append_only BEFORE DELETE OR UPDATE ON public.assignment_rent_rates FOR EACH ROW EXECUTE FUNCTION public.stall_reject_assignment_rent_rate_rewrite();
+CREATE TRIGGER assignment_rent_rates_append_only BEFORE DELETE OR UPDATE ON public.assignment_rent_rates FOR EACH ROW EXECUTE FUNCTION public.reject_assignment_rent_rate_rewrite();
 ALTER TABLE public.assignment_rent_rates ENABLE ALWAYS TRIGGER assignment_rent_rates_append_only;
 
 CREATE TRIGGER assignment_rent_rates_no_truncate BEFORE TRUNCATE ON public.assignment_rent_rates FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.assignment_rent_rates ENABLE ALWAYS TRIGGER assignment_rent_rates_no_truncate;
 
-CREATE TRIGGER assignment_rent_rates_refuse_duplicate_day BEFORE INSERT OR UPDATE OF assignment_id, starts_on ON public.assignment_rent_rates FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_assignment_rent_rate();
+CREATE TRIGGER assignment_rent_rates_refuse_duplicate_day BEFORE INSERT OR UPDATE OF assignment_id, starts_on ON public.assignment_rent_rates FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_assignment_rent_rate();
 
-CREATE TRIGGER assignment_rent_seed_rate AFTER INSERT ON public.assignment_rent FOR EACH ROW EXECUTE FUNCTION public.stall_seed_assignment_rent_rate();
+CREATE TRIGGER assignment_rent_seed_rate AFTER INSERT ON public.assignment_rent FOR EACH ROW EXECUTE FUNCTION public.seed_assignment_rent_rate();
 
-CREATE TRIGGER audit_events_no_delete BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.stall_reject_audit_write();
+CREATE TRIGGER audit_events_no_delete BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.reject_audit_write();
 ALTER TABLE public.audit_events ENABLE ALWAYS TRIGGER audit_events_no_delete;
 
-CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.stall_reject_audit_write();
+CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.reject_audit_write();
 ALTER TABLE public.audit_events ENABLE ALWAYS TRIGGER audit_events_no_truncate;
 
-CREATE TRIGGER audit_events_subject_append_only BEFORE INSERT ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.stall_require_audit_subject();
+CREATE TRIGGER audit_events_subject_append_only BEFORE INSERT ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.require_audit_subject();
 ALTER TABLE public.audit_events ENABLE ALWAYS TRIGGER audit_events_subject_append_only;
 
-CREATE TRIGGER bad_debt_events_append_only_sealed BEFORE DELETE OR UPDATE ON public.bad_debt_events FOR EACH ROW EXECUTE FUNCTION public.stall_reject_bad_debt_rewrite();
+CREATE TRIGGER bad_debt_events_append_only_sealed BEFORE DELETE OR UPDATE ON public.bad_debt_events FOR EACH ROW EXECUTE FUNCTION public.reject_bad_debt_rewrite();
 ALTER TABLE public.bad_debt_events ENABLE ALWAYS TRIGGER bad_debt_events_append_only_sealed;
 
 CREATE TRIGGER bad_debt_events_no_truncate BEFORE TRUNCATE ON public.bad_debt_events FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.bad_debt_events ENABLE ALWAYS TRIGGER bad_debt_events_no_truncate;
 
-CREATE TRIGGER booth_assignments_append_only BEFORE DELETE OR UPDATE ON public.booth_assignments FOR EACH ROW EXECUTE FUNCTION public.stall_reject_assignment_rewrite();
+CREATE TRIGGER booth_assignments_append_only BEFORE DELETE OR UPDATE ON public.booth_assignments FOR EACH ROW EXECUTE FUNCTION public.reject_assignment_rewrite();
 ALTER TABLE public.booth_assignments ENABLE ALWAYS TRIGGER booth_assignments_append_only;
 
 CREATE TRIGGER booth_assignments_no_truncate BEFORE TRUNCATE ON public.booth_assignments FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.booth_assignments ENABLE ALWAYS TRIGGER booth_assignments_no_truncate;
 
-CREATE TRIGGER booth_assignments_refuse_overlap BEFORE INSERT OR UPDATE ON public.booth_assignments FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_booth_overlap();
+CREATE TRIGGER booth_assignments_refuse_overlap BEFORE INSERT OR UPDATE ON public.booth_assignments FOR EACH ROW EXECUTE FUNCTION public.refuse_booth_overlap();
 
 CREATE TRIGGER booth_rent_rates_no_truncate BEFORE TRUNCATE ON public.booth_rent_rates FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.booth_rent_rates ENABLE ALWAYS TRIGGER booth_rent_rates_no_truncate;
 
-CREATE TRIGGER booths_floor_id BEFORE UPDATE OF floor_id ON public.booths FOR EACH ROW EXECUTE FUNCTION public.stall_reject_booth_place();
+CREATE TRIGGER booths_floor_id BEFORE UPDATE OF floor_id ON public.booths FOR EACH ROW EXECUTE FUNCTION public.reject_booth_place();
 ALTER TABLE public.booths ENABLE ALWAYS TRIGGER booths_floor_id;
 
 CREATE TRIGGER booths_no_truncate BEFORE TRUNCATE ON public.booths FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.booths ENABLE ALWAYS TRIGGER booths_no_truncate;
 
-CREATE TRIGGER booths_on_floor BEFORE INSERT OR UPDATE OF x_ft, z_ft, width_ft, depth_ft ON public.booths FOR EACH ROW EXECUTE FUNCTION public.stall_reject_booth_place();
+CREATE TRIGGER booths_on_floor BEFORE INSERT OR UPDATE OF x_ft, z_ft, width_ft, depth_ft ON public.booths FOR EACH ROW EXECUTE FUNCTION public.reject_booth_place();
 ALTER TABLE public.booths ENABLE ALWAYS TRIGGER booths_on_floor;
 
-CREATE TRIGGER booths_referenced_no_delete BEFORE DELETE ON public.booths FOR EACH ROW EXECUTE FUNCTION public.stall_reject_referenced_party_delete();
+CREATE TRIGGER booths_referenced_no_delete BEFORE DELETE ON public.booths FOR EACH ROW EXECUTE FUNCTION public.reject_referenced_party_delete();
 ALTER TABLE public.booths ENABLE ALWAYS TRIGGER booths_referenced_no_delete;
 
-CREATE TRIGGER booths_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.booths FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_booth_code();
+CREATE TRIGGER booths_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.booths FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_booth_code();
 
 CREATE TRIGGER brands_no_truncate BEFORE TRUNCATE ON public.brands FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.brands ENABLE ALWAYS TRIGGER brands_no_truncate;
 
-CREATE TRIGGER brands_refuse_blank_name BEFORE INSERT OR UPDATE OF name ON public.brands FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_blank_list_name();
+CREATE TRIGGER brands_refuse_blank_name BEFORE INSERT OR UPDATE OF name ON public.brands FOR EACH ROW EXECUTE FUNCTION public.refuse_blank_list_name();
 
-CREATE TRIGGER brands_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.brands FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_brand_name();
+CREATE TRIGGER brands_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.brands FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_brand_name();
 
 CREATE TRIGGER categories_no_truncate BEFORE TRUNCATE ON public.categories FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.categories ENABLE ALWAYS TRIGGER categories_no_truncate;
 
-CREATE TRIGGER categories_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.categories FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_list_name();
+CREATE TRIGGER categories_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.categories FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
-CREATE TRIGGER chart_roles_frozen BEFORE DELETE OR UPDATE ON public.chart_roles FOR EACH ROW EXECUTE FUNCTION public.stall_reject_chart_role_change();
+CREATE TRIGGER chart_roles_frozen BEFORE DELETE OR UPDATE ON public.chart_roles FOR EACH ROW EXECUTE FUNCTION public.reject_chart_role_change();
 
 CREATE TRIGGER chart_roles_no_truncate BEFORE TRUNCATE ON public.chart_roles FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.chart_roles ENABLE ALWAYS TRIGGER chart_roles_no_truncate;
@@ -15409,38 +15409,38 @@ ALTER TABLE public.chart_source_rules ENABLE ALWAYS TRIGGER chart_source_rules_n
 CREATE TRIGGER colors_no_truncate BEFORE TRUNCATE ON public.colors FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.colors ENABLE ALWAYS TRIGGER colors_no_truncate;
 
-CREATE TRIGGER colors_refuse_blank_name BEFORE INSERT OR UPDATE OF name ON public.colors FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_blank_list_name();
+CREATE TRIGGER colors_refuse_blank_name BEFORE INSERT OR UPDATE OF name ON public.colors FOR EACH ROW EXECUTE FUNCTION public.refuse_blank_list_name();
 
-CREATE TRIGGER colors_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.colors FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_list_name();
+CREATE TRIGGER colors_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.colors FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
-CREATE TRIGGER commission_rules_guard BEFORE INSERT OR UPDATE ON public.commission_rules FOR EACH ROW EXECUTE FUNCTION public.stall_guard_commission_rule();
+CREATE TRIGGER commission_rules_guard BEFORE INSERT OR UPDATE ON public.commission_rules FOR EACH ROW EXECUTE FUNCTION public.guard_commission_rule();
 
 CREATE TRIGGER conditions_no_truncate BEFORE TRUNCATE ON public.conditions FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.conditions ENABLE ALWAYS TRIGGER conditions_no_truncate;
 
-CREATE TRIGGER conditions_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.conditions FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_list_name();
+CREATE TRIGGER conditions_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.conditions FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
 CREATE TRIGGER departments_no_truncate BEFORE TRUNCATE ON public.departments FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.departments ENABLE ALWAYS TRIGGER departments_no_truncate;
 
-CREATE TRIGGER departments_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.departments FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_list_name();
+CREATE TRIGGER departments_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.departments FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
-CREATE TRIGGER floor_findings_held_sealed BEFORE INSERT ON public.floor_findings FOR EACH ROW EXECUTE FUNCTION public.stall_guard_held_piece();
+CREATE TRIGGER floor_findings_held_sealed BEFORE INSERT ON public.floor_findings FOR EACH ROW EXECUTE FUNCTION public.guard_held_piece();
 ALTER TABLE public.floor_findings ENABLE ALWAYS TRIGGER floor_findings_held_sealed;
 
 -- Held pieces live in floor findings and pickups, so neither can be emptied.
 CREATE TRIGGER floor_findings_no_truncate BEFORE TRUNCATE ON public.floor_findings FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.floor_findings ENABLE ALWAYS TRIGGER floor_findings_no_truncate;
 
-CREATE TRIGGER item_buys_apply BEFORE INSERT ON public.item_buys FOR EACH ROW EXECUTE FUNCTION public.stall_apply_item_buy();
+CREATE TRIGGER item_buys_apply BEFORE INSERT ON public.item_buys FOR EACH ROW EXECUTE FUNCTION public.apply_item_buy();
 
 CREATE TRIGGER item_buys_no_truncate BEFORE TRUNCATE ON public.item_buys FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.item_buys ENABLE ALWAYS TRIGGER item_buys_no_truncate;
 
-CREATE TRIGGER item_buys_store_use_no_delete BEFORE INSERT ON public.item_buys FOR EACH ROW EXECUTE FUNCTION public.stall_reject_buy_of_store_use();
+CREATE TRIGGER item_buys_store_use_no_delete BEFORE INSERT ON public.item_buys FOR EACH ROW EXECUTE FUNCTION public.reject_buy_of_store_use();
 ALTER TABLE public.item_buys ENABLE ALWAYS TRIGGER item_buys_store_use_no_delete;
 
-CREATE TRIGGER item_dispositions_apply BEFORE INSERT ON public.item_dispositions FOR EACH ROW EXECUTE FUNCTION public.stall_apply_disposition();
+CREATE TRIGGER item_dispositions_apply BEFORE INSERT ON public.item_dispositions FOR EACH ROW EXECUTE FUNCTION public.apply_disposition();
 
 CREATE TRIGGER item_dispositions_no_truncate BEFORE TRUNCATE ON public.item_dispositions FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.item_dispositions ENABLE ALWAYS TRIGGER item_dispositions_no_truncate;
@@ -15448,7 +15448,7 @@ ALTER TABLE public.item_dispositions ENABLE ALWAYS TRIGGER item_dispositions_no_
 CREATE TRIGGER item_photos_no_truncate BEFORE TRUNCATE ON public.item_photos FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.item_photos ENABLE ALWAYS TRIGGER item_photos_no_truncate;
 
-CREATE TRIGGER item_price_events_apply BEFORE INSERT ON public.item_price_events FOR EACH ROW EXECUTE FUNCTION public.stall_apply_markdown();
+CREATE TRIGGER item_price_events_apply BEFORE INSERT ON public.item_price_events FOR EACH ROW EXECUTE FUNCTION public.apply_markdown();
 
 CREATE TRIGGER item_price_events_no_truncate BEFORE TRUNCATE ON public.item_price_events FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.item_price_events ENABLE ALWAYS TRIGGER item_price_events_no_truncate;
@@ -15456,13 +15456,13 @@ ALTER TABLE public.item_price_events ENABLE ALWAYS TRIGGER item_price_events_no_
 CREATE TRIGGER item_quantity_changes_no_truncate BEFORE TRUNCATE ON public.item_quantity_changes FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.item_quantity_changes ENABLE ALWAYS TRIGGER item_quantity_changes_no_truncate;
 
-CREATE TRIGGER item_quantity_changes_rewrite_sealed BEFORE DELETE OR UPDATE ON public.item_quantity_changes FOR EACH ROW EXECUTE FUNCTION public.stall_reject_count_row_rewrite();
+CREATE TRIGGER item_quantity_changes_rewrite_sealed BEFORE DELETE OR UPDATE ON public.item_quantity_changes FOR EACH ROW EXECUTE FUNCTION public.reject_count_row_rewrite();
 ALTER TABLE public.item_quantity_changes ENABLE ALWAYS TRIGGER item_quantity_changes_rewrite_sealed;
 
-CREATE CONSTRAINT TRIGGER item_quantity_changes_used_sealed AFTER INSERT ON public.item_quantity_changes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_count_row_used();
+CREATE CONSTRAINT TRIGGER item_quantity_changes_used_sealed AFTER INSERT ON public.item_quantity_changes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_count_row_used();
 ALTER TABLE public.item_quantity_changes ENABLE ALWAYS TRIGGER item_quantity_changes_used_sealed;
 
-CREATE TRIGGER item_returns_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.item_returns FOR EACH ROW EXECUTE FUNCTION public.stall_assert_item_return();
+CREATE TRIGGER item_returns_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.item_returns FOR EACH ROW EXECUTE FUNCTION public.assert_item_return();
 ALTER TABLE public.item_returns ENABLE ALWAYS TRIGGER item_returns_no_delete;
 
 CREATE TRIGGER item_returns_no_truncate BEFORE TRUNCATE ON public.item_returns FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -15475,140 +15475,140 @@ CREATE TRIGGER items_disabled_brand BEFORE INSERT OR UPDATE OF brand_id ON publi
 CREATE TRIGGER items_no_truncate BEFORE TRUNCATE ON public.items FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.items ENABLE ALWAYS TRIGGER items_no_truncate;
 
-CREATE TRIGGER items_placement BEFORE INSERT OR UPDATE OF placement, vendor_id, commission_bps, expires_on, cost_minor ON public.items FOR EACH ROW EXECUTE FUNCTION public.stall_guard_item_placement();
+CREATE TRIGGER items_placement BEFORE INSERT OR UPDATE OF placement, vendor_id, commission_bps, expires_on, cost_minor ON public.items FOR EACH ROW EXECUTE FUNCTION public.guard_item_placement();
 
-CREATE TRIGGER items_quantity_sealed BEFORE UPDATE OF quantity ON public.items FOR EACH ROW EXECUTE FUNCTION public.stall_require_count_row();
+CREATE TRIGGER items_quantity_sealed BEFORE UPDATE OF quantity ON public.items FOR EACH ROW EXECUTE FUNCTION public.require_count_row();
 ALTER TABLE public.items ENABLE ALWAYS TRIGGER items_quantity_sealed;
 
-CREATE TRIGGER items_refuse_duplicate_barcode BEFORE INSERT OR UPDATE OF barcode ON public.items FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_item_barcode();
+CREATE TRIGGER items_refuse_duplicate_barcode BEFORE INSERT OR UPDATE OF barcode ON public.items FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_item_barcode();
 
-CREATE TRIGGER items_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.items FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_item_code();
+CREATE TRIGGER items_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.items FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_item_code();
 
 CREATE TRIGGER journal_lines_account BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_line_account();
 
 CREATE TRIGGER journal_lines_append_only BEFORE DELETE OR UPDATE ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation();
 ALTER TABLE public.journal_lines ENABLE ALWAYS TRIGGER journal_lines_append_only;
 
-CREATE TRIGGER journal_lines_booth_deposit_append_only AFTER INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_booth_deposit_overdraw();
+CREATE TRIGGER journal_lines_booth_deposit_append_only AFTER INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.refuse_booth_deposit_overdraw();
 ALTER TABLE public.journal_lines ENABLE ALWAYS TRIGGER journal_lines_booth_deposit_append_only;
 
-CREATE TRIGGER journal_lines_control_source BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.stall_reject_control_source();
+CREATE TRIGGER journal_lines_control_source BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.reject_control_source();
 
 CREATE TRIGGER journal_lines_no_truncate BEFORE TRUNCATE ON public.journal_lines FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.journal_lines ENABLE ALWAYS TRIGGER journal_lines_no_truncate;
 
 CREATE TRIGGER journal_lines_seal BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_line_after_post();
 
-CREATE TRIGGER journal_lines_subledger_identity BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.stall_reject_unknown_subledger();
+CREATE TRIGGER journal_lines_subledger_identity BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.reject_unknown_subledger();
 
-CREATE TRIGGER journal_lines_vendor_lock_sealed BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.stall_lock_vendor_of_line();
+CREATE TRIGGER journal_lines_vendor_lock_sealed BEFORE INSERT ON public.journal_lines FOR EACH ROW EXECUTE FUNCTION public.lock_vendor_of_line();
 ALTER TABLE public.journal_lines ENABLE ALWAYS TRIGGER journal_lines_vendor_lock_sealed;
 
-CREATE CONSTRAINT TRIGGER journals_adjustment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_adjustment();
+CREATE CONSTRAINT TRIGGER journals_adjustment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_adjustment();
 
 CREATE TRIGGER journals_append_only BEFORE DELETE OR UPDATE ON public.journals FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_mutation();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_append_only;
 
-CREATE CONSTRAINT TRIGGER journals_bad_debt_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_bad_debt();
+CREATE CONSTRAINT TRIGGER journals_bad_debt_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_bad_debt();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_bad_debt_sealed;
 
 CREATE CONSTRAINT TRIGGER journals_balanced AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_assert_journal_balance();
 
-CREATE CONSTRAINT TRIGGER journals_cash_drop_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_cash_drop();
+CREATE CONSTRAINT TRIGGER journals_cash_drop_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_cash_drop();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_cash_drop_no_delete;
 
-CREATE CONSTRAINT TRIGGER journals_check_return_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_check_return();
+CREATE CONSTRAINT TRIGGER journals_check_return_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_check_return();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_check_return_sealed;
 
-CREATE CONSTRAINT TRIGGER journals_clawback_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_clawback();
+CREATE CONSTRAINT TRIGGER journals_clawback_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_clawback();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_clawback_no_delete;
 
-CREATE TRIGGER journals_closed_payout_window AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_reject_closed_payout_window();
+CREATE TRIGGER journals_closed_payout_window AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.reject_closed_payout_window();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_closed_payout_window;
 
 CREATE TRIGGER journals_context BEFORE INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_journal_context();
 
-CREATE CONSTRAINT TRIGGER journals_disbursement AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_disbursement();
+CREATE CONSTRAINT TRIGGER journals_disbursement AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_disbursement();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_disbursement;
 
-CREATE CONSTRAINT TRIGGER journals_item_return AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_item_return();
+CREATE CONSTRAINT TRIGGER journals_item_return AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_item_return();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_item_return;
 
-CREATE CONSTRAINT TRIGGER journals_late_fee_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_late_fee();
+CREATE CONSTRAINT TRIGGER journals_late_fee_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_late_fee();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_late_fee_sealed;
 
-CREATE CONSTRAINT TRIGGER journals_layaway_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_layaway();
+CREATE CONSTRAINT TRIGGER journals_layaway_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_layaway();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_layaway_no_delete;
 
-CREATE TRIGGER journals_live_key BEFORE INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_reject_live_posting_key();
+CREATE TRIGGER journals_live_key BEFORE INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.reject_live_posting_key();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_live_key;
 
-CREATE CONSTRAINT TRIGGER journals_missed_sale_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_missed_sale();
+CREATE CONSTRAINT TRIGGER journals_missed_sale_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_missed_sale();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_missed_sale_no_delete;
 
-CREATE TRIGGER journals_missed_sale_restore AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_restore_missed_sale();
+CREATE TRIGGER journals_missed_sale_restore AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.restore_missed_sale();
 
 CREATE TRIGGER journals_no_truncate BEFORE TRUNCATE ON public.journals FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_no_truncate;
 
-CREATE CONSTRAINT TRIGGER journals_opening AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_opening();
+CREATE CONSTRAINT TRIGGER journals_opening AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_opening();
 
-CREATE TRIGGER journals_opening_key BEFORE INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_reject_duplicate_opening();
+CREATE TRIGGER journals_opening_key BEFORE INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.reject_duplicate_opening();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_opening_key;
 
-CREATE CONSTRAINT TRIGGER journals_payable_floor_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_subledger_non_negative();
+CREATE CONSTRAINT TRIGGER journals_payable_floor_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_subledger_non_negative();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_payable_floor_no_delete;
 
-CREATE CONSTRAINT TRIGGER journals_payout AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_payout();
+CREATE CONSTRAINT TRIGGER journals_payout AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_payout();
 
-CREATE CONSTRAINT TRIGGER journals_period_close AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_period_close();
+CREATE CONSTRAINT TRIGGER journals_period_close AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_period_close();
 
-CREATE CONSTRAINT TRIGGER journals_register_session AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_register_session();
+CREATE CONSTRAINT TRIGGER journals_register_session AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_register_session();
 
-CREATE CONSTRAINT TRIGGER journals_register_variance_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_register_variance();
+CREATE CONSTRAINT TRIGGER journals_register_variance_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_register_variance();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_register_variance_no_delete;
 
-CREATE CONSTRAINT TRIGGER journals_rent_advance_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_rent_advance();
+CREATE CONSTRAINT TRIGGER journals_rent_advance_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_rent_advance();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_rent_advance_sealed;
 
-CREATE CONSTRAINT TRIGGER journals_rent_charge AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_rent_charge();
+CREATE CONSTRAINT TRIGGER journals_rent_charge AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_rent_charge();
 
-CREATE CONSTRAINT TRIGGER journals_rent_payment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_rent_payment();
+CREATE CONSTRAINT TRIGGER journals_rent_payment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_rent_payment();
 
-CREATE TRIGGER journals_restore_on_hand AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_restore_on_hand();
+CREATE TRIGGER journals_restore_on_hand AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.restore_on_hand();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_restore_on_hand;
 
 CREATE CONSTRAINT TRIGGER journals_reversal_shape AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ledger_assert_reversal();
 
-CREATE CONSTRAINT TRIGGER journals_sale_shape AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_sale_shape();
+CREATE CONSTRAINT TRIGGER journals_sale_shape AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_sale_shape();
 
-CREATE CONSTRAINT TRIGGER journals_settlement AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_settlement();
+CREATE CONSTRAINT TRIGGER journals_settlement AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_settlement();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_settlement;
 
-CREATE CONSTRAINT TRIGGER journals_store_purchase AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_store_purchase();
+CREATE CONSTRAINT TRIGGER journals_store_purchase AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_store_purchase();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_store_purchase;
 
-CREATE CONSTRAINT TRIGGER journals_store_use_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_store_use();
+CREATE CONSTRAINT TRIGGER journals_store_use_no_delete AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_store_use();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_store_use_no_delete;
 
-CREATE TRIGGER journals_store_use_restore_no_delete AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_restore_store_use();
+CREATE TRIGGER journals_store_use_restore_no_delete AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.restore_store_use();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_store_use_restore_no_delete;
 
-CREATE CONSTRAINT TRIGGER journals_stored_value_issue AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_stored_value_issue();
+CREATE CONSTRAINT TRIGGER journals_stored_value_issue AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_stored_value_issue();
 
-CREATE CONSTRAINT TRIGGER journals_subledger_non_negative AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_subledger_non_negative();
+CREATE CONSTRAINT TRIGGER journals_subledger_non_negative AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_subledger_non_negative();
 
-CREATE CONSTRAINT TRIGGER journals_tax_payment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_tax_payment();
+CREATE CONSTRAINT TRIGGER journals_tax_payment AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_tax_payment();
 
-CREATE CONSTRAINT TRIGGER journals_unclaimed_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_unclaimed();
+CREATE CONSTRAINT TRIGGER journals_unclaimed_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_unclaimed();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_unclaimed_sealed;
 
-CREATE TRIGGER journals_vendor_memo_once AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.stall_reject_second_vendor_memo();
+CREATE TRIGGER journals_vendor_memo_once AFTER INSERT ON public.journals FOR EACH ROW EXECUTE FUNCTION public.reject_second_vendor_memo();
 
-CREATE CONSTRAINT TRIGGER journals_vendor_memo_shape AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_vendor_memo();
+CREATE CONSTRAINT TRIGGER journals_vendor_memo_shape AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_vendor_memo();
 
 -- Named to run after the payable floor, so an overdraw reads as one.
-CREATE CONSTRAINT TRIGGER journals_wrong_booth_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_booth_correction();
+CREATE CONSTRAINT TRIGGER journals_wrong_booth_sealed AFTER INSERT ON public.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_booth_correction();
 ALTER TABLE public.journals ENABLE ALWAYS TRIGGER journals_wrong_booth_sealed;
 
 CREATE TRIGGER ledger_books_currency_frozen BEFORE UPDATE OF currency, currency_scale ON public.ledger_books FOR EACH ROW EXECUTE FUNCTION public.ledger_reject_book_currency();
@@ -15618,12 +15618,12 @@ CREATE TRIGGER ledger_books_journal_counter AFTER INSERT ON public.ledger_books 
 CREATE TRIGGER ledger_books_no_truncate BEFORE TRUNCATE ON public.ledger_books FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.ledger_books ENABLE ALWAYS TRIGGER ledger_books_no_truncate;
 
-CREATE TRIGGER ledger_books_one_book BEFORE INSERT ON public.ledger_books FOR EACH ROW EXECUTE FUNCTION public.stall_reject_second_book();
+CREATE TRIGGER ledger_books_one_book BEFORE INSERT ON public.ledger_books FOR EACH ROW EXECUTE FUNCTION public.reject_second_book();
 
-CREATE TRIGGER mall_deposit_switch_transition BEFORE UPDATE OF booth_deposits_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.stall_reject_deposit_switch_off();
+CREATE TRIGGER mall_deposit_switch_transition BEFORE UPDATE OF booth_deposits_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.reject_deposit_switch_off();
 ALTER TABLE public.mall ENABLE ALWAYS TRIGGER mall_deposit_switch_transition;
 
-CREATE TRIGGER mall_floor BEFORE UPDATE OF booth_width_ft, booth_depth_ft, floor_width_ft, floor_depth_ft ON public.mall FOR EACH ROW EXECUTE FUNCTION public.stall_reject_floor_change();
+CREATE TRIGGER mall_floor BEFORE UPDATE OF booth_width_ft, booth_depth_ft, floor_width_ft, floor_depth_ft ON public.mall FOR EACH ROW EXECUTE FUNCTION public.reject_floor_change();
 ALTER TABLE public.mall ENABLE ALWAYS TRIGGER mall_floor;
 
 CREATE TRIGGER mall_no_delete BEFORE DELETE ON public.mall FOR EACH ROW EXECUTE FUNCTION public.mall_reject_delete();
@@ -15632,35 +15632,35 @@ ALTER TABLE public.mall ENABLE ALWAYS TRIGGER mall_no_delete;
 CREATE TRIGGER mall_no_truncate BEFORE TRUNCATE ON public.mall FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.mall ENABLE ALWAYS TRIGGER mall_no_truncate;
 
-CREATE TRIGGER mall_rent_policy BEFORE UPDATE OF rent_cycle_day, booth_rentals_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.stall_reject_rent_policy();
+CREATE TRIGGER mall_rent_policy BEFORE UPDATE OF rent_cycle_day, booth_rentals_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.reject_rent_policy();
 
-CREATE TRIGGER mall_shop_capabilities BEFORE INSERT OR UPDATE OF floor_days, consignment_enabled, booth_rentals_enabled, store_stock_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.stall_guard_shop_capabilities();
+CREATE TRIGGER mall_shop_capabilities BEFORE INSERT OR UPDATE OF floor_days, consignment_enabled, booth_rentals_enabled, store_stock_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.guard_shop_capabilities();
 
-CREATE TRIGGER mall_stock_on_hand BEFORE UPDATE OF consignment_enabled, store_stock_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.stall_guard_capabilities_stock();
+CREATE TRIGGER mall_stock_on_hand BEFORE UPDATE OF consignment_enabled, store_stock_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.guard_capabilities_stock();
 
 CREATE TRIGGER mall_zone BEFORE INSERT OR UPDATE OF time_zone ON public.mall FOR EACH ROW EXECUTE FUNCTION public.mall_reject_zone();
 
-CREATE TRIGGER map_floors_limit BEFORE INSERT ON public.map_floors FOR EACH ROW EXECUTE FUNCTION public.stall_reject_map_floor_insert();
+CREATE TRIGGER map_floors_limit BEFORE INSERT ON public.map_floors FOR EACH ROW EXECUTE FUNCTION public.reject_map_floor_insert();
 ALTER TABLE public.map_floors ENABLE ALWAYS TRIGGER map_floors_limit;
 
-CREATE TRIGGER map_floors_no_delete BEFORE DELETE ON public.map_floors FOR EACH ROW EXECUTE FUNCTION public.stall_reject_map_floor_delete();
+CREATE TRIGGER map_floors_no_delete BEFORE DELETE ON public.map_floors FOR EACH ROW EXECUTE FUNCTION public.reject_map_floor_delete();
 ALTER TABLE public.map_floors ENABLE ALWAYS TRIGGER map_floors_no_delete;
 
 CREATE TRIGGER markdown_steps_no_truncate BEFORE TRUNCATE ON public.markdown_steps FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.markdown_steps ENABLE ALWAYS TRIGGER markdown_steps_no_truncate;
 
-CREATE TRIGGER markdown_steps_order BEFORE INSERT OR UPDATE ON public.markdown_steps FOR EACH ROW EXECUTE FUNCTION public.stall_guard_markdown_step();
+CREATE TRIGGER markdown_steps_order BEFORE INSERT OR UPDATE ON public.markdown_steps FOR EACH ROW EXECUTE FUNCTION public.guard_markdown_step();
 
-CREATE TRIGGER missed_sales_apply_no_delete BEFORE INSERT ON public.missed_sales FOR EACH ROW EXECUTE FUNCTION public.stall_apply_missed_sale();
+CREATE TRIGGER missed_sales_apply_no_delete BEFORE INSERT ON public.missed_sales FOR EACH ROW EXECUTE FUNCTION public.apply_missed_sale();
 ALTER TABLE public.missed_sales ENABLE ALWAYS TRIGGER missed_sales_apply_no_delete;
 
-CREATE TRIGGER missed_sales_no_delete BEFORE DELETE OR UPDATE ON public.missed_sales FOR EACH ROW EXECUTE FUNCTION public.stall_reject_missed_sale_write();
+CREATE TRIGGER missed_sales_no_delete BEFORE DELETE OR UPDATE ON public.missed_sales FOR EACH ROW EXECUTE FUNCTION public.reject_missed_sale_write();
 ALTER TABLE public.missed_sales ENABLE ALWAYS TRIGGER missed_sales_no_delete;
 
 CREATE TRIGGER missed_sales_no_truncate BEFORE TRUNCATE ON public.missed_sales FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.missed_sales ENABLE ALWAYS TRIGGER missed_sales_no_truncate;
 
-CREATE TRIGGER offers_guard BEFORE INSERT OR DELETE OR UPDATE ON public.offers FOR EACH ROW EXECUTE FUNCTION public.stall_assert_offer();
+CREATE TRIGGER offers_guard BEFORE INSERT OR DELETE OR UPDATE ON public.offers FOR EACH ROW EXECUTE FUNCTION public.assert_offer();
 ALTER TABLE public.offers ENABLE ALWAYS TRIGGER offers_guard;
 
 CREATE TRIGGER offers_no_truncate BEFORE TRUNCATE ON public.offers FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -15669,7 +15669,7 @@ ALTER TABLE public.offers ENABLE ALWAYS TRIGGER offers_no_truncate;
 CREATE TRIGGER organizations_no_truncate BEFORE TRUNCATE ON public.organizations FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.organizations ENABLE ALWAYS TRIGGER organizations_no_truncate;
 
-CREATE TRIGGER organizations_one_subtype BEFORE INSERT OR UPDATE ON public.organizations FOR EACH ROW EXECUTE FUNCTION public.stall_assert_party_subtype();
+CREATE TRIGGER organizations_one_subtype BEFORE INSERT OR UPDATE ON public.organizations FOR EACH ROW EXECUTE FUNCTION public.assert_party_subtype();
 
 CREATE TRIGGER parties_no_truncate BEFORE TRUNCATE ON public.parties FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.parties ENABLE ALWAYS TRIGGER parties_no_truncate;
@@ -15680,124 +15680,124 @@ ALTER TABLE public.party_addresses ENABLE ALWAYS TRIGGER party_addresses_no_trun
 CREATE TRIGGER party_contacts_no_truncate BEFORE TRUNCATE ON public.party_contacts FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.party_contacts ENABLE ALWAYS TRIGGER party_contacts_no_truncate;
 
-CREATE TRIGGER party_contacts_sync_vendor_email AFTER INSERT OR DELETE OR UPDATE ON public.party_contacts FOR EACH ROW EXECUTE FUNCTION public.stall_sync_vendor_display_name();
+CREATE TRIGGER party_contacts_sync_vendor_email AFTER INSERT OR DELETE OR UPDATE ON public.party_contacts FOR EACH ROW EXECUTE FUNCTION public.sync_vendor_display_name();
 
-CREATE CONSTRAINT TRIGGER party_contacts_wait_list_assert AFTER INSERT OR DELETE OR UPDATE ON public.party_contacts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_wait_list_party_contacts();
+CREATE CONSTRAINT TRIGGER party_contacts_wait_list_assert AFTER INSERT OR DELETE OR UPDATE ON public.party_contacts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_wait_list_party_contacts();
 ALTER TABLE public.party_contacts ENABLE ALWAYS TRIGGER party_contacts_wait_list_assert;
 
 CREATE TRIGGER party_roles_no_truncate BEFORE TRUNCATE ON public.party_roles FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.party_roles ENABLE ALWAYS TRIGGER party_roles_no_truncate;
 
-CREATE TRIGGER party_roles_vendor_person BEFORE INSERT OR UPDATE ON public.party_roles FOR EACH ROW EXECUTE FUNCTION public.stall_assert_vendor_role_person();
+CREATE TRIGGER party_roles_vendor_person BEFORE INSERT OR UPDATE ON public.party_roles FOR EACH ROW EXECUTE FUNCTION public.assert_vendor_role_person();
 
-CREATE TRIGGER payout_run_journals_append_only BEFORE DELETE OR UPDATE ON public.payout_run_journals FOR EACH ROW EXECUTE FUNCTION public.stall_reject_run_journal_change();
+CREATE TRIGGER payout_run_journals_append_only BEFORE DELETE OR UPDATE ON public.payout_run_journals FOR EACH ROW EXECUTE FUNCTION public.reject_run_journal_change();
 ALTER TABLE public.payout_run_journals ENABLE ALWAYS TRIGGER payout_run_journals_append_only;
 
 CREATE TRIGGER payout_run_journals_no_truncate BEFORE TRUNCATE ON public.payout_run_journals FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.payout_run_journals ENABLE ALWAYS TRIGGER payout_run_journals_no_truncate;
 
-CREATE TRIGGER payout_run_lines_frozen BEFORE INSERT OR DELETE OR UPDATE ON public.payout_run_lines FOR EACH ROW EXECUTE FUNCTION public.stall_reject_posted_run_line();
+CREATE TRIGGER payout_run_lines_frozen BEFORE INSERT OR DELETE OR UPDATE ON public.payout_run_lines FOR EACH ROW EXECUTE FUNCTION public.reject_posted_run_line();
 ALTER TABLE public.payout_run_lines ENABLE ALWAYS TRIGGER payout_run_lines_frozen;
 
 CREATE TRIGGER payout_run_lines_no_truncate BEFORE TRUNCATE ON public.payout_run_lines FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.payout_run_lines ENABLE ALWAYS TRIGGER payout_run_lines_no_truncate;
 
-CREATE TRIGGER payout_run_sales_frozen BEFORE DELETE OR UPDATE ON public.payout_run_sales FOR EACH ROW EXECUTE FUNCTION public.stall_reject_posted_run_sale();
+CREATE TRIGGER payout_run_sales_frozen BEFORE DELETE OR UPDATE ON public.payout_run_sales FOR EACH ROW EXECUTE FUNCTION public.reject_posted_run_sale();
 ALTER TABLE public.payout_run_sales ENABLE ALWAYS TRIGGER payout_run_sales_frozen;
 
 CREATE TRIGGER payout_run_sales_no_truncate BEFORE TRUNCATE ON public.payout_run_sales FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.payout_run_sales ENABLE ALWAYS TRIGGER payout_run_sales_no_truncate;
 
-CREATE TRIGGER payout_runs_assign_no BEFORE INSERT ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.stall_assign_payout_run_no();
+CREATE TRIGGER payout_runs_assign_no BEFORE INSERT ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.assign_payout_run_no();
 ALTER TABLE public.payout_runs ENABLE ALWAYS TRIGGER payout_runs_assign_no;
 
 CREATE TRIGGER payout_runs_no_truncate BEFORE TRUNCATE ON public.payout_runs FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.payout_runs ENABLE ALWAYS TRIGGER payout_runs_no_truncate;
 
-CREATE TRIGGER payout_runs_rent_period BEFORE INSERT OR UPDATE OF rent_month ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.stall_reject_payout_rent_month();
+CREATE TRIGGER payout_runs_rent_period BEFORE INSERT OR UPDATE OF rent_month ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.reject_payout_rent_month();
 
-CREATE TRIGGER payout_runs_status BEFORE DELETE OR UPDATE ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.stall_reject_run_status();
+CREATE TRIGGER payout_runs_status BEFORE DELETE OR UPDATE ON public.payout_runs FOR EACH ROW EXECUTE FUNCTION public.reject_run_status();
 ALTER TABLE public.payout_runs ENABLE ALWAYS TRIGGER payout_runs_status;
 
 CREATE TRIGGER persons_no_truncate BEFORE TRUNCATE ON public.persons FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.persons ENABLE ALWAYS TRIGGER persons_no_truncate;
 
-CREATE TRIGGER persons_one_subtype BEFORE INSERT OR UPDATE ON public.persons FOR EACH ROW EXECUTE FUNCTION public.stall_assert_party_subtype();
+CREATE TRIGGER persons_one_subtype BEFORE INSERT OR UPDATE ON public.persons FOR EACH ROW EXECUTE FUNCTION public.assert_party_subtype();
 
-CREATE TRIGGER persons_sync_vendor_display_name AFTER INSERT OR UPDATE OF first_name, last_name, display_name ON public.persons FOR EACH ROW EXECUTE FUNCTION public.stall_sync_vendor_display_name();
+CREATE TRIGGER persons_sync_vendor_display_name AFTER INSERT OR UPDATE OF first_name, last_name, display_name ON public.persons FOR EACH ROW EXECUTE FUNCTION public.sync_vendor_display_name();
 
 CREATE TRIGGER pickups_no_truncate BEFORE TRUNCATE ON public.pickups FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.pickups ENABLE ALWAYS TRIGGER pickups_no_truncate;
 
-CREATE TRIGGER quantity_reasons_keep_sealed BEFORE DELETE OR UPDATE ON public.quantity_reasons FOR EACH ROW EXECUTE FUNCTION public.stall_guard_quantity_reason();
+CREATE TRIGGER quantity_reasons_keep_sealed BEFORE DELETE OR UPDATE ON public.quantity_reasons FOR EACH ROW EXECUTE FUNCTION public.guard_quantity_reason();
 ALTER TABLE public.quantity_reasons ENABLE ALWAYS TRIGGER quantity_reasons_keep_sealed;
 
 CREATE TRIGGER quantity_reasons_no_truncate BEFORE TRUNCATE ON public.quantity_reasons FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.quantity_reasons ENABLE ALWAYS TRIGGER quantity_reasons_no_truncate;
 
-CREATE TRIGGER register_checks_append_only BEFORE UPDATE ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.stall_reject_register_check();
+CREATE TRIGGER register_checks_append_only BEFORE UPDATE ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.reject_register_check();
 ALTER TABLE public.register_checks ENABLE ALWAYS TRIGGER register_checks_append_only;
 
-CREATE TRIGGER register_checks_disbursement_number BEFORE INSERT ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.stall_reject_duplicate_disbursement_check();
+CREATE TRIGGER register_checks_disbursement_number BEFORE INSERT ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.reject_duplicate_disbursement_check();
 ALTER TABLE public.register_checks ENABLE ALWAYS TRIGGER register_checks_disbursement_number;
 
-CREATE TRIGGER register_checks_no_delete BEFORE DELETE ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.stall_reject_register_check();
+CREATE TRIGGER register_checks_no_delete BEFORE DELETE ON public.register_checks FOR EACH ROW EXECUTE FUNCTION public.reject_register_check();
 ALTER TABLE public.register_checks ENABLE ALWAYS TRIGGER register_checks_no_delete;
 
 CREATE TRIGGER register_checks_no_truncate BEFORE TRUNCATE ON public.register_checks FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.register_checks ENABLE ALWAYS TRIGGER register_checks_no_truncate;
 
-CREATE TRIGGER register_session_posts_append_only BEFORE INSERT OR UPDATE ON public.register_session_posts FOR EACH ROW EXECUTE FUNCTION public.stall_reject_session_post();
+CREATE TRIGGER register_session_posts_append_only BEFORE INSERT OR UPDATE ON public.register_session_posts FOR EACH ROW EXECUTE FUNCTION public.reject_session_post();
 ALTER TABLE public.register_session_posts ENABLE ALWAYS TRIGGER register_session_posts_append_only;
 
-CREATE TRIGGER register_session_posts_no_delete BEFORE DELETE ON public.register_session_posts FOR EACH ROW EXECUTE FUNCTION public.stall_reject_session_post();
+CREATE TRIGGER register_session_posts_no_delete BEFORE DELETE ON public.register_session_posts FOR EACH ROW EXECUTE FUNCTION public.reject_session_post();
 ALTER TABLE public.register_session_posts ENABLE ALWAYS TRIGGER register_session_posts_no_delete;
 
 CREATE TRIGGER register_session_posts_no_truncate BEFORE TRUNCATE ON public.register_session_posts FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.register_session_posts ENABLE ALWAYS TRIGGER register_session_posts_no_truncate;
 
-CREATE TRIGGER register_sessions_append_only BEFORE INSERT OR UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.stall_reject_session_rewrite();
+CREATE TRIGGER register_sessions_append_only BEFORE INSERT OR UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.reject_session_rewrite();
 ALTER TABLE public.register_sessions ENABLE ALWAYS TRIGGER register_sessions_append_only;
 
-CREATE TRIGGER register_sessions_close_no_delete BEFORE UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.stall_assert_register_close();
+CREATE TRIGGER register_sessions_close_no_delete BEFORE UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.assert_register_close();
 ALTER TABLE public.register_sessions ENABLE ALWAYS TRIGGER register_sessions_close_no_delete;
 
-CREATE TRIGGER register_sessions_no_delete BEFORE DELETE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.stall_reject_session_rewrite();
+CREATE TRIGGER register_sessions_no_delete BEFORE DELETE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.reject_session_rewrite();
 ALTER TABLE public.register_sessions ENABLE ALWAYS TRIGGER register_sessions_no_delete;
 
 CREATE TRIGGER register_sessions_no_truncate BEFORE TRUNCATE ON public.register_sessions FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.register_sessions ENABLE ALWAYS TRIGGER register_sessions_no_truncate;
 
-CREATE TRIGGER register_sessions_open_ticket_no_delete BEFORE UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.stall_reject_close_with_open_ticket();
+CREATE TRIGGER register_sessions_open_ticket_no_delete BEFORE UPDATE ON public.register_sessions FOR EACH ROW EXECUTE FUNCTION public.reject_close_with_open_ticket();
 ALTER TABLE public.register_sessions ENABLE ALWAYS TRIGGER register_sessions_open_ticket_no_delete;
 
-CREATE TRIGGER registers_last_no_delete BEFORE DELETE ON public.registers FOR EACH ROW EXECUTE FUNCTION public.stall_reject_last_register();
+CREATE TRIGGER registers_last_no_delete BEFORE DELETE ON public.registers FOR EACH ROW EXECUTE FUNCTION public.reject_last_register();
 ALTER TABLE public.registers ENABLE ALWAYS TRIGGER registers_last_no_delete;
 
 CREATE TRIGGER registers_no_truncate BEFORE TRUNCATE ON public.registers FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.registers ENABLE ALWAYS TRIGGER registers_no_truncate;
 
-CREATE TRIGGER sale_lines_00_price BEFORE INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.stall_apply_snap_price();
+CREATE TRIGGER sale_lines_00_price BEFORE INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.apply_snap_price();
 
-CREATE TRIGGER sale_lines_00_rate BEFORE INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.stall_apply_commission_rate();
+CREATE TRIGGER sale_lines_00_rate BEFORE INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.apply_commission_rate();
 
-CREATE TRIGGER sale_lines_aa_item_tax BEFORE INSERT OR DELETE OR UPDATE ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.stall_apply_item_tax_exempt();
+CREATE TRIGGER sale_lines_aa_item_tax BEFORE INSERT OR DELETE OR UPDATE ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.apply_item_tax_exempt();
 
-CREATE TRIGGER sale_lines_append_only BEFORE INSERT OR DELETE OR UPDATE ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.stall_assert_sale_shape();
+CREATE TRIGGER sale_lines_append_only BEFORE INSERT OR DELETE OR UPDATE ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.assert_sale_shape();
 ALTER TABLE public.sale_lines ENABLE ALWAYS TRIGGER sale_lines_append_only;
 
 CREATE TRIGGER sale_lines_no_truncate BEFORE TRUNCATE ON public.sale_lines FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.sale_lines ENABLE ALWAYS TRIGGER sale_lines_no_truncate;
 
-CREATE CONSTRAINT TRIGGER sale_lines_open_ticket_no_delete AFTER INSERT ON public.sale_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.stall_assert_sale_not_on_ticket();
+CREATE CONSTRAINT TRIGGER sale_lines_open_ticket_no_delete AFTER INSERT ON public.sale_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.assert_sale_not_on_ticket();
 ALTER TABLE public.sale_lines ENABLE ALWAYS TRIGGER sale_lines_open_ticket_no_delete;
 
-CREATE TRIGGER sale_lines_zz_rate AFTER INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.stall_restore_commission_rate();
+CREATE TRIGGER sale_lines_zz_rate AFTER INSERT ON public.sale_lines FOR EACH ROW EXECUTE FUNCTION public.restore_commission_rate();
 
-CREATE TRIGGER sign_offs_append_only BEFORE DELETE OR UPDATE ON public.sign_offs FOR EACH ROW EXECUTE FUNCTION public.stall_reject_sign_off_rewrite();
+CREATE TRIGGER sign_offs_append_only BEFORE DELETE OR UPDATE ON public.sign_offs FOR EACH ROW EXECUTE FUNCTION public.reject_sign_off_rewrite();
 ALTER TABLE public.sign_offs ENABLE ALWAYS TRIGGER sign_offs_append_only;
 
-CREATE TRIGGER sign_offs_check_sealed BEFORE INSERT ON public.sign_offs FOR EACH ROW EXECUTE FUNCTION public.stall_check_sign_off();
+CREATE TRIGGER sign_offs_check_sealed BEFORE INSERT ON public.sign_offs FOR EACH ROW EXECUTE FUNCTION public.check_sign_off();
 ALTER TABLE public.sign_offs ENABLE ALWAYS TRIGGER sign_offs_check_sealed;
 
 CREATE TRIGGER sign_offs_no_truncate BEFORE TRUNCATE ON public.sign_offs FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
@@ -15806,115 +15806,115 @@ ALTER TABLE public.sign_offs ENABLE ALWAYS TRIGGER sign_offs_no_truncate;
 CREATE TRIGGER sizes_no_truncate BEFORE TRUNCATE ON public.sizes FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.sizes ENABLE ALWAYS TRIGGER sizes_no_truncate;
 
-CREATE TRIGGER sizes_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.sizes FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_list_name();
+CREATE TRIGGER sizes_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.sizes FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
 CREATE TRIGGER staff_expire_password_resets AFTER UPDATE OF password_hash, email ON public.staff FOR EACH ROW WHEN (((old.password_hash IS DISTINCT FROM new.password_hash) OR (old.email IS DISTINCT FROM new.email))) EXECUTE FUNCTION public.staff_expire_password_resets();
 
 CREATE TRIGGER staff_no_truncate BEFORE TRUNCATE ON public.staff FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.staff ENABLE ALWAYS TRIGGER staff_no_truncate;
 
-CREATE TRIGGER staff_refuse_duplicate_username BEFORE INSERT OR UPDATE OF username ON public.staff FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_staff_username();
+CREATE TRIGGER staff_refuse_duplicate_username BEFORE INSERT OR UPDATE OF username ON public.staff FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_staff_username();
 
 CREATE TRIGGER staff_sign_in_directory AFTER INSERT OR UPDATE OF email, username ON public.staff FOR EACH ROW EXECUTE FUNCTION public.staff_sign_in_directory();
 
 CREATE TRIGGER staff_sign_in_directory_delete AFTER DELETE ON public.staff FOR EACH ROW EXECUTE FUNCTION public.staff_sign_in_directory();
 
-CREATE TRIGGER store_uses_apply_no_delete BEFORE INSERT ON public.store_uses FOR EACH ROW EXECUTE FUNCTION public.stall_apply_store_use();
+CREATE TRIGGER store_uses_apply_no_delete BEFORE INSERT ON public.store_uses FOR EACH ROW EXECUTE FUNCTION public.apply_store_use();
 ALTER TABLE public.store_uses ENABLE ALWAYS TRIGGER store_uses_apply_no_delete;
 
-CREATE TRIGGER store_uses_no_delete BEFORE DELETE OR UPDATE ON public.store_uses FOR EACH ROW EXECUTE FUNCTION public.stall_reject_store_use_write();
+CREATE TRIGGER store_uses_no_delete BEFORE DELETE OR UPDATE ON public.store_uses FOR EACH ROW EXECUTE FUNCTION public.reject_store_use_write();
 ALTER TABLE public.store_uses ENABLE ALWAYS TRIGGER store_uses_no_delete;
 
 CREATE TRIGGER store_uses_no_truncate BEFORE TRUNCATE ON public.store_uses FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.store_uses ENABLE ALWAYS TRIGGER store_uses_no_truncate;
 
-CREATE TRIGGER stored_values_append_only BEFORE UPDATE ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.stall_reject_stored_value_change();
+CREATE TRIGGER stored_values_append_only BEFORE UPDATE ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.reject_stored_value_change();
 ALTER TABLE public.stored_values ENABLE ALWAYS TRIGGER stored_values_append_only;
 
-CREATE TRIGGER stored_values_no_delete BEFORE DELETE ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.stall_reject_stored_value_change();
+CREATE TRIGGER stored_values_no_delete BEFORE DELETE ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.reject_stored_value_change();
 ALTER TABLE public.stored_values ENABLE ALWAYS TRIGGER stored_values_no_delete;
 
 CREATE TRIGGER stored_values_no_truncate BEFORE TRUNCATE ON public.stored_values FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.stored_values ENABLE ALWAYS TRIGGER stored_values_no_truncate;
 
-CREATE TRIGGER stored_values_refuse_duplicate_number BEFORE INSERT OR UPDATE OF kind, number ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_stored_value_number();
+CREATE TRIGGER stored_values_refuse_duplicate_number BEFORE INSERT OR UPDATE OF kind, number ON public.stored_values FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_stored_value_number();
 
-CREATE TRIGGER ticket_lines_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.stall_assert_ticket_line();
+CREATE TRIGGER ticket_lines_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.assert_ticket_line();
 ALTER TABLE public.ticket_lines ENABLE ALWAYS TRIGGER ticket_lines_no_delete;
 
 CREATE TRIGGER ticket_lines_no_truncate BEFORE TRUNCATE ON public.ticket_lines FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.ticket_lines ENABLE ALWAYS TRIGGER ticket_lines_no_truncate;
 
-CREATE TRIGGER ticket_lines_price_floor_sealed BEFORE UPDATE OF price_minor, item_id ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_price_below_floor();
+CREATE TRIGGER ticket_lines_price_floor_sealed BEFORE UPDATE OF price_minor, item_id ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.refuse_price_below_floor();
 ALTER TABLE public.ticket_lines ENABLE ALWAYS TRIGGER ticket_lines_price_floor_sealed;
 
-CREATE TRIGGER ticket_lines_signed_sealed BEFORE INSERT OR UPDATE OF line_discount_kind, line_discount_value ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.stall_require_ticket_sign_off();
+CREATE TRIGGER ticket_lines_signed_sealed BEFORE INSERT OR UPDATE OF line_discount_kind, line_discount_value ON public.ticket_lines FOR EACH ROW EXECUTE FUNCTION public.require_ticket_sign_off();
 ALTER TABLE public.ticket_lines ENABLE ALWAYS TRIGGER ticket_lines_signed_sealed;
 
-CREATE TRIGGER tickets_customer_role BEFORE INSERT OR UPDATE OF customer_party_id ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.stall_assert_ticket_customer_role();
+CREATE TRIGGER tickets_customer_role BEFORE INSERT OR UPDATE OF customer_party_id ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.assert_ticket_customer_role();
 
-CREATE TRIGGER tickets_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.stall_assert_ticket();
+CREATE TRIGGER tickets_no_delete BEFORE INSERT OR DELETE OR UPDATE ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.assert_ticket();
 ALTER TABLE public.tickets ENABLE ALWAYS TRIGGER tickets_no_delete;
 
 CREATE TRIGGER tickets_no_truncate BEFORE TRUNCATE ON public.tickets FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.tickets ENABLE ALWAYS TRIGGER tickets_no_truncate;
 
-CREATE TRIGGER tickets_retire_snaps AFTER UPDATE OF status ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.stall_retire_ticket_snaps();
+CREATE TRIGGER tickets_retire_snaps AFTER UPDATE OF status ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.retire_ticket_snaps();
 
-CREATE TRIGGER tickets_signed_sealed BEFORE INSERT OR UPDATE OF discount_kind, discount_value, tax_waiver_reason ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.stall_require_ticket_sign_off();
+CREATE TRIGGER tickets_signed_sealed BEFORE INSERT OR UPDATE OF discount_kind, discount_value, tax_waiver_reason ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.require_ticket_sign_off();
 ALTER TABLE public.tickets ENABLE ALWAYS TRIGGER tickets_signed_sealed;
 
-CREATE TRIGGER unclaimed_events_append_only_sealed BEFORE DELETE OR UPDATE ON public.unclaimed_events FOR EACH ROW EXECUTE FUNCTION public.stall_reject_unclaimed_rewrite();
+CREATE TRIGGER unclaimed_events_append_only_sealed BEFORE DELETE OR UPDATE ON public.unclaimed_events FOR EACH ROW EXECUTE FUNCTION public.reject_unclaimed_rewrite();
 ALTER TABLE public.unclaimed_events ENABLE ALWAYS TRIGGER unclaimed_events_append_only_sealed;
 
 CREATE TRIGGER unclaimed_events_no_truncate BEFORE TRUNCATE ON public.unclaimed_events FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.unclaimed_events ENABLE ALWAYS TRIGGER unclaimed_events_no_truncate;
 
-CREATE TRIGGER vendor_letter_copies_apply_no_delete BEFORE INSERT ON public.vendor_letter_copies FOR EACH ROW EXECUTE FUNCTION public.stall_apply_vendor_letter_copy();
+CREATE TRIGGER vendor_letter_copies_apply_no_delete BEFORE INSERT ON public.vendor_letter_copies FOR EACH ROW EXECUTE FUNCTION public.apply_vendor_letter_copy();
 ALTER TABLE public.vendor_letter_copies ENABLE ALWAYS TRIGGER vendor_letter_copies_apply_no_delete;
 
-CREATE TRIGGER vendor_letter_copies_no_delete BEFORE DELETE OR UPDATE ON public.vendor_letter_copies FOR EACH ROW EXECUTE FUNCTION public.stall_guard_vendor_letter_copy();
+CREATE TRIGGER vendor_letter_copies_no_delete BEFORE DELETE OR UPDATE ON public.vendor_letter_copies FOR EACH ROW EXECUTE FUNCTION public.guard_vendor_letter_copy();
 ALTER TABLE public.vendor_letter_copies ENABLE ALWAYS TRIGGER vendor_letter_copies_no_delete;
 
 CREATE TRIGGER vendor_letter_copies_no_truncate BEFORE TRUNCATE ON public.vendor_letter_copies FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.vendor_letter_copies ENABLE ALWAYS TRIGGER vendor_letter_copies_no_truncate;
 
-CREATE TRIGGER vendor_letters_no_delete BEFORE DELETE OR UPDATE ON public.vendor_letters FOR EACH ROW EXECUTE FUNCTION public.stall_reject_vendor_letter();
+CREATE TRIGGER vendor_letters_no_delete BEFORE DELETE OR UPDATE ON public.vendor_letters FOR EACH ROW EXECUTE FUNCTION public.reject_vendor_letter();
 ALTER TABLE public.vendor_letters ENABLE ALWAYS TRIGGER vendor_letters_no_delete;
 
 CREATE TRIGGER vendor_letters_no_truncate BEFORE TRUNCATE ON public.vendor_letters FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.vendor_letters ENABLE ALWAYS TRIGGER vendor_letters_no_truncate;
 
-CREATE TRIGGER vendor_memos_apply_no_delete BEFORE INSERT ON public.vendor_memos FOR EACH ROW EXECUTE FUNCTION public.stall_apply_vendor_memo();
+CREATE TRIGGER vendor_memos_apply_no_delete BEFORE INSERT ON public.vendor_memos FOR EACH ROW EXECUTE FUNCTION public.apply_vendor_memo();
 ALTER TABLE public.vendor_memos ENABLE ALWAYS TRIGGER vendor_memos_apply_no_delete;
 
-CREATE TRIGGER vendor_memos_no_delete BEFORE DELETE OR UPDATE ON public.vendor_memos FOR EACH ROW EXECUTE FUNCTION public.stall_reject_vendor_memo_write();
+CREATE TRIGGER vendor_memos_no_delete BEFORE DELETE OR UPDATE ON public.vendor_memos FOR EACH ROW EXECUTE FUNCTION public.reject_vendor_memo_write();
 ALTER TABLE public.vendor_memos ENABLE ALWAYS TRIGGER vendor_memos_no_delete;
 
 CREATE TRIGGER vendor_memos_no_truncate BEFORE TRUNCATE ON public.vendor_memos FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.vendor_memos ENABLE ALWAYS TRIGGER vendor_memos_no_truncate;
 
-CREATE TRIGGER vendors_active_transition BEFORE UPDATE OF active ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.stall_reject_inactive_with_open_balance();
+CREATE TRIGGER vendors_active_transition BEFORE UPDATE OF active ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.reject_inactive_with_open_balance();
 ALTER TABLE public.vendors ENABLE ALWAYS TRIGGER vendors_active_transition;
 
 CREATE TRIGGER vendors_no_truncate BEFORE TRUNCATE ON public.vendors FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.vendors ENABLE ALWAYS TRIGGER vendors_no_truncate;
 
-CREATE TRIGGER vendors_referenced_no_delete BEFORE DELETE ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.stall_reject_referenced_party_delete();
+CREATE TRIGGER vendors_referenced_no_delete BEFORE DELETE ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.reject_referenced_party_delete();
 ALTER TABLE public.vendors ENABLE ALWAYS TRIGGER vendors_referenced_no_delete;
 
-CREATE TRIGGER vendors_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.stall_refuse_duplicate_vendor_code();
+CREATE TRIGGER vendors_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_vendor_code();
 
-CREATE TRIGGER vendors_require_role BEFORE INSERT OR UPDATE OF party_id ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.stall_assert_vendor_extension_role();
+CREATE TRIGGER vendors_require_role BEFORE INSERT OR UPDATE OF party_id ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.assert_vendor_extension_role();
 
-CREATE TRIGGER vendors_sync_display_name BEFORE INSERT OR UPDATE OF party_id ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.stall_sync_vendor_display_name();
+CREATE TRIGGER vendors_sync_display_name BEFORE INSERT OR UPDATE OF party_id ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.sync_vendor_display_name();
 
 CREATE TRIGGER wait_list_no_truncate BEFORE TRUNCATE ON public.wait_list FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.wait_list ENABLE ALWAYS TRIGGER wait_list_no_truncate;
 
-CREATE TRIGGER wait_list_open_email BEFORE INSERT OR UPDATE ON public.wait_list FOR EACH ROW EXECUTE FUNCTION public.stall_assert_wait_list_open_email();
+CREATE TRIGGER wait_list_open_email BEFORE INSERT OR UPDATE ON public.wait_list FOR EACH ROW EXECUTE FUNCTION public.assert_wait_list_open_email();
 
-CREATE TRIGGER wait_list_require_role BEFORE INSERT OR UPDATE OF party_id ON public.wait_list FOR EACH ROW EXECUTE FUNCTION public.stall_assert_wait_list_role();
+CREATE TRIGGER wait_list_require_role BEFORE INSERT OR UPDATE OF party_id ON public.wait_list FOR EACH ROW EXECUTE FUNCTION public.assert_wait_list_role();
 ALTER TABLE ONLY public.accounting_periods
     ADD CONSTRAINT accounting_periods_book_id_fkey FOREIGN KEY (book_id) REFERENCES public.ledger_books(id);
 ALTER TABLE ONLY public.accounts

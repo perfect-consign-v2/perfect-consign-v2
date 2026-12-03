@@ -229,7 +229,7 @@ final class ItemCountTest extends TestCase
     {
         $rows = $statements->bound(
             'INSERT INTO items (code, vendor_id, description, price_minor, barcode, intake_on, quantity)
-             VALUES (?, ?::uuid, ?, 1000, ?, stall_business_date(), ?)
+             VALUES (?, ?::uuid, ?, 1000, ?, business_date(), ?)
              RETURNING id::text AS id',
             [$code, $vendorId, 'Piece ' . $code, 'BC-' . $code, $count]
         );
@@ -246,7 +246,7 @@ final class ItemCountTest extends TestCase
         $statements->change('UPDATE vendors SET active = true WHERE id = ?::uuid', [$vendorId]);
         $id = $this->item($statements, $vendorId, $code, 1);
         $statements->bound(
-            "SELECT stall_change_item_quantity(?::uuid, 0, reason.id, 'staff', 'Ada', NULL) FROM quantity_reasons AS reason WHERE reason.code = 'lost'",
+            "SELECT change_item_quantity(?::uuid, 0, reason.id, 'staff', 'Ada', NULL) FROM quantity_reasons AS reason WHERE reason.code = 'lost'",
             [$id]
         );
         $statements->change('UPDATE vendors SET active = false WHERE id = ?::uuid', [$vendorId]);
@@ -278,7 +278,7 @@ final class ItemCountTest extends TestCase
 
     private function today(Statements $statements): string
     {
-        $rows = $statements->rows('SELECT stall_business_date()::text AS today');
+        $rows = $statements->rows('SELECT business_date()::text AS today');
 
         return RowValue::string($rows[0]['today'] ?? null);
     }
@@ -355,9 +355,9 @@ final class ItemCountTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

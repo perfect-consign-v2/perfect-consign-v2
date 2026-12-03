@@ -24,12 +24,12 @@ final class CustomerDirectory
         if ($phone === '') {
             $rows = $this->statements->bound(
                 "SELECT party.id::text AS id,
-                        stall_party_display_name(party.id) AS name,
-                        COALESCE(stall_party_primary_phone(party.id), '') AS phone,
-                        COALESCE(stall_party_primary_email(party.id), '') AS email
+                        party_display_name(party.id) AS name,
+                        COALESCE(party_primary_phone(party.id), '') AS phone,
+                        COALESCE(party_primary_email(party.id), '') AS email
                  FROM parties AS party
                  JOIN party_roles AS role ON role.party_id = party.id AND role.role_type = ? AND role.status = 'active'
-                 ORDER BY lower(stall_party_display_name(party.id))
+                 ORDER BY lower(party_display_name(party.id))
                  LIMIT 200",
                 [PartyRoleType::CUSTOMER]
             );
@@ -37,9 +37,9 @@ final class CustomerDirectory
             $digits = PhoneFormat::nationalDigits($phone);
             $rows = $this->statements->bound(
                 "SELECT party.id::text AS id,
-                        stall_party_display_name(party.id) AS name,
-                        COALESCE(stall_party_primary_phone(party.id), '') AS phone,
-                        COALESCE(stall_party_primary_email(party.id), '') AS email
+                        party_display_name(party.id) AS name,
+                        COALESCE(party_primary_phone(party.id), '') AS phone,
+                        COALESCE(party_primary_email(party.id), '') AS email
                  FROM parties AS party
                  JOIN party_roles AS role ON role.party_id = party.id AND role.role_type = ? AND role.status = 'active'
                  WHERE EXISTS (
@@ -49,7 +49,7 @@ final class CustomerDirectory
                       AND contact.method = 'phone'
                       AND right(regexp_replace(contact.value, '\D', '', 'g'), 10) = ?
                  )
-                 ORDER BY lower(stall_party_display_name(party.id))",
+                 ORDER BY lower(party_display_name(party.id))",
                 [PartyRoleType::CUSTOMER, $digits]
             );
         }

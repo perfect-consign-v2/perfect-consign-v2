@@ -13,21 +13,21 @@ final class DatabaseConfig
      */
     public static function fromEnv(): array
     {
-        $host = self::text('STALL_DB_HOST', '127.0.0.1');
-        $name = self::text('STALL_DB_NAME', 'consign');
-        $password = getenv('STALL_APP_PASSWORD');
+        $host = self::text('PC2_DB_HOST', '127.0.0.1');
+        $name = self::text('PC2_DB_NAME', 'consign');
+        $password = getenv('PC2_APP_PASSWORD');
         if (!is_string($password) || $password === '') {
-            throw new RuntimeException('STALL_APP_PASSWORD is required');
+            throw new RuntimeException('PC2_APP_PASSWORD is required');
         }
         if (str_contains($host, ';') || str_contains($name, ';')) {
-            throw new RuntimeException('STALL_DB_HOST or STALL_DB_NAME is invalid');
+            throw new RuntimeException('PC2_DB_HOST or PC2_DB_NAME is invalid');
         }
 
         return [
             'host' => $host,
             'port' => self::port(),
             'dbname' => $name,
-            'username' => 'stall_app',
+            'username' => 'pc2_app',
             'password' => $password,
         ];
     }
@@ -44,13 +44,13 @@ final class DatabaseConfig
 
     private static function port(): int
     {
-        $port = self::text('STALL_DB_PORT', '5436');
+        $port = self::text('PC2_DB_PORT', '5436');
         if (!ctype_digit($port)) {
-            throw new RuntimeException('STALL_DB_PORT is invalid');
+            throw new RuntimeException('PC2_DB_PORT is invalid');
         }
         $portNumber = (int) $port;
         if ($portNumber < 1 || $portNumber > 65535) {
-            throw new RuntimeException('STALL_DB_PORT is invalid');
+            throw new RuntimeException('PC2_DB_PORT is invalid');
         }
 
         return $portNumber;

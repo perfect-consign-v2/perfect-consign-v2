@@ -115,8 +115,8 @@ final class StoreSignupTest extends TestCase
     public function testALetterThatCannotBeSentIsLoggedAndReported(): void
     {
         $folder = dirname(__DIR__, 3) . '/var';
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $folder);
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $folder);
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->exactly(2))->method('error');
         try {
@@ -126,9 +126,9 @@ final class StoreSignupTest extends TestCase
             self::assertFalse($mail->known('owner@harbor.test', 'https://example.test'));
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
         }
     }
@@ -179,17 +179,17 @@ final class StoreSignupTest extends TestCase
         $this->refused('unconfirmed stores could not be read', static fn () => $operator->unconfirmedStores());
         self::assertSame([], $operator->listed());
 
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . dirname(__DIR__, 3) . '/var');
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . dirname(__DIR__, 3) . '/var');
         try {
             $found = $this->database(column: 'owner@harbor.test');
             $this->refused('The new link could not be emailed. Try again.', fn () => (new SignupAdmin($found, $this->mail(), $this->audit($found)))
                 ->resend('01900000-0000-7000-8000-0000000000cc', 'https://example.test', self::ADMIN, 24));
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
         }
     }

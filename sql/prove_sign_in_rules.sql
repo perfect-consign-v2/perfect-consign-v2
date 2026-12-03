@@ -273,7 +273,7 @@ BEGIN
     END;
 
     -- Who may touch what.
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     PERFORM count(*) FROM platform.sign_in_attempts;
     PERFORM * FROM platform.sign_in_rules;
     SELECT * INTO r FROM platform.sign_in_begin('store', NULL, mall_id, 'ada', '192.0.2.70', 'ua', NULL);
@@ -281,40 +281,40 @@ BEGIN
     BEGIN
         INSERT INTO platform.sign_in_attempts (door, account_key, client_address, user_agent, outcome, trusted_device)
         VALUES ('store', 'email:x@example.test', '', '', 'ok', false);
-        RAISE EXCEPTION 'stall_app wrote an attempt directly';
+        RAISE EXCEPTION 'pc2_app wrote an attempt directly';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
         DELETE FROM platform.sign_in_attempts;
-        RAISE EXCEPTION 'stall_app deleted attempts';
+        RAISE EXCEPTION 'pc2_app deleted attempts';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
         UPDATE platform.sign_in_attempts SET outcome = 'ok';
-        RAISE EXCEPTION 'stall_app changed attempts';
+        RAISE EXCEPTION 'pc2_app changed attempts';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
         PERFORM token_hash FROM platform.sign_in_devices;
-        RAISE EXCEPTION 'stall_app read device hashes';
+        RAISE EXCEPTION 'pc2_app read device hashes';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
         UPDATE platform.sign_in_rules SET pair_limit = 100;
-        RAISE EXCEPTION 'stall_app changed the rules';
+        RAISE EXCEPTION 'pc2_app changed the rules';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN
         PERFORM platform.sign_in_reap();
-        RAISE EXCEPTION 'stall_app ran the clean-up';
+        RAISE EXCEPTION 'pc2_app ran the clean-up';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     RESET ROLE;
-    SET LOCAL ROLE stall_worker;
+    SET LOCAL ROLE pc2_worker;
     PERFORM platform.sign_in_reap();
     BEGIN
         PERFORM platform.sign_in_begin('store', NULL, mall_id, 'ada', '192.0.2.71', 'ua', NULL);
-        RAISE EXCEPTION 'stall_worker started a sign-in';
+        RAISE EXCEPTION 'pc2_worker started a sign-in';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     RESET ROLE;

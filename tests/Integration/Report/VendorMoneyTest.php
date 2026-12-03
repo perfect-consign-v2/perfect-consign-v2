@@ -64,7 +64,7 @@ final class VendorMoneyTest extends TestCase
             $stayId = RowValue::string($stay[0]['id'] ?? null);
             $statements->change('INSERT INTO assignment_rent (assignment_id, amount_minor) VALUES (?::uuid, ?)', [$stayId, 5000]);
 
-            $charge = $postings->post(self::MONTH, 'stall_post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, self::MONTH, self::MONTH]);
+            $charge = $postings->post(self::MONTH, 'post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, self::MONTH, self::MONTH]);
             self::assertNotSame('', $charge);
             $statements->change(
                 'UPDATE mall SET late_fees_enabled = true, late_fee_grace_days = 28, late_fee_first_minor = 700,
@@ -72,14 +72,14 @@ final class VendorMoneyTest extends TestCase
                 [self::MONTH]
             );
             $before = $this->fees($statements, '');
-            $posted = $postings->postBatch(['2026-04-29'], 'stall_post_late_fees(?::date)', ['2026-04-30']);
+            $posted = $postings->postBatch(['2026-04-29'], 'post_late_fees(?::date)', ['2026-04-30']);
             self::assertSame($posted, $this->fees($statements, '') - $before);
             self::assertSame(1, $this->fees($statements, $stayId));
 
             $session = $this->session($statements, $ledger);
             $receipt = $postings->post(
                 '2026-04-30',
-                'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
+                'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
                 [$vendorId, 0, 3000, 0, '2026-04-30'],
                 $session,
             );
@@ -148,7 +148,7 @@ final class VendorMoneyTest extends TestCase
             self::assertTrue($choices->depositsEnabled());
             $deposit = $postings->post(
                 '2026-04-30',
-                'stall_post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
+                'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
                 [$stayId, 1500, 'Key', '2026-04-30', 'false'],
                 $session,
             );
@@ -202,9 +202,9 @@ final class VendorMoneyTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

@@ -75,7 +75,7 @@ final class RegisterSessionTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'stall_register_expected_cash')) {
+            if (str_contains($sql, 'register_expected_cash')) {
                 return [['expected' => 100]];
             }
             if (str_contains($sql, 'closed_at IS NULL')) {
@@ -148,7 +148,7 @@ final class RegisterSessionTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'stall_register_expected_cash')) {
+            if (str_contains($sql, 'register_expected_cash')) {
                 return [['expected' => 0]];
             }
             if (str_contains($sql, 'closed_at IS NULL')) {
@@ -171,7 +171,7 @@ final class RegisterSessionTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'stall_register_expected_cash')) {
+            if (str_contains($sql, 'register_expected_cash')) {
                 return [['expected' => 0]];
             }
             if (str_contains($sql, 'closed_at IS NULL')) {
@@ -202,7 +202,7 @@ final class RegisterSessionTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'stall_register_expected_cash')) {
+            if (str_contains($sql, 'register_expected_cash')) {
                 return [['expected' => 100]];
             }
             if (str_contains($sql, 'closed_at IS NULL')) {

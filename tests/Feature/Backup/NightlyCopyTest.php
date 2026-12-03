@@ -14,11 +14,11 @@ final class NightlyCopyTest extends TestCase
 
     protected function tearDown(): void
     {
-        $previous = getenv('STALL_BACKUP_DIR');
+        $previous = getenv('PC2_BACKUP_DIR');
         if (is_string($previous) && $previous !== '') {
-            putenv('STALL_BACKUP_DIR=' . $previous);
+            putenv('PC2_BACKUP_DIR=' . $previous);
         } else {
-            putenv('STALL_BACKUP_DIR');
+            putenv('PC2_BACKUP_DIR');
         }
         if ($this->root !== '' && is_dir($this->root)) {
             (new DirectoryTree())->remove($this->root);
@@ -27,7 +27,7 @@ final class NightlyCopyTest extends TestCase
 
     public function testAMissingDirectoryExplainsThereIsNoCopy(): void
     {
-        putenv('STALL_BACKUP_DIR');
+        putenv('PC2_BACKUP_DIR');
         $copy = new NightlyCopy();
 
         self::assertStringContainsString('No nightly copy is on this server yet', $copy->headline('tenant_' . str_repeat('a', 32)));
@@ -54,7 +54,7 @@ final class NightlyCopyTest extends TestCase
         if (file_put_contents($dir . DIRECTORY_SEPARATOR . '2026-09-15.zip', 'new') === false) {
             self::fail('could not write a new zip');
         }
-        putenv('STALL_BACKUP_DIR=' . $this->root);
+        putenv('PC2_BACKUP_DIR=' . $this->root);
 
         self::assertStringContainsString('September 15, 2026', (new NightlyCopy())->headline($schema));
     }
@@ -70,7 +70,7 @@ final class NightlyCopyTest extends TestCase
         if (file_put_contents($dir . DIRECTORY_SEPARATOR . '2026-08-01.zip', 'old') === false) {
             self::fail('could not write a zip');
         }
-        putenv('STALL_BACKUP_DIR=' . $this->root);
+        putenv('PC2_BACKUP_DIR=' . $this->root);
 
         self::assertStringContainsString('No nightly copy', (new NightlyCopy())->headline($schema));
     }
@@ -94,7 +94,7 @@ final class NightlyCopyTest extends TestCase
         if (!self::linkDirectory($target, $link)) {
             self::fail('could not link the backup directory');
         }
-        putenv('STALL_BACKUP_DIR=' . $link);
+        putenv('PC2_BACKUP_DIR=' . $link);
 
         self::assertStringContainsString('No nightly copy', (new NightlyCopy())->headline($schema));
         if (is_link($link)) {
@@ -116,14 +116,14 @@ final class NightlyCopyTest extends TestCase
         }
         file_put_contents($dir . DIRECTORY_SEPARATOR . '2026-08-01.zip', 'new');
         file_put_contents($dir . DIRECTORY_SEPARATOR . '2026-07-01.zip', 'old');
-        putenv('STALL_BACKUP_DIR=' . $this->root);
+        putenv('PC2_BACKUP_DIR=' . $this->root);
 
         self::assertStringContainsString('August 1, 2026', (new NightlyCopy())->headline($schema));
     }
 
     public function testTheDatabaseVolumeIsNotUsed(): void
     {
-        putenv('STALL_BACKUP_DIR=C:\\data\\perfect_consign_pg\\backups');
+        putenv('PC2_BACKUP_DIR=C:\\data\\perfect_consign_pg\\backups');
 
         self::assertStringContainsString('No nightly copy', (new NightlyCopy())->headline('tenant_' . str_repeat('c', 32)));
     }

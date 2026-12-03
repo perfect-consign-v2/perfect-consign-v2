@@ -12,37 +12,37 @@ final class BackupConnectionTest extends TestCase
 {
     public function testTheLocalBackupConnectionReadsTheEnvironment(): void
     {
-        $this->fill('STALL_DB_USER', 'stall');
-        $this->fill('STALL_DB_PASSWORD', 'stall');
+        $this->fill('PC2_DB_USER', 'pc2');
+        $this->fill('PC2_DB_PASSWORD', 'pc2');
         $backup = BackupConnection::stallBackup();
         $admin = BackupConnection::admin();
         self::assertNotSame('', $backup->password);
         self::assertNotSame('', $admin->user);
         self::assertIsBool($backup->isLocalRestoreTarget());
-        $local = new BackupConnection('localhost', '5436', 'consign', 'stall', 'stall');
+        $local = new BackupConnection('localhost', '5436', 'consign', 'pc2', 'pc2');
         self::assertTrue($local->isLocalRestoreTarget());
-        $loopback = new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'stall');
+        $loopback = new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'pc2');
         self::assertTrue($loopback->isLocalRestoreTarget());
-        $remote = new BackupConnection('127.0.0.1', '5432', 'consign', 'stall', 'stall');
+        $remote = new BackupConnection('127.0.0.1', '5432', 'consign', 'pc2', 'pc2');
         self::assertFalse($remote->isLocalRestoreTarget());
-        $elsewhere = new BackupConnection('db.example', '5436', 'consign', 'stall', 'stall');
+        $elsewhere = new BackupConnection('db.example', '5436', 'consign', 'pc2', 'pc2');
         self::assertFalse($elsewhere->isLocalRestoreTarget());
-        $this->refused('bad host', '5436', 'consign', 'stall', 'stall');
-        $this->refused('127.0.0.1', 'port', 'consign', 'stall', 'stall');
-        $this->refused('127.0.0.1', '5436', '9bad', 'stall', 'stall');
-        $this->refused('127.0.0.1', '5436', 'consign', 'bad user', 'stall');
-        $this->refused('127.0.0.1', '5436', 'consign', 'stall', '');
-        $this->refused('127.0.0.1', '5436', 'consign', 'stall', "stall\n");
-        $this->fill('STALL_SOURCE_DB_HOST', (string) getenv('STALL_DB_HOST'));
-        $this->fill('STALL_SOURCE_DB_PORT', (string) getenv('STALL_DB_PORT'));
-        $this->fill('STALL_SOURCE_DB_NAME', (string) getenv('STALL_DB_NAME'));
-        $this->fill('STALL_SOURCE_DB_PASSWORD', (string) getenv('STALL_BACKUP_PASSWORD'));
+        $this->refused('bad host', '5436', 'consign', 'pc2', 'pc2');
+        $this->refused('127.0.0.1', 'port', 'consign', 'pc2', 'pc2');
+        $this->refused('127.0.0.1', '5436', '9bad', 'pc2', 'pc2');
+        $this->refused('127.0.0.1', '5436', 'consign', 'bad user', 'pc2');
+        $this->refused('127.0.0.1', '5436', 'consign', 'pc2', '');
+        $this->refused('127.0.0.1', '5436', 'consign', 'pc2', "pc2\n");
+        $this->fill('PC2_SOURCE_DB_HOST', (string) getenv('PC2_DB_HOST'));
+        $this->fill('PC2_SOURCE_DB_PORT', (string) getenv('PC2_DB_PORT'));
+        $this->fill('PC2_SOURCE_DB_NAME', (string) getenv('PC2_DB_NAME'));
+        $this->fill('PC2_SOURCE_DB_PASSWORD', (string) getenv('PC2_BACKUP_PASSWORD'));
         self::assertNotSame('', BackupConnection::sourceBackup()->password);
-        $this->blank('STALL_DB_USER');
-        $this->blank('STALL_DB_HOST');
-        $this->blank('STALL_DB_PORT');
-        $this->blank('STALL_DB_NAME');
-        $this->blank('STALL_BACKUP_PASSWORD');
+        $this->blank('PC2_DB_USER');
+        $this->blank('PC2_DB_HOST');
+        $this->blank('PC2_DB_PORT');
+        $this->blank('PC2_DB_NAME');
+        $this->blank('PC2_BACKUP_PASSWORD');
     }
 
     private function blank(string $key): void
@@ -50,15 +50,15 @@ final class BackupConnectionTest extends TestCase
         $previous = $this->current($key);
         putenv($key . '=');
         try {
-            if ($key === 'STALL_DB_USER') {
+            if ($key === 'PC2_DB_USER') {
                 BackupConnection::admin();
             } else {
                 BackupConnection::stallBackup();
             }
             self::fail($key . ' was accepted when blank');
         } catch (BackupException $error) {
-            if ($key === 'STALL_DB_USER') {
-                self::assertSame('STALL_DB_USER is required', $error->getMessage());
+            if ($key === 'PC2_DB_USER') {
+                self::assertSame('PC2_DB_USER is required', $error->getMessage());
             } else {
                 self::assertStringContainsString($key, $error->getMessage());
                 self::assertStringContainsString('are required', $error->getMessage());

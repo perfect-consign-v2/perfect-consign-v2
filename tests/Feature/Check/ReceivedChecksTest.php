@@ -18,7 +18,7 @@ final class ReceivedChecksTest extends TestCase
     {
         $statements = $this->createMock(Statements::class);
         $statements->expects(self::once())->method('bound')->with(
-            self::callback(static fn (string $sql): bool => str_contains($sql, 'FROM stall_received_checks(?)')),
+            self::callback(static fn (string $sql): bool => str_contains($sql, 'FROM received_checks(?)')),
             ['1042'],
         )->willReturn([[
             'journal_id' => self::JOURNAL,
@@ -54,7 +54,7 @@ final class ReceivedChecksTest extends TestCase
         $postings->expects(self::once())->method('post')->willReturnCallback(
             static function (string $date, string $call, array $values, ?string $session = null, ?string $check = null, ?int $tendered = null, ?callable $beforeCommit = null): string {
                 self::assertSame('2026-11-27', $date);
-                self::assertSame('stall_return_check(?::uuid, ?::date)', $call);
+                self::assertSame('return_check(?::uuid, ?::date)', $call);
                 self::assertSame([self::JOURNAL, '2026-11-27'], $values);
                 self::assertNotNull($beforeCommit);
                 $beforeCommit('posted');

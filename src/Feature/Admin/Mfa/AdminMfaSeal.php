@@ -7,7 +7,7 @@ namespace PerfectConsign\Feature\Admin\Mfa;
 use RuntimeException;
 
 /**
- * Seals the authenticator secret with STALL_ADMIN_MFA_KEY.
+ * Seals the authenticator secret with PC2_ADMIN_MFA_KEY.
  * This is not the mailbox key.
  */
 final class AdminMfaSeal
@@ -48,17 +48,17 @@ final class AdminMfaSeal
 
     private static function key(): string
     {
-        $encoded = getenv('STALL_ADMIN_MFA_KEY');
+        $encoded = getenv('PC2_ADMIN_MFA_KEY');
         if (!is_string($encoded) || $encoded === '') {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is required');
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is required');
         }
         try {
             $key = sodium_base642bin($encoded, SODIUM_BASE64_VARIANT_ORIGINAL);
         } catch (\SodiumException $error) {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is not a secret-box key', 0, $error);
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is not a secret-box key', 0, $error);
         }
         if (strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is not a secret-box key');
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is not a secret-box key');
         }
 
         return $key;

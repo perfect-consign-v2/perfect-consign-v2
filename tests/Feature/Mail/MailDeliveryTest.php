@@ -15,7 +15,7 @@ final class MailDeliveryTest extends TestCase
     public function testABadAddressAndAMissingMailboxAreRefused(): void
     {
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
-        $this->withEnv(['STALL_MAIL_FILE' => null], static function () use ($mail): void {
+        $this->withEnv(['PC2_MAIL_FILE' => null], static function () use ($mail): void {
             try {
                 $mail->send("ada@example.test\n", 'Hello', 'Body');
                 self::fail('a newline address was accepted');
@@ -35,7 +35,7 @@ final class MailDeliveryTest extends TestCase
     {
         $mail = new OutboundMail(new NullLogger(), new \PerfectConsign\Tests\Support\OpenMailGate());
         $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-' . bin2hex(random_bytes(4)) . '.txt';
-        $this->withEnv(['STALL_MAIL_FILE' => $path], static function () use ($mail): void {
+        $this->withEnv(['PC2_MAIL_FILE' => $path], static function () use ($mail): void {
             $mail->send('ada@example.test', 'Hello', "Line\n.");
         });
         $text = file_get_contents($path);
@@ -46,7 +46,7 @@ final class MailDeliveryTest extends TestCase
             self::fail('the mail file could not be removed');
         }
 
-        $this->withEnv(['STALL_MAIL_FILE' => sys_get_temp_dir()], static function () use ($mail): void {
+        $this->withEnv(['PC2_MAIL_FILE' => sys_get_temp_dir()], static function () use ($mail): void {
             try {
                 $mail->send('ada@example.test', 'Hello', 'Body');
                 self::fail('a directory mailbox was accepted');
@@ -173,7 +173,7 @@ final class MailDeliveryTest extends TestCase
     public function testAMissingPieceIsNotConfigured(): void
     {
         $mail = new MailSettings();
-        foreach (['STALL_SMTP_USERNAME', 'STALL_SMTP_PASSWORD', 'STALL_MAIL_FROM'] as $blank) {
+        foreach (['PC2_SMTP_USERNAME', 'PC2_SMTP_PASSWORD', 'PC2_MAIL_FROM'] as $blank) {
             $env = $this->smtp('127.0.0.1', '587');
             $env[$blank] = '';
             $this->withEnv($env, function () use ($mail): void {
@@ -191,7 +191,7 @@ final class MailDeliveryTest extends TestCase
             self::assertNull($port->invoke($mail));
         });
         $unset = $this->smtp('127.0.0.1', '587');
-        $unset['STALL_SMTP_PORT'] = null;
+        $unset['PC2_SMTP_PORT'] = null;
         $this->withEnv($unset, function () use ($mail, $port): void {
             self::assertSame(587, $port->invoke($mail));
         });
@@ -372,12 +372,12 @@ PHP;
     private function clearedSmtp(): array
     {
         return [
-            'STALL_MAIL_FILE' => null,
-            'STALL_SMTP_HOST' => null,
-            'STALL_SMTP_PORT' => null,
-            'STALL_SMTP_USERNAME' => null,
-            'STALL_SMTP_PASSWORD' => null,
-            'STALL_MAIL_FROM' => null,
+            'PC2_MAIL_FILE' => null,
+            'PC2_SMTP_HOST' => null,
+            'PC2_SMTP_PORT' => null,
+            'PC2_SMTP_USERNAME' => null,
+            'PC2_SMTP_PASSWORD' => null,
+            'PC2_MAIL_FROM' => null,
         ];
     }
 
@@ -387,12 +387,12 @@ PHP;
     private function smtp(string $host, string $port, string $from = 'mall@example.test'): array
     {
         return [
-            'STALL_MAIL_FILE' => null,
-            'STALL_SMTP_HOST' => $host,
-            'STALL_SMTP_PORT' => $port,
-            'STALL_SMTP_USERNAME' => 'user',
-            'STALL_SMTP_PASSWORD' => 'secret',
-            'STALL_MAIL_FROM' => $from,
+            'PC2_MAIL_FILE' => null,
+            'PC2_SMTP_HOST' => $host,
+            'PC2_SMTP_PORT' => $port,
+            'PC2_SMTP_USERNAME' => 'user',
+            'PC2_SMTP_PASSWORD' => 'secret',
+            'PC2_MAIL_FROM' => $from,
         ];
     }
 }

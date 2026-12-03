@@ -1,5 +1,5 @@
 -- Proof for items. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 
 BEGIN;
 
@@ -109,9 +109,9 @@ BEGIN
     END IF;
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000c10', 'item-ada', 'Ada', 'Item');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000c10', 'item-ada', 'Ada', 'Item');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000c11', 'item-bee', 'Bee', 'Item');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000c11', 'item-bee', 'Bee', 'Item');
 
 INSERT INTO brands (id, name)
 VALUES ('01900000-0000-7000-8000-000000000c20', 'Item brand');
@@ -441,7 +441,7 @@ SET code = 'Cee',
     expires_on = DATE '2026-10-01'
 WHERE id = '01900000-0000-7000-8000-000000000c02';
 
-SELECT stall_change_item_quantity('01900000-0000-7000-8000-000000000c02', 4, NULL, 'staff', 'Proof desk', NULL);
+SELECT change_item_quantity('01900000-0000-7000-8000-000000000c02', 4, NULL, 'staff', 'Proof desk', NULL);
 
 DO $$
 BEGIN
@@ -590,7 +590,7 @@ VALUES (
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     DELETE FROM items WHERE id = '01900000-0000-7000-8000-000000000c05';
     IF EXISTS (
         SELECT 1 FROM items WHERE id = '01900000-0000-7000-8000-000000000c05'

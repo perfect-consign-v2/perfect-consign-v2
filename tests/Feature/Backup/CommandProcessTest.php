@@ -57,11 +57,11 @@ final class CommandProcessTest extends TestCase
     {
         $log = new RememberLog();
         try {
-            (new CommandProcess($log))->run(['stall-missing-dump'], [], null, null, '');
+            (new CommandProcess($log))->run(['pc2-missing-dump'], [], null, null, '');
             self::fail('a missing executable was accepted');
         } catch (BackupException $error) {
             self::assertSame('The backup could not be taken.', $error->getMessage());
-            self::assertSame('stall-missing-dump', $log->tool);
+            self::assertSame('pc2-missing-dump', $log->tool);
         }
     }
 
@@ -90,7 +90,7 @@ final class CommandProcessTest extends TestCase
         $previous = getenv('PATH');
         putenv('PATH');
         try {
-            (new CommandProcess(new NullLogger()))->run(['stall-missing-dump'], [], null, null, '');
+            (new CommandProcess(new NullLogger()))->run(['pc2-missing-dump'], [], null, null, '');
             self::fail('a command was accepted without PATH');
         } catch (BackupException $error) {
             self::assertSame('The backup could not be taken.', $error->getMessage());

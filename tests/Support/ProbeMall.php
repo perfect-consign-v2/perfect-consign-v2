@@ -34,13 +34,13 @@ final class ProbeMall
     public static function ensure(string $root): void
     {
         require_once $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'load-env.php';
-        loadStallEnv($root . DIRECTORY_SEPARATOR . '.env');
+        loadDotEnv($root . DIRECTORY_SEPARATOR . '.env');
         TestMailEnv::clear();
-        self::fill('STALL_DB_HOST', '127.0.0.1');
-        self::fill('STALL_DB_PORT', '5436');
-        self::fill('STALL_DB_NAME', 'consign');
-        self::fill('STALL_DB_USER', 'stall');
-        self::fill('STALL_DB_PASSWORD', 'stall');
+        self::fill('PC2_DB_HOST', '127.0.0.1');
+        self::fill('PC2_DB_PORT', '5436');
+        self::fill('PC2_DB_NAME', 'consign');
+        self::fill('PC2_DB_USER', 'pc2');
+        self::fill('PC2_DB_PASSWORD', 'pc2');
         self::requireDatabaseEnv();
         $attempts = 0;
         while (true) {
@@ -97,24 +97,24 @@ final class ProbeMall
     }
 
     /**
-     * set-owner.php reads STALL_OWNER_* from the process env. Leave the caller's
+     * set-owner.php reads PC2_OWNER_* from the process env. Leave the caller's
      * values in place afterward so mall/demo resets do not inherit the probe email.
      */
     private static function withOwnerEnv(string $password, string $email, callable $run): void
     {
-        $previousPassword = getenv('STALL_OWNER_PASSWORD');
-        $previousEmail = getenv('STALL_OWNER_EMAIL');
-        $previousPasswordEnv = $_ENV['STALL_OWNER_PASSWORD'] ?? null;
-        $previousEmailEnv = $_ENV['STALL_OWNER_EMAIL'] ?? null;
-        putenv('STALL_OWNER_PASSWORD=' . $password);
-        $_ENV['STALL_OWNER_PASSWORD'] = $password;
-        putenv('STALL_OWNER_EMAIL=' . $email);
-        $_ENV['STALL_OWNER_EMAIL'] = $email;
+        $previousPassword = getenv('PC2_OWNER_PASSWORD');
+        $previousEmail = getenv('PC2_OWNER_EMAIL');
+        $previousPasswordEnv = $_ENV['PC2_OWNER_PASSWORD'] ?? null;
+        $previousEmailEnv = $_ENV['PC2_OWNER_EMAIL'] ?? null;
+        putenv('PC2_OWNER_PASSWORD=' . $password);
+        $_ENV['PC2_OWNER_PASSWORD'] = $password;
+        putenv('PC2_OWNER_EMAIL=' . $email);
+        $_ENV['PC2_OWNER_EMAIL'] = $email;
         try {
             $run();
         } finally {
-            self::restoreEnv('STALL_OWNER_PASSWORD', $previousPassword, $previousPasswordEnv);
-            self::restoreEnv('STALL_OWNER_EMAIL', $previousEmail, $previousEmailEnv);
+            self::restoreEnv('PC2_OWNER_PASSWORD', $previousPassword, $previousPasswordEnv);
+            self::restoreEnv('PC2_OWNER_EMAIL', $previousEmail, $previousEmailEnv);
         }
     }
 
@@ -135,10 +135,10 @@ final class ProbeMall
     /**
      * Plants a booth stay the way an import of past history would, with no
      * first rent taken. The desk itself can only assign through
-     * stall_assign_booth, which refuses a start before the current rent period;
+     * assign_booth, which refuses a start before the current rent period;
      * tests about earlier months need their stays planted.
      */
-    /** The probe store's business date, from stall_business_date(). */
+    /** The probe store's business date, from business_date(). */
     public static function today(): string
     {
         $pdo = self::admin();
@@ -148,7 +148,7 @@ final class ProbeMall
         if (!is_string($schema) || preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
             throw new RuntimeException('the web probe is missing');
         }
-        $query = $pdo->query('SELECT ' . $schema . '.stall_business_date()::text');
+        $query = $pdo->query('SELECT ' . $schema . '.business_date()::text');
         $today = $query === false ? false : $query->fetchColumn();
         if (!is_string($today)) {
             throw new RuntimeException('the web probe has no business date');
@@ -316,7 +316,7 @@ final class ProbeMall
 
     private static function requireDatabaseEnv(): void
     {
-        foreach (['STALL_DB_HOST', 'STALL_DB_PORT', 'STALL_DB_NAME', 'STALL_DB_USER', 'STALL_DB_PASSWORD', 'STALL_APP_PASSWORD'] as $name) {
+        foreach (['PC2_DB_HOST', 'PC2_DB_PORT', 'PC2_DB_NAME', 'PC2_DB_USER', 'PC2_DB_PASSWORD', 'PC2_APP_PASSWORD'] as $name) {
             $value = getenv($name);
             if (!is_string($value) || $value === '') {
                 throw new RuntimeException($name . ' is required to run the web probe');
@@ -335,9 +335,9 @@ final class ProbeMall
     private static function admin(): PDO
     {
         return new PDO(
-            'pgsql:host=' . self::env('STALL_DB_HOST') . ';port=' . self::env('STALL_DB_PORT') . ';dbname=' . self::env('STALL_DB_NAME'),
-            self::env('STALL_DB_USER'),
-            self::env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . self::env('PC2_DB_HOST') . ';port=' . self::env('PC2_DB_PORT') . ';dbname=' . self::env('PC2_DB_NAME'),
+            self::env('PC2_DB_USER'),
+            self::env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

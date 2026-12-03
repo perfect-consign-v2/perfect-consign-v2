@@ -19,7 +19,7 @@ These EMP ideas are already PC2 law. Cite `docs/business-rules.md` / hesk KB, no
 | Frozen payout pack / envelope checksum | Payout run proofs + specs |
 | Cash drop drawer → safe; over/short on close | Registers rules |
 | Cash rounding on cash-only residual → cash-rounding account | C04 (steps 1/5/10/25) |
-| Vendor portal scoped to one vendor | Portal + `stall.vendor_id` |
+| Vendor portal scoped to one vendor | Portal + `pc2.vendor_id` |
 | Booth codes unique / restore, not mint a second A1 | Vendors & booths proofs |
 | Cycle-day rent, late fees as own journals | Rent + late-fee rules |
 | Instant add, park/hold, layaway liability, gifts, store credit | Sales / stored-value rules |

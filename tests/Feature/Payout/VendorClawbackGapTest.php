@@ -25,7 +25,7 @@ final class VendorClawbackGapTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('postBatch')->with(
             ['2026-11-12'],
-            'stall_clawback_reclass(?::uuid, ?::date)',
+            'clawback_reclass(?::uuid, ?::date)',
             [MallDoor::JOURNAL, '2026-11-12'],
         )->willReturn(2);
 
@@ -37,7 +37,7 @@ final class VendorClawbackGapTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->with(
             '2026-11-12',
-            'stall_clawback_apply(?::uuid, ?, ?::date)',
+            'clawback_apply(?::uuid, ?, ?::date)',
             [MallDoor::VENDOR, MallDoor::RUN, '2026-11-12'],
         )->willReturn(MallDoor::JOURNAL);
 
@@ -57,10 +57,10 @@ final class VendorClawbackGapTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(
             static function (string $sql) use ($payable, $receivable, $due): array {
-                if (str_contains($sql, 'stall_vendor_open_payable')) {
+                if (str_contains($sql, 'vendor_open_payable')) {
                     return [['total' => $payable]];
                 }
-                if (str_contains($sql, 'stall_vendor_open_clawback')) {
+                if (str_contains($sql, 'vendor_open_clawback')) {
                     return [['total' => $receivable]];
                 }
 

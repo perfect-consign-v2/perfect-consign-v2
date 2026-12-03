@@ -13,7 +13,7 @@ final class LedgerReportTest extends TestCase
     public function testEachSheetKeepsTheColumnsTheBooksReturn(): void
     {
         $report = new LedgerReport($this->statements(static function (string $sql): array {
-            if (str_contains($sql, 'stall_report_sales')) {
+            if (str_contains($sql, 'report_sales')) {
                 return [[
                     'label' => 'Lane',
                     'merchandise_minor' => 1200,
@@ -22,10 +22,10 @@ final class LedgerReportTest extends TestCase
                     'taken_minor' => 0,
                 ]];
             }
-            if (str_contains($sql, 'stall_report_rent')) {
+            if (str_contains($sql, 'report_rent')) {
                 return [['booth' => 'A1', 'vendor' => 'Ada', 'open_minor' => 500]];
             }
-            if (str_contains($sql, 'stall_report_payouts')) {
+            if (str_contains($sql, 'report_payouts')) {
                 return [[
                     'paid_on' => '2026-06-15',
                     'vendor' => 'Ada',
@@ -33,13 +33,13 @@ final class LedgerReportTest extends TestCase
                     'source_type' => 'check_disbursement',
                 ]];
             }
-            if (str_contains($sql, 'stall_report_stored_value')) {
+            if (str_contains($sql, 'report_stored_value')) {
                 return [['kind' => 'gift_card', 'balance_minor' => 1500]];
             }
-            if (str_contains($sql, 'stall_expiring_soon_until()')) {
+            if (str_contains($sql, 'expiring_soon_until()')) {
                 return [['until' => '2026-07-04']];
             }
-            if (str_contains($sql, 'stall_report_expiring')) {
+            if (str_contains($sql, 'report_expiring')) {
                 return [[
                     'code' => 't1',
                     'description' => 'Coat',
@@ -50,7 +50,7 @@ final class LedgerReportTest extends TestCase
                     'price_minor' => 800,
                 ]];
             }
-            if (str_contains($sql, 'stall_report_donated')) {
+            if (str_contains($sql, 'report_donated')) {
                 return [[
                     'posted_on' => '2026-06-02',
                     'code' => 't2',

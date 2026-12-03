@@ -16,7 +16,7 @@ final class ReportTie
     public function tax(string $from, string $to): void
     {
         $this->call(
-            'SELECT stall_refuse_tax_drift(?::date, ?::date)',
+            'SELECT refuse_tax_drift(?::date, ?::date)',
             [$from, $to],
             'Sales tax does not match the books.',
         );
@@ -24,12 +24,12 @@ final class ReportTie
 
     public function rent(): void
     {
-        $this->call('SELECT stall_refuse_rent_roll()', [], 'The rent roll does not match the books.');
+        $this->call('SELECT refuse_rent_roll()', [], 'The rent roll does not match the books.');
     }
 
     public function stored(): void
     {
-        $this->call('SELECT stall_refuse_stored_value()', [], 'Stored value does not match the books.');
+        $this->call('SELECT refuse_stored_value()', [], 'Stored value does not match the books.');
     }
 
     /**

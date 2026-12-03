@@ -25,7 +25,7 @@ final class MailDevRecipients
     }
 
     /**
-     * Adds STALL_PLATFORM_ADMIN_EMAIL, so the owner never has to type it. Null
+     * Adds PC2_PLATFORM_ADMIN_EMAIL, so the owner never has to type it. Null
      * when it is not set, is a test address, or is already on the list.
      */
     public function seedPlatformAdmin(): ?string

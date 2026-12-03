@@ -29,7 +29,7 @@ $fn$;
 CREATE FUNCTION pg_temp.open_rent(stay uuid) RETURNS bigint
     LANGUAGE sql
     AS $fn$
-    SELECT stall_assignment_open_rent(stay);
+    SELECT assignment_open_rent(stay);
 $fn$;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
@@ -47,10 +47,10 @@ BEGIN
     VALUES ('01900000-0000-7000-8000-00000000ef01', mall_id, 'owner', 'hash');
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ef11', 'gone', 'Gail', 'Gone');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ef12', 'owed', 'Otto', 'Owed');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ef13', 'fresh', 'Fran', 'Fresh');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ef14', 'claw', 'Clem', 'Claw');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ef11', 'gone', 'Gail', 'Gone');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ef12', 'owed', 'Otto', 'Owed');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ef13', 'fresh', 'Fran', 'Fresh');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ef14', 'claw', 'Clem', 'Claw');
 
 INSERT INTO booths (id, code, name)
 VALUES
@@ -76,11 +76,11 @@ SELECT '01900000-0000-7000-8000-00000000ef22', '01900000-0000-7000-8000-00000000
 
 -- Gail owes June and July (July is the newest, well past 90 days). Fran owes
 -- July and this month (too new). Otto owes July but the store owes him from a sale.
-SELECT stall_charge_rent('01900000-0000-7000-8000-00000000ef41', '2026-06-01');
-SELECT stall_charge_rent('01900000-0000-7000-8000-00000000ef41', '2026-07-01');
-SELECT stall_charge_rent('01900000-0000-7000-8000-00000000ef42', '2026-07-01');
-SELECT stall_charge_rent('01900000-0000-7000-8000-00000000ef43', '2026-07-01');
-SELECT stall_charge_rent('01900000-0000-7000-8000-00000000ef43', date_trunc('month', stall_business_date())::date);
+SELECT charge_rent('01900000-0000-7000-8000-00000000ef41', '2026-06-01');
+SELECT charge_rent('01900000-0000-7000-8000-00000000ef41', '2026-07-01');
+SELECT charge_rent('01900000-0000-7000-8000-00000000ef42', '2026-07-01');
+SELECT charge_rent('01900000-0000-7000-8000-00000000ef43', '2026-07-01');
+SELECT charge_rent('01900000-0000-7000-8000-00000000ef43', date_trunc('month', business_date())::date);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES
@@ -152,10 +152,10 @@ BEGIN
     PERFORM pg_temp.refused('ALTER TABLE bad_debt_events DISABLE TRIGGER bad_debt_events_append_only_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('TRUNCATE bad_debt_events CASCADE', '25006', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_assert_bad_debt() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
+        'CREATE OR REPLACE FUNCTION assert_bad_debt() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
         '25006', 'a guard function cannot be replaced');
-    IF NOT platform.guarded_function(to_regprocedure('stall_assert_bad_debt()'))
-       OR NOT platform.guarded_function(to_regprocedure('stall_reject_bad_debt_rewrite()')) THEN
+    IF NOT platform.guarded_function(to_regprocedure('assert_bad_debt()'))
+       OR NOT platform.guarded_function(to_regprocedure('reject_bad_debt_rewrite()')) THEN
         RAISE EXCEPTION 'a write-off guard is not sealed';
     END IF;
 END $$;
@@ -163,12 +163,12 @@ END $$;
 -- The app role reaches the write-off only through the two functions.
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     PERFORM pg_temp.refused(
         'INSERT INTO bad_debt_events (journal_id, vendor_id, kind, reason, owner_account, owner_username) '
         || 'VALUES (''01900000-0000-7000-8000-00000000ef61'', ''01900000-0000-7000-8000-00000000ef11'', ''write_off'', ''x'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '42501', '');
-    PERFORM pg_temp.refused('SELECT stall_refuse_unless_owner(''01900000-0000-7000-8000-00000000ef01'', ''owner'')', '42501', '');
+    PERFORM pg_temp.refused('SELECT refuse_unless_owner(''01900000-0000-7000-8000-00000000ef01'', ''owner'')', '42501', '');
     PERFORM pg_temp.refused('DROP TRIGGER journals_bad_debt_sealed ON journals', '42501', '');
     RESET ROLE;
 END $$;
@@ -176,20 +176,20 @@ END $$;
 -- Owner only; a reason; nothing owed to them first; every debt old enough.
 DO $$
 BEGIN
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef02'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef02'', ''owner'')',
         '42501', 'Only the owner can do that.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''manager'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''manager'')',
         '42501', 'Only the owner can do that.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', NULL, NULL)',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', NULL, NULL)',
         '42501', 'Only the owner can do that.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''   '', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''   '', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'Say why it is written off.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''' || repeat('x', 501) || ''', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''' || repeat('x', 501) || ''', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'Keep the reason to 500 letters or fewer.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef12'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef12'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'The store owes Otto Owed $12.50. Apply that first.');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef13'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
-        '23514', 'Fran Fresh''s debts can be written off from ' || to_char(date_trunc('month', stall_business_date())::date + 90, 'MM-DD-YYYY') || '.');
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef13'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+        '23514', 'Fran Fresh''s debts can be written off from ' || to_char(date_trunc('month', business_date())::date + 90, 'MM-DD-YYYY') || '.');
     PERFORM pg_temp.refused('UPDATE mall SET write_off_wait_days = -1', '23514', 'mall_write_off_wait_days_chk');
     PERFORM pg_temp.refused('UPDATE mall SET write_off_wait_days = 3651', '23514', 'mall_write_off_wait_days_chk');
 END $$;
@@ -200,16 +200,16 @@ BEGIN
     UPDATE mall SET booth_deposits_enabled = true;
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000ef22',
-            stall_post_booth_deposit('01900000-0000-7000-8000-00000000ef41', 2500, 'gail-deposit', '2026-06-01', false));
+            post_booth_deposit('01900000-0000-7000-8000-00000000ef41', 2500, 'gail-deposit', '2026-06-01', false));
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     UPDATE mall SET deposit_covers_rent = true;
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Moved away'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'The store holds a $25.00 booth deposit for Gail Gone. Apply it to the rent first.');
     UPDATE mall SET deposit_covers_rent = false;
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000ef22',
-            stall_post_booth_deposit('01900000-0000-7000-8000-00000000ef41', 2500, 'gail-deposit-back', stall_business_date(), true));
+            post_booth_deposit('01900000-0000-7000-8000-00000000ef41', 2500, 'gail-deposit-back', business_date(), true));
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     UPDATE mall SET booth_deposits_enabled = false;
@@ -222,14 +222,14 @@ DECLARE
     posted journals%ROWTYPE;
     line_total bigint;
 BEGIN
-    IF (SELECT count(*) FROM stall_vendor_debts('01900000-0000-7000-8000-00000000ef11', stall_business_date())) <> 1
-       OR (SELECT open_minor FROM stall_vendor_debts('01900000-0000-7000-8000-00000000ef11', stall_business_date())) <> 16000
-       OR (SELECT since FROM stall_vendor_debts('01900000-0000-7000-8000-00000000ef11', stall_business_date())) <> DATE '2026-07-01'
-       OR (SELECT eligible_on FROM stall_vendor_debts('01900000-0000-7000-8000-00000000ef11', stall_business_date())) <> DATE '2026-07-01' + 90 THEN
+    IF (SELECT count(*) FROM vendor_debts('01900000-0000-7000-8000-00000000ef11', business_date())) <> 1
+       OR (SELECT open_minor FROM vendor_debts('01900000-0000-7000-8000-00000000ef11', business_date())) <> 16000
+       OR (SELECT since FROM vendor_debts('01900000-0000-7000-8000-00000000ef11', business_date())) <> DATE '2026-07-01'
+       OR (SELECT eligible_on FROM vendor_debts('01900000-0000-7000-8000-00000000ef11', business_date())) <> DATE '2026-07-01' + 90 THEN
         RAISE EXCEPTION 'Gail''s debts read wrong';
     END IF;
-    SET LOCAL ROLE stall_poster;
-    IF stall_write_off('01900000-0000-7000-8000-00000000ef11', 'Moved out of state, no forwarding address',
+    SET LOCAL ROLE pc2_poster;
+    IF write_off('01900000-0000-7000-8000-00000000ef11', 'Moved out of state, no forwarding address',
                        '01900000-0000-7000-8000-00000000ef01', 'owner') <> 1 THEN
         RAISE EXCEPTION 'Gail''s write-off did not post one journal';
     END IF;
@@ -238,7 +238,7 @@ BEGIN
     SET CONSTRAINTS ALL DEFERRED;
     SELECT * INTO posted FROM journals WHERE source_type = 'rent_write_off' AND source_reference = '01900000-0000-7000-8000-00000000ef41';
     IF posted.posting_key <> 'rent_write_off:01900000-0000-7000-8000-00000000ef41:0'
-       OR posted.posting_date <> stall_business_date()
+       OR posted.posting_date <> business_date()
        OR posted.debit_total_minor <> 16000
        OR posted.description <> 'Written off: Moved out of state, no forwarding address'
        OR pg_temp.open_rent('01900000-0000-7000-8000-00000000ef41') <> 0 THEN
@@ -254,23 +254,23 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Gail''s write-off lost its expense or its record';
     END IF;
-    IF (SELECT said FROM stall_vendor_write_offs('01900000-0000-7000-8000-00000000ef11'))
-       <> 'Written off $160.00 on ' || to_char(stall_business_date(), 'Mon FMDD, YYYY') || ': Moved out of state, no forwarding address.' THEN
-        RAISE EXCEPTION 'the write-off line reads: %', (SELECT said FROM stall_vendor_write_offs('01900000-0000-7000-8000-00000000ef11'));
+    IF (SELECT said FROM vendor_write_offs('01900000-0000-7000-8000-00000000ef11'))
+       <> 'Written off $160.00 on ' || to_char(business_date(), 'Mon FMDD, YYYY') || ': Moved out of state, no forwarding address.' THEN
+        RAISE EXCEPTION 'the write-off line reads: %', (SELECT said FROM vendor_write_offs('01900000-0000-7000-8000-00000000ef11'));
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_bad_debts(stall_business_date(), stall_business_date())
+        SELECT 1 FROM bad_debts(business_date(), business_date())
         WHERE vendor = 'Gail Gone' AND booth = 'W1' AND kind = 'rent' AND amount_minor = 16000 AND recovered_minor = 0 AND who = 'owner'
     ) THEN
         RAISE EXCEPTION 'the Bad debts report leaves Gail out';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_rent_payments(stall_business_date(), stall_business_date(), '01900000-0000-7000-8000-00000000ef11')
+        SELECT 1 FROM rent_payments(business_date(), business_date(), '01900000-0000-7000-8000-00000000ef11')
         WHERE paid_by = 'written_off' AND how = 'Written off' AND amount_minor = 16000
     ) THEN
         RAISE EXCEPTION 'Rent payments does not show the write-off';
     END IF;
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Again'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Again'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'Gail Gone owes nothing to write off.');
     UPDATE vendors SET active = false WHERE id = '01900000-0000-7000-8000-00000000ef11';
 END $$;
@@ -281,8 +281,8 @@ DECLARE
     written uuid := (SELECT id FROM journals WHERE source_type = 'rent_write_off' AND source_reference = '01900000-0000-7000-8000-00000000ef41');
 BEGIN
     PERFORM pg_temp.refused(format(
-        $q$SELECT stall_post_lines('undo:%s', stall_business_date(), 'rent_write_off', '01900000-0000-7000-8000-00000000ef41', 'Undo',
-            jsonb_build_array(stall_line('booth_rent_receivable', 100, 0, 'assignment', '01900000-0000-7000-8000-00000000ef41'), stall_line('bad_debt_expense', 0, 100)))$q$, written),
+        $q$SELECT post_lines('undo:%s', business_date(), 'rent_write_off', '01900000-0000-7000-8000-00000000ef41', 'Undo',
+            jsonb_build_array(posting_line('booth_rent_receivable', 100, 0, 'assignment', '01900000-0000-7000-8000-00000000ef41'), posting_line('bad_debt_expense', 0, 100)))$q$, written),
         '23514', 'a write-off posts only through the owner''s write-off');
     PERFORM pg_temp.refused(format(
         $q$INSERT INTO journals (book_id, posting_key, posting_date, occurred_at, period_id, currency, source_type, source_reference, description, debit_total_minor, credit_total_minor, is_reversal, reverses_journal_id)
@@ -300,16 +300,16 @@ DECLARE
     written uuid := (SELECT id FROM journals WHERE source_type = 'rent_write_off' AND source_reference = '01900000-0000-7000-8000-00000000ef41');
     back uuid;
 BEGIN
-    PERFORM pg_temp.refused(format('SELECT stall_write_off_recover(''%s'', 5000, ''01900000-0000-7000-8000-00000000ef02'', ''owner'')', written),
+    PERFORM pg_temp.refused(format('SELECT write_off_recover(''%s'', 5000, ''01900000-0000-7000-8000-00000000ef02'', ''owner'')', written),
         '42501', 'Only the owner can do that.');
-    PERFORM pg_temp.refused(format('SELECT stall_write_off_recover(''%s'', 0, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
+    PERFORM pg_temp.refused(format('SELECT write_off_recover(''%s'', 0, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
         '23514', 'Enter the amount they paid.');
-    PERFORM pg_temp.refused(format('SELECT stall_write_off_recover(''%s'', 16001, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
+    PERFORM pg_temp.refused(format('SELECT write_off_recover(''%s'', 16001, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
         '23514', 'You can take back up to $160.00 for this write-off.');
-    PERFORM pg_temp.refused('SELECT stall_write_off_recover(''01900000-0000-7000-8000-00000000ef61'', 100, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT write_off_recover(''01900000-0000-7000-8000-00000000ef61'', 100, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
         '23514', 'That write-off was not found.');
-    SET LOCAL ROLE stall_poster;
-    back := stall_write_off_recover(written, 5000, '01900000-0000-7000-8000-00000000ef01', 'owner');
+    SET LOCAL ROLE pc2_poster;
+    back := write_off_recover(written, 5000, '01900000-0000-7000-8000-00000000ef01', 'owner');
     RESET ROLE;
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
@@ -318,38 +318,38 @@ BEGIN
         RAISE EXCEPTION 'the recovery did not reinstate $50.00';
     END IF;
     INSERT INTO register_session_posts (session_id, journal_id)
-    VALUES ('01900000-0000-7000-8000-00000000ef22', stall_post_rent_payment('01900000-0000-7000-8000-00000000ef11', 5000, 0, 0, stall_business_date()));
+    VALUES ('01900000-0000-7000-8000-00000000ef22', post_rent_payment('01900000-0000-7000-8000-00000000ef11', 5000, 0, 0, business_date()));
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     IF pg_temp.open_rent('01900000-0000-7000-8000-00000000ef41') <> 0 THEN
         RAISE EXCEPTION 'the payment after the recovery did not clear the rent';
     END IF;
     IF ARRAY(
-        SELECT source_type FROM stall_vendor_rent_moves('01900000-0000-7000-8000-00000000ef11')
+        SELECT source_type FROM vendor_rent_moves('01900000-0000-7000-8000-00000000ef11')
         ORDER BY posting_date, journal_no
     ) <> ARRAY['rent_charge', 'rent_charge', 'rent_write_off', 'rent_write_off_recovery', 'rent_payment'] THEN
         RAISE EXCEPTION 'the history does not read charge, write-off, recovery, payment';
     END IF;
-    IF (SELECT recovered_minor FROM stall_vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) <> 5000
-       OR (SELECT said FROM stall_vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) NOT LIKE '% Taken back so far: $50.00.' THEN
+    IF (SELECT recovered_minor FROM vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) <> 5000
+       OR (SELECT said FROM vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) NOT LIKE '% Taken back so far: $50.00.' THEN
         RAISE EXCEPTION 'the write-off line does not show what was taken back';
     END IF;
     -- At most what is left of that write-off.
-    PERFORM pg_temp.refused(format('SELECT stall_write_off_recover(''%s'', 11001, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
+    PERFORM pg_temp.refused(format('SELECT write_off_recover(''%s'', 11001, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
         '23514', 'You can take back up to $110.00 for this write-off.');
     -- A second write-off after a recovery: the recovery is the newest debt.
-    PERFORM stall_write_off_recover(written, 3000, '01900000-0000-7000-8000-00000000ef01', 'owner');
-    PERFORM pg_temp.refused('SELECT stall_write_off(''01900000-0000-7000-8000-00000000ef11'', ''Stopped paying'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
-        '23514', 'Gail Gone''s debts can be written off from ' || to_char(stall_business_date() + 90, 'MM-DD-YYYY') || '.');
+    PERFORM write_off_recover(written, 3000, '01900000-0000-7000-8000-00000000ef01', 'owner');
+    PERFORM pg_temp.refused('SELECT write_off(''01900000-0000-7000-8000-00000000ef11'', ''Stopped paying'', ''01900000-0000-7000-8000-00000000ef01'', ''owner'')',
+        '23514', 'Gail Gone''s debts can be written off from ' || to_char(business_date() + 90, 'MM-DD-YYYY') || '.');
     UPDATE mall SET write_off_wait_days = 0;
-    PERFORM stall_write_off('01900000-0000-7000-8000-00000000ef11', 'Stopped paying', '01900000-0000-7000-8000-00000000ef01', 'owner');
+    PERFORM write_off('01900000-0000-7000-8000-00000000ef11', 'Stopped paying', '01900000-0000-7000-8000-00000000ef01', 'owner');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     IF NOT EXISTS (
         SELECT 1 FROM journals
         WHERE posting_key = 'rent_write_off:01900000-0000-7000-8000-00000000ef41:1' AND debit_total_minor = 3000
     ) OR pg_temp.open_rent('01900000-0000-7000-8000-00000000ef41') <> 0
-      OR (SELECT count(*) FROM stall_vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) <> 2 THEN
+      OR (SELECT count(*) FROM vendor_write_offs('01900000-0000-7000-8000-00000000ef11')) <> 2 THEN
         RAISE EXCEPTION 'a second write-off after a recovery did not post';
     END IF;
     UPDATE mall SET write_off_wait_days = 90;
@@ -361,18 +361,18 @@ DECLARE
     written uuid;
 BEGIN
     UPDATE mall SET write_off_wait_days = 30;
-    PERFORM stall_write_off('01900000-0000-7000-8000-00000000ef14', 'Closed the business', '01900000-0000-7000-8000-00000000ef01', 'owner');
+    PERFORM write_off('01900000-0000-7000-8000-00000000ef14', 'Closed the business', '01900000-0000-7000-8000-00000000ef01', 'owner');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     SELECT id INTO written FROM journals
     WHERE posting_key = 'clawback_write_off:01900000-0000-7000-8000-00000000ef14:0' AND debit_total_minor = 4000;
-    IF written IS NULL OR stall_vendor_open_clawback('01900000-0000-7000-8000-00000000ef14') <> 0 THEN
+    IF written IS NULL OR vendor_open_clawback('01900000-0000-7000-8000-00000000ef14') <> 0 THEN
         RAISE EXCEPTION 'Clem''s returns were not written off';
     END IF;
-    PERFORM stall_write_off_recover(written, 4000, '01900000-0000-7000-8000-00000000ef01', 'owner');
+    PERFORM write_off_recover(written, 4000, '01900000-0000-7000-8000-00000000ef01', 'owner');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_open_clawback('01900000-0000-7000-8000-00000000ef14') <> 4000
+    IF vendor_open_clawback('01900000-0000-7000-8000-00000000ef14') <> 4000
        OR NOT EXISTS (
            SELECT 1 FROM journals
            WHERE source_type = 'clawback_write_off_recovery'
@@ -381,7 +381,7 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'Clem''s recovery did not reinstate the returns';
     END IF;
-    PERFORM pg_temp.refused(format('SELECT stall_write_off_recover(''%s'', 1, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
+    PERFORM pg_temp.refused(format('SELECT write_off_recover(''%s'', 1, ''01900000-0000-7000-8000-00000000ef01'', ''owner'')', written),
         '23514', 'You can take back up to $0.00 for this write-off.');
     UPDATE mall SET write_off_wait_days = 90;
 END $$;

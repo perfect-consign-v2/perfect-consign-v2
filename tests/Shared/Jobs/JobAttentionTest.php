@@ -21,10 +21,10 @@ final class JobAttentionTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $batches = [[$this->jobRow()], [], [], []];
         $stamps = 0;
         try {
@@ -44,10 +44,10 @@ final class JobAttentionTest extends TestCase
 
     public function testAFailedNoticeDoesNotStamp(): void
     {
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . sys_get_temp_dir());
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . sys_get_temp_dir());
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $batches = [[$this->jobRow()], []];
         $stamps = 0;
         try {
@@ -64,10 +64,10 @@ final class JobAttentionTest extends TestCase
 
     public function testAMissingAdminAddressStampsWithoutSending(): void
     {
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE');
-        putenv('STALL_PLATFORM_ADMIN_EMAIL');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL');
         $batches = [[$this->jobRow()], []];
         $stamps = 0;
         try {
@@ -145,14 +145,14 @@ final class JobAttentionTest extends TestCase
     private function restore(string|false $file, string|false $admin, ?string $path): void
     {
         if (is_string($file) && $file !== '') {
-            putenv('STALL_MAIL_FILE=' . $file);
+            putenv('PC2_MAIL_FILE=' . $file);
         } else {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
         }
         if (is_string($admin) && $admin !== '') {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $admin);
+            putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $admin);
         } else {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL');
         }
         if (is_string($path) && is_file($path) && !unlink($path)) {
             self::fail('the mail file could not be removed');

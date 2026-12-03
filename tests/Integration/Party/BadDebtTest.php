@@ -49,7 +49,7 @@ final class BadDebtTest extends TestCase
         $rules = new BadDebtRules($statements, $audit);
         $pdo->beginTransaction();
         try {
-            $today = RowValue::string($statements->rows('SELECT stall_business_date()::text AS today')[0]['today'] ?? null);
+            $today = RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null);
             $tenant = RowValue::string($statements->rows('SELECT id::text AS id FROM platform.tenants WHERE schema_name = current_schema()')[0]['id'] ?? null);
             $rules->save('90', false, '1095', $tenant);
             self::assertSame('90', $rules->current()['wait_days']);
@@ -69,7 +69,7 @@ final class BadDebtTest extends TestCase
             $periods = new LedgerPeriods($pdo);
             $periods->idFor($periods->defaultBookId(), '2026-07-01');
             $periods->idFor($periods->defaultBookId(), $today);
-            $statements->bound("SELECT stall_charge_rent(?::uuid, DATE '2026-07-01')", [$stay]);
+            $statements->bound("SELECT charge_rent(?::uuid, DATE '2026-07-01')", [$stay]);
 
             $debts = $moveOut->debts($vendor, $today);
             self::assertCount(1, $debts);
@@ -96,7 +96,7 @@ final class BadDebtTest extends TestCase
             $this->refused('You can take back up to $70.00 for this write-off.', fn () => $badDebts->recover($written[0]['journal_id'], 7001, $today), $pdo);
             self::assertNotSame('', $badDebts->recover($written[0]['journal_id'], 2500, $today));
             self::assertSame(4500, $moveOut->writeOffs($vendor)[0]['left']);
-            self::assertSame(2500, RowValue::integer($statements->bound('SELECT stall_assignment_open_rent(?::uuid) AS open', [$stay])[0]['open'] ?? null));
+            self::assertSame(2500, RowValue::integer($statements->bound('SELECT assignment_open_rent(?::uuid) AS open', [$stay])[0]['open'] ?? null));
 
             self::assertTrue(RolePaths::writeOff('/vendors/' . $vendor . '/write-off'));
             self::assertTrue(RolePaths::writeOff('/consignors/' . $vendor . '/write-offs/' . $stay . '/recover'));
@@ -144,9 +144,9 @@ final class BadDebtTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

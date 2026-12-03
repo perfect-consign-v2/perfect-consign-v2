@@ -46,7 +46,7 @@ final class OutboundMailRetryTest extends TestCase
         self::assertIsString($file);
         try {
             $id = $this->file('ops@held.test');
-            TestEnv::with(['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => $file], function () use ($id): void {
+            TestEnv::with(['PC2_MAIL_TRANSPORT' => 'file', 'PC2_MAIL_FILE' => $file], function () use ($id): void {
                 $this->job(new DatabaseMailGate($this->worker()), null)->send($id);
             });
             $row = $this->row($id);
@@ -153,14 +153,14 @@ final class OutboundMailRetryTest extends TestCase
 
     private function worker(): PDO
     {
-        $password = getenv('STALL_WORKER_PASSWORD');
+        $password = getenv('PC2_WORKER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            self::markTestSkipped('STALL_WORKER_PASSWORD is not set');
+            self::markTestSkipped('PC2_WORKER_PASSWORD is not set');
         }
 
         return new PDO(
-            'pgsql:host=' . (string) getenv('STALL_DB_HOST') . ';port=' . (string) getenv('STALL_DB_PORT') . ';dbname=' . (string) getenv('STALL_DB_NAME'),
-            'stall_worker',
+            'pgsql:host=' . (string) getenv('PC2_DB_HOST') . ';port=' . (string) getenv('PC2_DB_PORT') . ';dbname=' . (string) getenv('PC2_DB_NAME'),
+            'pc2_worker',
             $password,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
         );

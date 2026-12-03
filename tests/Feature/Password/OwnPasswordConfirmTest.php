@@ -33,7 +33,7 @@ final class OwnPasswordConfirmTest extends TestCase
 
         $own->confirmOwner($this->tenant(), self::ACCOUNT, 'ada', 'current-pass');
 
-        self::assertSame('SET ROLE stall_poster', end($this->executed));
+        self::assertSame('SET ROLE pc2_poster', end($this->executed));
         self::assertContains('RESET ROLE', $this->executed);
         try {
             $own->confirmOwner($this->tenant(), self::ACCOUNT, 'ada', 'wrong-pass');
@@ -41,7 +41,7 @@ final class OwnPasswordConfirmTest extends TestCase
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That password is wrong.', $error->getMessage());
         }
-        self::assertSame('SET ROLE stall_poster', end($this->executed));
+        self::assertSame('SET ROLE pc2_poster', end($this->executed));
     }
 
     public function testAnOwnerWithoutAStoredPasswordIsNotFound(): void
@@ -54,7 +54,7 @@ final class OwnPasswordConfirmTest extends TestCase
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
         }
-        self::assertSame('SET ROLE stall_poster', end($this->executed));
+        self::assertSame('SET ROLE pc2_poster', end($this->executed));
     }
 
     public function testAStaffMemberConfirmsAgainstTheMallStaffRow(): void
@@ -80,7 +80,7 @@ final class OwnPasswordConfirmTest extends TestCase
     public function testAStaffConfirmInABrokenSchemaIsRefused(): void
     {
         $own = $this->own($this->hash('staff-pass'), '4');
-        $broken = new TenantRecord(self::ACCOUNT, 'demo', 'public', 'stall_poster', 'Demo Mall');
+        $broken = new TenantRecord(self::ACCOUNT, 'demo', 'public', 'pc2_poster', 'Demo Mall');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('the mall schema is not usable');
@@ -109,7 +109,7 @@ final class OwnPasswordConfirmTest extends TestCase
         self::assertTrue(password_verify('next-pass1', $written));
         self::assertSame(self::ACCOUNT, $account);
         self::assertSame($this->tenant()->id, $tenant);
-        self::assertSame('SET ROLE stall_poster', end($this->executed));
+        self::assertSame('SET ROLE pc2_poster', end($this->executed));
     }
 
     public function testAnOwnerChangeWithNoRowLeftIsNotFound(): void
@@ -122,7 +122,7 @@ final class OwnPasswordConfirmTest extends TestCase
         } catch (\InvalidArgumentException $error) {
             self::assertSame('That sign-in was not found.', $error->getMessage());
         }
-        self::assertSame('SET ROLE stall_poster', end($this->executed));
+        self::assertSame('SET ROLE pc2_poster', end($this->executed));
     }
 
     private function hash(string $password): string
@@ -169,7 +169,7 @@ final class OwnPasswordConfirmTest extends TestCase
             '01900000-0000-7000-8000-0000000000f1',
             'demo',
             'tenant_00000000000000000000000000000000',
-            'stall_poster',
+            'pc2_poster',
             'Demo Mall',
         );
     }

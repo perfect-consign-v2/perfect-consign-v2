@@ -10,7 +10,7 @@ Use these names in chat, plans, commits, and docs. Do not invent synonyms.
 | Name | What it is | Paths |
 |------|------------|--------|
 | **PC1** | Live Perfect Consign (production / Consigngold stack) | `C:\laragon\www\curser-pos-specs`, `curser-pos-web`, `curser-pos-admin`. Prod DB / `PC_DB_*` / Laragon **5432** when authorized. |
-| **PC2** | This project — the greenfield ledger + mall (workspace root) | `C:\laragon\www\perfect-consign`. Docker Postgres **5436**, DB `consign`. Internal schema nickname **Stall** may still appear in SQL/roles; customers never see it. Prefer **PC2** in prose. |
+| **PC2** | This project — the greenfield ledger + mall (workspace root) | `C:\laragon\www\perfect-consign`. Docker Postgres **5436**, DB `consign`. Roles, settings and env vars start with `pc2_`, `pc2.` and `PC2_`; functions and views have no prefix. |
 | **EMP** | Archived experiment / Nest mall prototype | `C:\laragon\www\emp`. Not a product destination. Not a second source of truth. |
 
 ## Rules
@@ -26,6 +26,6 @@ Use these names in chat, plans, commits, and docs. Do not invent synonyms.
 
 ```text
 PC1  = live Perfect Consign (curser-pos-*)
-PC2  = this repo (perfect-consign / Stall DB)
+PC2  = this repo (perfect-consign)
 EMP  = archived; absorb then stop citing
 ```

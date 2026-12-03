@@ -122,7 +122,7 @@ EXCEPTION
 END $$;
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE journals;
         RAISE EXCEPTION 'poster truncate was accepted';
@@ -139,7 +139,7 @@ BEGIN
     END;
     RESET ROLE;
 END $$;
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e101', 'poster', 'Poster', 'Vendor');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e101', 'poster', 'Poster', 'Vendor');
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES (
     '01900000-0000-7000-8000-00000000e102',
@@ -163,7 +163,7 @@ VALUES (
 );
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
@@ -704,7 +704,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE journals;
         RAISE EXCEPTION 'poster truncate was accepted';

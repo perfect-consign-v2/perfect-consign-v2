@@ -61,9 +61,9 @@ final class AdminSurfaceCoverageTest extends TestCase
             return;
         }
         if ($this->savedPassword === false || $this->savedPassword === '') {
-            putenv('STALL_WORKER_PASSWORD');
+            putenv('PC2_WORKER_PASSWORD');
         } else {
-            putenv('STALL_WORKER_PASSWORD=' . $this->savedPassword);
+            putenv('PC2_WORKER_PASSWORD=' . $this->savedPassword);
         }
     }
 
@@ -194,9 +194,9 @@ final class AdminSurfaceCoverageTest extends TestCase
 
     public function testSignupResendAndDiscardSayWhatHappened(): void
     {
-        $previous = getenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
         $file = dirname(__DIR__, 3) . '/var/test-admin-signup-mail.txt';
-        putenv('STALL_MAIL_FILE=' . $file);
+        putenv('PC2_MAIL_FILE=' . $file);
         try {
             $this->redirected(function (): void {
                 $this->signup($this->request('POST', '/admin/signup/resend', ['signup_id' => self::SIGNUP]))->resend();
@@ -208,9 +208,9 @@ final class AdminSurfaceCoverageTest extends TestCase
                 unlink($file);
             }
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
         }
         $this->redirected(function (): void {
@@ -237,7 +237,7 @@ final class AdminSurfaceCoverageTest extends TestCase
         self::assertStringContainsString('missing', $missing);
         self::assertStringContainsString('never', $missing);
         self::assertStringContainsString('No job-bearing runs recorded yet.', $missing);
-        self::assertStringContainsString('STALL_WORKER_PASSWORD', $missing);
+        self::assertStringContainsString('PC2_WORKER_PASSWORD', $missing);
 
         $this->workerPassword('secret');
         $idle = $this->shown(function (): void {
@@ -746,10 +746,10 @@ final class AdminSurfaceCoverageTest extends TestCase
     private function workerPassword(string $password): void
     {
         if (!$this->passwordSaved) {
-            $current = getenv('STALL_WORKER_PASSWORD');
+            $current = getenv('PC2_WORKER_PASSWORD');
             $this->savedPassword = is_string($current) ? $current : false;
             $this->passwordSaved = true;
         }
-        putenv('STALL_WORKER_PASSWORD=' . $password);
+        putenv('PC2_WORKER_PASSWORD=' . $password);
     }
 }

@@ -104,9 +104,9 @@ final class DemoLoginEnsure
 
     private function ownerPassword(): string
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            throw new RuntimeException('STALL_OWNER_PASSWORD is required');
+            throw new RuntimeException('PC2_OWNER_PASSWORD is required');
         }
 
         return $password;
@@ -114,13 +114,13 @@ final class DemoLoginEnsure
 
     private function mallOwnerEmail(): string
     {
-        $email = getenv('STALL_OWNER_EMAIL');
+        $email = getenv('PC2_OWNER_EMAIL');
         if (!is_string($email) || trim($email) === '') {
-            throw new RuntimeException('STALL_OWNER_EMAIL is required');
+            throw new RuntimeException('PC2_OWNER_EMAIL is required');
         }
         $email = strtolower(trim($email));
         if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) !== 1 || strlen($email) > 200) {
-            throw new InvalidArgumentException('STALL_OWNER_EMAIL is not an email address');
+            throw new InvalidArgumentException('PC2_OWNER_EMAIL is not an email address');
         }
 
         return $email;
@@ -128,14 +128,14 @@ final class DemoLoginEnsure
 
     private function shopOwnerEmail(PDO $pdo): string
     {
-        $configured = getenv('STALL_SHOP_OWNER_EMAIL');
+        $configured = getenv('PC2_SHOP_OWNER_EMAIL');
         if (is_string($configured) && trim($configured) !== '') {
             $email = strtolower(trim($configured));
         } else {
             $email = ShopTenantReset::OWNER_EMAIL;
         }
         if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) !== 1 || strlen($email) > 200) {
-            throw new InvalidArgumentException('STALL_SHOP_OWNER_EMAIL is not an email address');
+            throw new InvalidArgumentException('PC2_SHOP_OWNER_EMAIL is not an email address');
         }
         if ($this->emailTakenByOtherTenant($pdo, $email, self::SHOP_SLUG)) {
             throw new RuntimeException('the shop owner email is already used on another sign-in');

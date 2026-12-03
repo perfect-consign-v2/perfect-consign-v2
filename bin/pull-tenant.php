@@ -10,7 +10,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 require_once __DIR__ . '/load-env.php';
 require_once __DIR__ . '/provision-tenant.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Feature\Backup\BackupConnection;
 use PerfectConsign\Feature\Backup\BackupException;

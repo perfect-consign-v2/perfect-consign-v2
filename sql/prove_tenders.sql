@@ -326,7 +326,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_reject_stored_value_change()
+    CREATE OR REPLACE FUNCTION reject_stored_value_change()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog

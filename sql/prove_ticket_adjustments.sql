@@ -24,8 +24,8 @@ $fn$;
 
 UPDATE mall SET tax_bps = 10000, commission_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000191', 'ada-adj', 'Ada', 'Lane', 5000, false, NULL);
-SELECT stall_seed_vendor(
+SELECT seed_vendor('01900000-0000-7000-8000-000000000191', 'ada-adj', 'Ada', 'Lane', 5000, false, NULL);
+SELECT seed_vendor(
     '01900000-0000-7000-8000-000000000192',
     'bea-adj',
     'Bea',
@@ -101,7 +101,7 @@ WHERE id = '01900000-0000-7000-8000-0000000009b1';
 
 DO $$
 BEGIN
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b1',
         '01900000-0000-7000-8000-0000000009a1',
         'percent',
@@ -109,7 +109,7 @@ BEGIN
     ) <> 1000 THEN
         RAISE EXCEPTION 'a full discount did not take the hat price';
     END IF;
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b1',
         '01900000-0000-7000-8000-0000000009a2',
         'percent',
@@ -136,7 +136,7 @@ WHERE id = '01900000-0000-7000-8000-0000000009b1';
 
 DO $$
 BEGIN
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b1',
         '01900000-0000-7000-8000-0000000009a1',
         'percent',
@@ -144,7 +144,7 @@ BEGIN
     ) <> 100 THEN
         RAISE EXCEPTION 'percent share on the hat was not 100';
     END IF;
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b1',
         '01900000-0000-7000-8000-0000000009a2',
         'percent',
@@ -334,7 +334,7 @@ WHERE id = '01900000-0000-7000-8000-0000000009b2';
 
 DO $$
 BEGIN
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b2',
         '01900000-0000-7000-8000-0000000009a3',
         'amount',
@@ -342,7 +342,7 @@ BEGIN
     ) <> 25 THEN
         RAISE EXCEPTION 'flat share on the scarf was not 25';
     END IF;
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b2',
         '01900000-0000-7000-8000-0000000009a4',
         'amount',
@@ -358,7 +358,7 @@ WHERE id = '01900000-0000-7000-8000-0000000009b2';
 
 DO $$
 BEGIN
-    IF stall_line_discount(
+    IF line_discount(
         '01900000-0000-7000-8000-0000000009b2',
         '01900000-0000-7000-8000-0000000009a3',
         NULL,
@@ -598,7 +598,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+    CREATE OR REPLACE FUNCTION assert_sale_shape()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -648,7 +648,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE sale_lines;
         RAISE EXCEPTION 'poster truncate was accepted';
@@ -657,7 +657,7 @@ BEGIN
             NULL;
     END;
     BEGIN
-        CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+        CREATE OR REPLACE FUNCTION assert_sale_shape()
         RETURNS trigger
         LANGUAGE plpgsql
         AS $body$

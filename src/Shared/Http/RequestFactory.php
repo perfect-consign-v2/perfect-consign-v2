@@ -59,7 +59,7 @@ final class RequestFactory
 
     public static function fromGlobals(): Request
     {
-        $trusted = getenv('STALL_TRUSTED_PROXIES');
+        $trusted = getenv('PC2_TRUSTED_PROXIES');
 
         return self::from(
             self::stringKeyed($_SERVER),

@@ -26,7 +26,7 @@ final class TicketCustomer
         }
         $rows = $this->statements->bound(
             'SELECT ticket.customer_party_id,
-                    stall_party_display_name(ticket.customer_party_id) AS name
+                    party_display_name(ticket.customer_party_id) AS name
              FROM tickets AS ticket
              WHERE ticket.id = ?::uuid',
             [$ticketId]

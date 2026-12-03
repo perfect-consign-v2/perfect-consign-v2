@@ -18,10 +18,10 @@ final class PlatformOperatorNoticeTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             /** @var list<string> */
             public array $errors = [];
@@ -57,14 +57,14 @@ final class PlatformOperatorNoticeTest extends TestCase
             self::assertSame('Username and Password not accepted', $log->contexts[0]['reply'] ?? null);
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousAdmin) && $previousAdmin !== '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -78,10 +78,10 @@ final class PlatformOperatorNoticeTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
@@ -101,14 +101,14 @@ final class PlatformOperatorNoticeTest extends TestCase
             self::assertStringNotContainsString('hidden', $text);
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousAdmin) && $previousAdmin !== '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -122,10 +122,10 @@ final class PlatformOperatorNoticeTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=not-an-email');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=not-an-email');
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
@@ -136,14 +136,14 @@ final class PlatformOperatorNoticeTest extends TestCase
             self::assertSame('', file_get_contents($path));
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousAdmin) && $previousAdmin !== '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -157,10 +157,10 @@ final class PlatformOperatorNoticeTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             public function log($level, string|\Stringable $message, array $context = []): void
             {
@@ -178,14 +178,14 @@ final class PlatformOperatorNoticeTest extends TestCase
             self::assertStringContainsString('message: nope', $text);
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousAdmin) && $previousAdmin !== '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
             if (is_file($path)) {
                 unlink($path);
@@ -199,10 +199,10 @@ final class PlatformOperatorNoticeTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $previousFile = getenv('STALL_MAIL_FILE');
-        $previousAdmin = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_MAIL_FILE=' . $path);
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        $previousFile = getenv('PC2_MAIL_FILE');
+        $previousAdmin = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_MAIL_FILE=' . $path);
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         $log = new class extends AbstractLogger {
             /** @var list<string> */
             public array $infos = [];
@@ -238,14 +238,14 @@ final class PlatformOperatorNoticeTest extends TestCase
             self::assertSame(0, $later->admit('server|uncaught exception|/src/Shared/Http/RequestUploads.php|23', time()));
         } finally {
             if (is_string($previousFile) && $previousFile !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousFile);
+                putenv('PC2_MAIL_FILE=' . $previousFile);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_string($previousAdmin) && $previousAdmin !== '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previousAdmin);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
             if (is_file($path)) {
                 unlink($path);

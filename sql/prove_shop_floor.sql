@@ -29,7 +29,7 @@ END $$;
 
 UPDATE mall SET consignment_enabled = true, store_stock_enabled = true, floor_days = 30;
 
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000e901',
     'shop',
     'Ada',
@@ -47,7 +47,7 @@ END $$;
 DO $$
 BEGIN
     INSERT INTO items (code, vendor_id, description, price_minor, barcode, intake_on, placement)
-    VALUES ('booth-1', '01900000-0000-7000-8000-00000000e901', 'Booth vase', 1000, 'booth-1', stall_business_date(), 'booth');
+    VALUES ('booth-1', '01900000-0000-7000-8000-00000000e901', 'Booth vase', 1000, 'booth-1', business_date(), 'booth');
     RAISE EXCEPTION 'a booth piece without an assignment was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -64,15 +64,15 @@ VALUES (
     'Blue dress',
     4000,
     'dress-1',
-    stall_business_date() - 40,
+    business_date() - 40,
     'consigned',
-    stall_business_date() - 1
+    business_date() - 1
 );
 
 DO $$
 BEGIN
     INSERT INTO items (code, description, price_minor, barcode, intake_on, placement, vendor_id)
-    VALUES ('mug', 'Mug', 800, 'mug-1', stall_business_date(), 'store', '01900000-0000-7000-8000-00000000e901');
+    VALUES ('mug', 'Mug', 800, 'mug-1', business_date(), 'store', '01900000-0000-7000-8000-00000000e901');
     RAISE EXCEPTION 'a store piece with a vendor was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -88,7 +88,7 @@ VALUES (
     'Mug',
     800,
     'mug-1',
-    stall_business_date(),
+    business_date(),
     'store'
 );
 
@@ -114,7 +114,7 @@ BEGIN
         '01900000-0000-7000-8000-00000000e921',
         4000,
         3200,
-        stall_business_date()
+        business_date()
     );
     IF (SELECT price_minor FROM items WHERE id = '01900000-0000-7000-8000-00000000e911') <> 3200 THEN
         RAISE EXCEPTION 'the markdown did not change the asking price';
@@ -129,7 +129,7 @@ BEGIN
         '01900000-0000-7000-8000-00000000e921',
         3200,
         2560,
-        stall_business_date()
+        business_date()
     );
     RAISE EXCEPTION 'the same markdown step was accepted twice';
 EXCEPTION
@@ -145,8 +145,8 @@ INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
     '01900000-0000-7000-8000-00000000e931',
     '01900000-0000-7000-8000-000000000001',
-    date_trunc('year', stall_business_date())::date,
-    (date_trunc('year', stall_business_date()) + interval '1 year' - interval '1 day')::date,
+    date_trunc('year', business_date())::date,
+    (date_trunc('year', business_date()) + interval '1 year' - interval '1 day')::date,
     'open'
 );
 
@@ -157,7 +157,7 @@ INSERT INTO journals (
     '01900000-0000-7000-8000-00000000e941',
     '01900000-0000-7000-8000-000000000001',
     'store-purchase:dress',
-    stall_business_date(),
+    business_date(),
     clock_timestamp(),
     '01900000-0000-7000-8000-00000000e931',
     'USD',

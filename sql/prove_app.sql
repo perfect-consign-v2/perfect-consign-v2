@@ -1,4 +1,4 @@
--- stall_app does not inherit poster rights. Roled as the mall's own poster, it cannot read another schema.
+-- pc2_app does not inherit poster rights. Roled as the mall's own poster, it cannot read another schema.
 -- The script rolls back.
 
 BEGIN;
@@ -15,10 +15,10 @@ BEGIN
     CREATE SCHEMA tenant_abababababababababababababababab;
     CREATE TABLE tenant_abababababababababababababababab.marker (id integer);
 
-    EXECUTE 'SET LOCAL ROLE stall_app';
+    EXECUTE 'SET LOCAL ROLE pc2_app';
     BEGIN
         EXECUTE format('SELECT 1 FROM %I.journals', mall_schema);
-        RAISE EXCEPTION 'stall_app read the mall without its poster role';
+        RAISE EXCEPTION 'pc2_app read the mall without its poster role';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

@@ -21,28 +21,28 @@ final class ProbeBanDigestJobTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->adminEmail = getenv('STALL_PLATFORM_ADMIN_EMAIL');
+        $this->adminEmail = getenv('PC2_PLATFORM_ADMIN_EMAIL');
     }
 
     protected function tearDown(): void
     {
         if (is_string($this->adminEmail)) {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $this->adminEmail);
+            putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $this->adminEmail);
 
             return;
         }
-        putenv('STALL_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL');
     }
 
     public function testTheAdminAddressIsTrimmedLowercaseOrMissing(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL');
         self::assertNull(PlatformOperatorNotice::adminAddress());
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=  ');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=  ');
         self::assertNull(PlatformOperatorNotice::adminAddress());
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=not an address');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=not an address');
         self::assertNull(PlatformOperatorNotice::adminAddress());
-        putenv('STALL_PLATFORM_ADMIN_EMAIL= Ada@Mall.TEST ');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL= Ada@Mall.TEST ');
         self::assertSame('ada@mall.test', PlatformOperatorNotice::adminAddress());
     }
 
@@ -88,7 +88,7 @@ final class ProbeBanDigestJobTest extends TestCase
 
     public function testNoAdminAddressReadsNothing(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=');
         $pdo = $this->createMock(PDO::class);
         $pdo->expects($this->never())->method('prepare');
 
@@ -97,7 +97,7 @@ final class ProbeBanDigestJobTest extends TestCase
 
     public function testADayWithNoBansFilesNothing(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=Ops@Example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=Ops@Example.test');
         $bans = $this->createStub(PDOStatement::class);
         $bans->method('fetch')->willReturn(false);
         $prepared = [];
@@ -115,7 +115,7 @@ final class ProbeBanDigestJobTest extends TestCase
 
     public function testTheLetterIsFiledOnceForTheDay(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=Ops@Example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=Ops@Example.test');
         $filed = [];
         foreach ([false, true] as $already) {
             $filed[] = $this->filedFor($already);

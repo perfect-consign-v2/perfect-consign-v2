@@ -28,7 +28,7 @@ final class LeftWithMoney
                 "SELECT vendor.id::text AS vendor_id, vendor.name,
                         string_agg(open.sentence, ' ' ORDER BY open.ordinality) AS said
                  FROM vendors AS vendor
-                 CROSS JOIN LATERAL stall_vendor_open_reasons(vendor.id) WITH ORDINALITY AS open(reason, sentence, ordinality)
+                 CROSS JOIN LATERAL vendor_open_reasons(vendor.id) WITH ORDINALITY AS open(reason, sentence, ordinality)
                  WHERE NOT vendor.active
                    AND open.reason NOT IN ('booth', 'items', 'tickets')
                  GROUP BY vendor.id, vendor.name

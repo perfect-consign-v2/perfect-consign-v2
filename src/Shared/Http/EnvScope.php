@@ -18,29 +18,29 @@ final class EnvScope
     public const WEB = [
         'APP_ENV',
         'APP_DEBUG',
-        'STALL_DB_HOST',
-        'STALL_DB_PORT',
-        'STALL_DB_NAME',
-        'STALL_APP_PASSWORD',
-        'STALL_BACKUP_PASSWORD',
-        'STALL_BACKUP_DIR',
-        'STALL_PG_DUMP',
-        'STALL_PSQL',
-        'STALL_SMTP_HOST',
-        'STALL_SMTP_PORT',
-        'STALL_SMTP_USERNAME',
-        'STALL_SMTP_PASSWORD',
-        'STALL_MAIL_FROM',
-        'STALL_MAIL_TRANSPORT',
-        'STALL_MAIL_FILE',
-        'STALL_ALERT_DIR',
-        'STALL_PLATFORM_ADMIN_EMAIL',
-        'STALL_PUBLIC_ORIGIN',
-        'STALL_ALLOW_HOST_ORIGIN',
-        'STALL_TRUSTED_PROXIES',
-        'STALL_ADMIN_PATH',
-        'STALL_ADMIN_MFA_KEY',
-        'STALL_ALLOW_TENANT_RESET',
+        'PC2_DB_HOST',
+        'PC2_DB_PORT',
+        'PC2_DB_NAME',
+        'PC2_APP_PASSWORD',
+        'PC2_BACKUP_PASSWORD',
+        'PC2_BACKUP_DIR',
+        'PC2_PG_DUMP',
+        'PC2_PSQL',
+        'PC2_SMTP_HOST',
+        'PC2_SMTP_PORT',
+        'PC2_SMTP_USERNAME',
+        'PC2_SMTP_PASSWORD',
+        'PC2_MAIL_FROM',
+        'PC2_MAIL_TRANSPORT',
+        'PC2_MAIL_FILE',
+        'PC2_ALERT_DIR',
+        'PC2_PLATFORM_ADMIN_EMAIL',
+        'PC2_PUBLIC_ORIGIN',
+        'PC2_ALLOW_HOST_ORIGIN',
+        'PC2_TRUSTED_PROXIES',
+        'PC2_ADMIN_PATH',
+        'PC2_ADMIN_MFA_KEY',
+        'PC2_ALLOW_TENANT_RESET',
         'PC_COVERAGE',
     ];
 
@@ -52,11 +52,11 @@ final class EnvScope
      * @var list<string>
      */
     public const LOCAL_RESET = [
-        'STALL_DB_USER',
-        'STALL_DB_PASSWORD',
-        'STALL_OWNER_EMAIL',
-        'STALL_OWNER_PASSWORD',
-        'STALL_SHOP_OWNER_EMAIL',
+        'PC2_DB_USER',
+        'PC2_DB_PASSWORD',
+        'PC2_OWNER_EMAIL',
+        'PC2_OWNER_PASSWORD',
+        'PC2_SHOP_OWNER_EMAIL',
     ];
 
     /**
@@ -65,13 +65,13 @@ final class EnvScope
      * @var list<string>
      */
     public const CLI_ONLY = [
-        'STALL_WORKER_PASSWORD',
-        'STALL_PLATFORM_ADMIN_PASSWORD',
-        'STALL_SOURCE_DB_HOST',
-        'STALL_SOURCE_DB_PORT',
-        'STALL_SOURCE_DB_NAME',
-        'STALL_SOURCE_DB_PASSWORD',
-        'STALL_ALLOW_PLATFORM_REINSTALL',
+        'PC2_WORKER_PASSWORD',
+        'PC2_PLATFORM_ADMIN_PASSWORD',
+        'PC2_SOURCE_DB_HOST',
+        'PC2_SOURCE_DB_PORT',
+        'PC2_SOURCE_DB_NAME',
+        'PC2_SOURCE_DB_PASSWORD',
+        'PC2_ALLOW_PLATFORM_REINSTALL',
     ];
 
     /**
@@ -101,8 +101,8 @@ final class EnvScope
      */
     private static function localReset(array $vars): bool
     {
-        $reset = getenv('STALL_ALLOW_TENANT_RESET');
-        $reset = is_string($reset) ? $reset : ($vars['STALL_ALLOW_TENANT_RESET'] ?? '');
+        $reset = getenv('PC2_ALLOW_TENANT_RESET');
+        $reset = is_string($reset) ? $reset : ($vars['PC2_ALLOW_TENANT_RESET'] ?? '');
         $environment = getenv('APP_ENV');
         $environment = is_string($environment) ? $environment : ($vars['APP_ENV'] ?? '');
 

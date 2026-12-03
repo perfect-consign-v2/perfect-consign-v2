@@ -4,7 +4,7 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES
@@ -277,7 +277,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_item_return()
+    CREATE OR REPLACE FUNCTION assert_item_return()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -320,7 +320,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE item_returns;
         RAISE EXCEPTION 'poster truncate was accepted';

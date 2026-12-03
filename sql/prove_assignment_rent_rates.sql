@@ -11,7 +11,7 @@ VALUES (
     'open'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ea02', 'ea02', 'Rate', 'History');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ea02', 'ea02', 'Rate', 'History');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000ea03', 'ea03', 'Rate booth');
@@ -265,7 +265,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_reject_assignment_rent_rate_rewrite()
+    CREATE OR REPLACE FUNCTION reject_assignment_rent_rate_rewrite()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -274,7 +274,7 @@ BEGIN
         RETURN NEW;
     END;
     $body$;
-    RAISE EXCEPTION 'replacing stall_reject_assignment_rent_rate_rewrite was accepted';
+    RAISE EXCEPTION 'replacing reject_assignment_rent_rate_rewrite was accepted';
 EXCEPTION
     WHEN SQLSTATE '25006' THEN
         IF SQLERRM NOT LIKE '%a guard function cannot be replaced%' THEN
@@ -297,7 +297,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';

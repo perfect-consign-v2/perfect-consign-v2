@@ -256,7 +256,7 @@ final class PosPagePayCartTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturnCallback(
             static function (string $sql): array {
-                if (str_contains($sql, 'stall_mint_register_snaps')) {
+                if (str_contains($sql, 'mint_register_snaps')) {
                     return [['posting_key' => '01900000-0000-7000-8000-00000000bb01']];
                 }
                 if (str_contains($sql, 'COALESCE(sum(line.credit_minor - line.debit_minor), 0)')) {

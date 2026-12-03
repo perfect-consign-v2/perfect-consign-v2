@@ -227,7 +227,7 @@ final class PayoutRunStore
             'SELECT vendor_id, code, name, booth, booth_id::text AS booth_id, mode, prior, charged, paid, payable, rent,
                     rent_minor AS month_rent,
                     "check" AS check_amount, owes AS owe_amount, settled_minor, adjustment_minor
-             FROM stall_payout_pack(NULL::uuid, ?::date, ?::date, ?::date, ?::date)
+             FROM payout_pack_rows(NULL::uuid, ?::date, ?::date, ?::date, ?::date)
              WHERE mode = ?
              ORDER BY code',
             [$salesFrom, $salesTo, $rentMonth, $postingDate, 'pay']
@@ -268,7 +268,7 @@ final class PayoutRunStore
     {
         $this->statements->change(
             "UPDATE payout_runs
-             SET reviewed_checksum = stall_pack_checksum(id), reviewed_at = clock_timestamp()
+             SET reviewed_checksum = pack_checksum(id), reviewed_at = clock_timestamp()
              WHERE id = ?::uuid AND status = 'draft'",
             [$runId]
         );

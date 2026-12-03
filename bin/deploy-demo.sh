@@ -16,6 +16,21 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
+# The settings were renamed from STALL_ to PC2_ on 2026-12-03. A host whose
+# .env still has the old names gets them renamed here, once, values untouched,
+# before anything reads them. A file with both spellings is left for a person.
+if grep -q '^STALL_' .env; then
+    if grep -q '^PC2_' .env; then
+        echo "deploy-demo: .env has both STALL_ and PC2_ settings; keep one spelling" >&2
+        exit 1
+    fi
+    renamed_env=$(mktemp "${root}/.env.XXXXXX")
+    chmod --reference=.env "$renamed_env"
+    sed 's/^STALL_/PC2_/' .env > "$renamed_env"
+    mv -f "$renamed_env" .env
+    echo "deploy-demo: renamed the STALL_ settings in .env to PC2_"
+fi
+
 sha="${DEPLOY_SHA:-}"
 if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     echo "deploy-demo: DEPLOY_SHA must be the 40-character commit" >&2
@@ -39,9 +54,9 @@ migrate_started=0
 # checked out: the deploy runs it for ${sha}, a rollback runs it again for ${prev}.
 deploy_migrate() {
     allow_reinstall=0
-    if grep -Eq '^STALL_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
+    if grep -Eq '^PC2_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
         if [[ -f "${root}/sql/PRODUCTION_BASELINE" ]]; then
-            echo "deploy-demo: sql/PRODUCTION_BASELINE exists; remove STALL_ALLOW_PLATFORM_REINSTALL from .env (real stores are never wiped)" >&2
+            echo "deploy-demo: sql/PRODUCTION_BASELINE exists; remove PC2_ALLOW_PLATFORM_REINSTALL from .env (real stores are never wiped)" >&2
             exit 1
         fi
         allow_reinstall=1
@@ -62,7 +77,7 @@ deploy_migrate() {
         else
             echo "deploy-demo: platform migrate failed" >&2
             if printf '%s' "$platform_err" | grep -q 'changed after it was applied'; then
-                echo "deploy-demo: set STALL_ALLOW_PLATFORM_REINSTALL=true on this disposable host, then re-run deploy or seed-demo" >&2
+                echo "deploy-demo: set PC2_ALLOW_PLATFORM_REINSTALL=true on this disposable host, then re-run deploy or seed-demo" >&2
             fi
             exit 1
         fi
@@ -95,18 +110,18 @@ deploy_migrate() {
     # installer change on master never leaves the demo without its test logins.
     demo_seeded=0
     if [[ "$allow_reinstall" -eq 1 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then
-        if grep -Eq '^STALL_OWNER_PASSWORD=.+' "${root}/.env"; then
+        if grep -Eq '^PC2_OWNER_PASSWORD=.+' "${root}/.env"; then
             echo "deploy-demo: the database has no demo stores; loading mall and shop books and their owner sign-ins"
             "$php_bin" "${root}/bin/seed-mall.php"
             demo_seeded=1
         else
-            echo "deploy-demo: STALL_OWNER_PASSWORD is not set; set it, then run seed-demo to load mall/shop books" >&2
+            echo "deploy-demo: PC2_OWNER_PASSWORD is not set; set it, then run seed-demo to load mall/shop books" >&2
         fi
     fi
 
     # Demo convenience: plant or refresh mall owner from .env. set-owner.php is
     # idempotent when the password already matches (no credentials_version bump).
-    if grep -Eq '^STALL_OWNER_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq '^PC2_OWNER_PASSWORD=.+' "${root}/.env"; then
         if [[ "$demo_seeded" -eq 0 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then
             echo "deploy-demo: skipping set-owner until seed-demo provisions mall"
         elif ! owner_err=$("$php_bin" "${root}/bin/set-owner.php" mall owner 2>&1); then
@@ -120,9 +135,9 @@ deploy_migrate() {
     fi
 
     # Platform admin forgot-password and operator notices need a planted admin and
-    # STALL_MAIL_TRANSPORT (and STALL_SMTP_* for smtp) in .env. set-platform-admin.php is idempotent
+    # PC2_MAIL_TRANSPORT (and PC2_SMTP_* for smtp) in .env. set-platform-admin.php is idempotent
     # when the password already matches (no credentials_version bump).
-    if grep -Eq '^STALL_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq '^PC2_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
 }
@@ -144,16 +159,16 @@ deploy_probe() {
     fi
 
     # HTTPS public origin requires Secure cookies: native HTTPS (Plesk sets HTTPS) or a
-    # trusted proxy peer. Empty STALL_TRUSTED_PROXIES is valid when the live origin
+    # trusted proxy peer. Empty PC2_TRUSTED_PROXIES is valid when the live origin
     # already marks the session cookie Secure.
-    if ! origin=$(grep -E '^STALL_PUBLIC_ORIGIN=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'); then
-        echo "deploy-demo: STALL_PUBLIC_ORIGIN is missing from .env" >&2
+    if ! origin=$(grep -E '^PC2_PUBLIC_ORIGIN=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'); then
+        echo "deploy-demo: PC2_PUBLIC_ORIGIN is missing from .env" >&2
         return 1
     fi
     if [[ "${origin}" == https://* ]]; then
-        proxies=$(grep -E '^STALL_TRUSTED_PROXIES=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
+        proxies=$(grep -E '^PC2_TRUSTED_PROXIES=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
         if [[ -z "${proxies}" ]] && ! printf '%s' "$headers" | grep -qiE '^[Ss]et-[Cc]ookie:.*[;[:space:]][Ss]ecure([;[:space:]]|$)'; then
-            echo "deploy-demo: STALL_PUBLIC_ORIGIN is https but STALL_TRUSTED_PROXIES is empty and ${live} did not set a Secure cookie; Secure cookies need a trusted proxy or process HTTPS" >&2
+            echo "deploy-demo: PC2_PUBLIC_ORIGIN is https but PC2_TRUSTED_PROXIES is empty and ${live} did not set a Secure cookie; Secure cookies need a trusted proxy or process HTTPS" >&2
             return 1
         fi
     fi
@@ -314,10 +329,10 @@ if [[ ! -f .env ]]; then
     exit 1
 fi
 
-admin_path=$(grep -E '^STALL_ADMIN_PATH=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//')
+admin_path=$(grep -E '^PC2_ADMIN_PATH=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//')
 admin_segment="${admin_path#/}"
 if [[ ! "$admin_path" =~ ^/[a-z0-9][a-z0-9-]{15,62}$ ]] || [[ "$admin_segment" == "admin" ]]; then
-    echo "deploy-demo: STALL_ADMIN_PATH is missing or not a private admin path" >&2
+    echo "deploy-demo: PC2_ADMIN_PATH is missing or not a private admin path" >&2
     exit 1
 fi
 

@@ -160,7 +160,7 @@ final class AdminTenantWipeTest extends TestCase
             (string) $row['id'],
             (string) $row['slug'],
             (string) $row['schema_name'],
-            'stall_poster',
+            'pc2_poster',
             (string) $row['display_name'],
         );
     }
@@ -209,9 +209,9 @@ final class AdminTenantWipeTest extends TestCase
     private function pdo(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
         );
     }

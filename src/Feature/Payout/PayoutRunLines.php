@@ -15,7 +15,7 @@ final class PayoutRunLines
 
     public function guard(string $runId, bool $frozen): void
     {
-        $function = $frozen ? 'stall_assert_frozen_checksum' : 'stall_assert_pack_checksum';
+        $function = $frozen ? 'assert_frozen_checksum' : 'assert_pack_checksum';
         $this->statements->change('SELECT ' . $function . '(?::uuid)', [$runId]);
     }
 

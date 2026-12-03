@@ -385,7 +385,7 @@ final class RentChargeTest extends TestCase
 
     private function quote(Statements $statements, string $stayId, string $periodStart): int
     {
-        $rows = $statements->bound('SELECT stall_rent_quote(?::uuid, ?::date) AS quote', [$stayId, $periodStart]);
+        $rows = $statements->bound('SELECT rent_quote(?::uuid, ?::date) AS quote', [$stayId, $periodStart]);
 
         return RowValue::integer($rows[0]['quote'] ?? null);
     }
@@ -492,7 +492,7 @@ final class RentChargeTest extends TestCase
 
     private function openOn(Statements $statements, string $stayId): int
     {
-        $rows = $statements->bound('SELECT stall_assignment_open_rent(?::uuid) AS open_minor', [$stayId]);
+        $rows = $statements->bound('SELECT assignment_open_rent(?::uuid) AS open_minor', [$stayId]);
 
         return RowValue::integer($rows[0]['open_minor'] ?? null);
     }
@@ -504,7 +504,7 @@ final class RentChargeTest extends TestCase
 
     private function expected(Statements $statements, string $sessionId): int
     {
-        $rows = $statements->bound('SELECT stall_register_expected_cash(?::uuid) AS cash', [$sessionId]);
+        $rows = $statements->bound('SELECT register_expected_cash(?::uuid) AS cash', [$sessionId]);
 
         return RowValue::integer($rows[0]['cash'] ?? null);
     }
@@ -531,9 +531,9 @@ final class RentChargeTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

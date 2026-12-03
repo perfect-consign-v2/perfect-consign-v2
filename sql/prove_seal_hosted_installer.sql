@@ -36,8 +36,8 @@ BEGIN
         OR pg_has_role('seal_proof_installer', poster, 'USAGE') THEN
         RAISE EXCEPTION 'a hosted installer cannot SET the poster it made, or inherits it';
     END IF;
-    IF (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') AND NOT pg_has_role('stall_app', poster, 'SET'))
-        OR (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_worker') AND NOT pg_has_role('stall_worker', poster, 'SET')) THEN
+    IF (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app') AND NOT pg_has_role('pc2_app', poster, 'SET'))
+        OR (EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_worker') AND NOT pg_has_role('pc2_worker', poster, 'SET')) THEN
         RAISE EXCEPTION 'the web or worker login cannot switch to the poster';
     END IF;
 END;
@@ -159,7 +159,7 @@ BEGIN
             WHERE attrelid = (store || '.ledger_rows')::regclass AND attname = 'note'
         )
         OR (SELECT relowner::regrole::text FROM pg_class WHERE oid = (store || '.ledger_notes')::regclass) IS DISTINCT FROM keeper
-        OR NOT has_table_privilege('stall_backup', store || '.ledger_notes', 'SELECT') THEN
+        OR NOT has_table_privilege('pc2_backup', store || '.ledger_notes', 'SELECT') THEN
         RAISE EXCEPTION 'a hosted installer did not migrate the sealed store';
     END IF;
     EXECUTE format('SELECT checksum FROM %I.schema_migrations WHERE filename = %L', store, '999_seal_proof.sql')

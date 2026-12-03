@@ -21,19 +21,19 @@ final class AdminDoor
 
     public static function ensure(): void
     {
-        $value = getenv('STALL_ADMIN_PATH');
+        $value = getenv('PC2_ADMIN_PATH');
         if (is_string($value) && $value !== '') {
             return;
         }
-        putenv('STALL_ADMIN_PATH=' . self::FALLBACK);
-        $_ENV['STALL_ADMIN_PATH'] = self::FALLBACK;
-        $_SERVER['STALL_ADMIN_PATH'] = self::FALLBACK;
+        putenv('PC2_ADMIN_PATH=' . self::FALLBACK);
+        $_ENV['PC2_ADMIN_PATH'] = self::FALLBACK;
+        $_SERVER['PC2_ADMIN_PATH'] = self::FALLBACK;
     }
 
     public static function prefix(): string
     {
         self::ensure();
-        $value = getenv('STALL_ADMIN_PATH');
+        $value = getenv('PC2_ADMIN_PATH');
         if (!is_string($value) || $value === '') {
             return self::FALLBACK;
         }

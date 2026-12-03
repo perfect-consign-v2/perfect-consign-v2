@@ -48,7 +48,7 @@ VALUES (
     'open'
 );
 
-SELECT tenant_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.stall_seed_vendor(
+SELECT tenant_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.seed_vendor(
     '01900000-0000-7000-8000-00000000f101',
     'other',
     'Other',

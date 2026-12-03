@@ -22,7 +22,7 @@ final class ExpireDesk
                        item.vendor_id::text AS vendor_id,
                        vendor.code AS vendor_code, vendor.name AS vendor_name,
                        vendor.expiry_action
-                FROM stall_expired_items AS item
+                FROM expired_items AS item
                 INNER JOIN vendors AS vendor ON vendor.id = item.vendor_id
                 ORDER BY item.expires_on, lower(item.code), item.code';
 
@@ -124,7 +124,7 @@ final class ExpireDesk
         $rows = $this->statements->bound(
             'SELECT vendor_id::text AS vendor_id, placement, quantity,
                     CASE
-                        WHEN EXISTS (SELECT 1 FROM stall_expired_items AS expired WHERE expired.id = items.id)
+                        WHEN EXISTS (SELECT 1 FROM expired_items AS expired WHERE expired.id = items.id)
                         THEN 1
                         ELSE 0
                     END AS expired

@@ -49,7 +49,7 @@ final class ItemCount
     public function change(string $itemId, int $count, string $reasonId, CountWho $who): void
     {
         $this->statements->bound(
-            'SELECT stall_change_item_quantity(?::uuid, ?, NULLIF(?, \'\')::uuid, ?, ?, ?::uuid)',
+            'SELECT change_item_quantity(?::uuid, ?, NULLIF(?, \'\')::uuid, ?, ?, ?::uuid)',
             [$itemId, $count, $reasonId, $who->kind, $who->name, $who->vendorId]
         );
     }

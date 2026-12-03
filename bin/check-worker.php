@@ -5,12 +5,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Shared\Scalar\RowValue;
 
 $root = dirname(__DIR__);
-$mail = getenv('STALL_MAIL_FILE');
+$mail = getenv('PC2_MAIL_FILE');
 if (!is_string($mail) || $mail === '') {
     $directory = $root . DIRECTORY_SEPARATOR . 'var';
     if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
@@ -24,21 +24,21 @@ if (!is_string($mail) || $mail === '') {
         exit(1);
     }
     fclose($created);
-    putenv('STALL_MAIL_FILE=' . $mail);
+    putenv('PC2_MAIL_FILE=' . $mail);
 }
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$password = getenv('STALL_WORKER_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$password = getenv('PC2_WORKER_PASSWORD');
 if (!is_string($host) || $host === '' || !is_string($port) || $port === '' || !is_string($name) || $name === '' || !is_string($password) || $password === '') {
-    fwrite(STDERR, "STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, and STALL_WORKER_PASSWORD are required\n");
+    fwrite(STDERR, "PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, and PC2_WORKER_PASSWORD are required\n");
     exit(1);
 }
 
 $pdo = new PDO(
     'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,
-    'stall_worker',
+    'pc2_worker',
     $password,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );

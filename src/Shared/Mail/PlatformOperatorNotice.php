@@ -7,7 +7,7 @@ namespace PerfectConsign\Shared\Mail;
 use Psr\Log\LoggerInterface;
 
 /**
- * Emails STALL_PLATFORM_ADMIN_EMAIL when mail or a server fault needs an operator.
+ * Emails PC2_PLATFORM_ADMIN_EMAIL when mail or a server fault needs an operator.
  * Uses the one platform transport (MailSettings) directly, past the safety lists.
  * A repeat of the same alert (same subject and origin) inside OperatorAlertThrottle::WINDOW_SECONDS
  * is held back and counted; the next one sent says how many were held.
@@ -199,7 +199,7 @@ final class PlatformOperatorNotice
 
     /**
      * Straight to the transport, past the safety lists: an alert goes only to
-     * STALL_PLATFORM_ADMIN_EMAIL, which the owner set, and the alert that
+     * PC2_PLATFORM_ADMIN_EMAIL, which the owner set, and the alert that
      * matters most is the one sent when the database cannot be reached.
      */
     private function deliver(string $to, string $subject, string $body): void
@@ -212,11 +212,11 @@ final class PlatformOperatorNotice
     }
 
     /**
-     * STALL_PLATFORM_ADMIN_EMAIL, lowercased, or null when it is missing or not an address.
+     * PC2_PLATFORM_ADMIN_EMAIL, lowercased, or null when it is missing or not an address.
      */
     public static function adminAddress(): ?string
     {
-        $email = getenv('STALL_PLATFORM_ADMIN_EMAIL');
+        $email = getenv('PC2_PLATFORM_ADMIN_EMAIL');
         if (!is_string($email)) {
             return null;
         }

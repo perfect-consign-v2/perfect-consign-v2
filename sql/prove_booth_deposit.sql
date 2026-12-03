@@ -15,7 +15,7 @@ VALUES (
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000e942', 'e942', 'Deposit booth');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e960', 'dee', 'Dee', 'Deposit');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e960', 'dee', 'Dee', 'Deposit');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
@@ -39,7 +39,7 @@ BEGIN
     IF (SELECT booth_deposits_enabled FROM mall) THEN
         RAISE EXCEPTION 'booth deposits were on for a new store';
     END IF;
-    PERFORM stall_post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 5000, 'off', '2098-04-01', false);
+    PERFORM post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 5000, 'off', '2098-04-01', false);
     RAISE EXCEPTION 'a booth deposit was taken with deposits turned off';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -202,7 +202,7 @@ BEGIN
     IF held <> 0 THEN
         RAISE EXCEPTION 'the booth deposit did not return to zero';
     END IF;
-    IF stall_vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 0 THEN
+    IF vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 0 THEN
         RAISE EXCEPTION 'the vendor deposit balance does not match the lines';
     END IF;
 END $$;
@@ -220,15 +220,15 @@ DECLARE
     taken uuid;
     returned uuid;
 BEGIN
-    taken := stall_post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-take', '2098-05-01', false);
+    taken := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-take', '2098-05-01', false);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000e950', taken);
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 2500 THEN
+    IF vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 2500 THEN
         RAISE EXCEPTION 'the function deposit did not land on the stay';
     END IF;
     BEGIN
-        PERFORM stall_post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2501, 'fn-over', '2098-05-02', true);
+        PERFORM post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2501, 'fn-over', '2098-05-02', true);
         RAISE EXCEPTION 'the function released more than the stay held';
     EXCEPTION
         WHEN SQLSTATE '23514' THEN
@@ -237,12 +237,12 @@ BEGIN
             END IF;
     END;
     SET CONSTRAINTS ALL DEFERRED;
-    returned := stall_post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-return', '2098-05-03', true);
+    returned := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-return', '2098-05-03', true);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000e950', returned);
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 0 THEN
+    IF vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 0 THEN
         RAISE EXCEPTION 'the function release did not clear the stay';
     END IF;
     IF (SELECT string_agg(role.role || ':' || line.debit_minor || '/' || line.credit_minor, ' ' ORDER BY line.line_no)
@@ -268,7 +268,7 @@ VALUES (
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000e9b3', 'e9b3', 'Left booth');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e961', 'lee', 'Lee', 'Left');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e961', 'lee', 'Lee', 'Left');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on, ends_on)
 VALUES (
@@ -297,7 +297,7 @@ DECLARE
     said text;
     codes text;
 BEGIN
-    taken := stall_post_booth_deposit('01900000-0000-7000-8000-00000000e9a3', 1500, 'left-take', '2026-01-02', false);
+    taken := post_booth_deposit('01900000-0000-7000-8000-00000000e9a3', 1500, 'left-take', '2026-01-02', false);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000e9b4', taken);
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -488,7 +488,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_refuse_booth_deposit_overdraw()
+    CREATE OR REPLACE FUNCTION refuse_booth_deposit_overdraw()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog

@@ -1,5 +1,5 @@
 -- Proof for the mall clock and default booth size. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 
 BEGIN;
 
@@ -115,7 +115,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     UPDATE mall
     SET time_zone = 'America/Los_Angeles',
         booth_width_ft = 10,

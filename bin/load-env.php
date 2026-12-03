@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use PerfectConsign\Shared\Http\EnvFile;
 
-function loadStallEnv(string $path): void
+function loadDotEnv(string $path): void
 {
     if (!class_exists(EnvFile::class)) {
         $autoload = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';

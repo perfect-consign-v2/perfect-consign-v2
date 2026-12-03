@@ -15,7 +15,7 @@ function Invoke-Psql {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $sql = "SET search_path TO $script:TenantSchema, pg_catalog, extensions;`n" + (Get-Content -Raw $Path)
-    $output = $sql | docker exec -i perfect-consign-postgres psql -U stall -d consign -v ON_ERROR_STOP=1 2>&1 | Out-String
+    $output = $sql | docker exec -i perfect-consign-postgres psql -U pc2 -d consign -v ON_ERROR_STOP=1 2>&1 | Out-String
     $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
     if (-not $AllowFail -and $code -ne 0) {
@@ -27,20 +27,20 @@ function Invoke-Psql {
 function Invoke-Exec {
     param([Parameter(Mandatory = $true)][string]$Command)
     $sql = "SET search_path TO $script:TenantSchema, pg_catalog, extensions; $Command"
-    docker exec perfect-consign-postgres psql -U stall -d consign -v ON_ERROR_STOP=1 -c $sql | Out-Null
+    docker exec perfect-consign-postgres psql -U pc2 -d consign -v ON_ERROR_STOP=1 -c $sql | Out-Null
 }
 
 function Invoke-Value {
     param([Parameter(Mandatory = $true)][string]$Command)
     $sql = "SET search_path TO $script:TenantSchema, pg_catalog, extensions; $Command"
-    $lines = @(docker exec perfect-consign-postgres psql -U stall -d consign -t -A -c $sql)
+    $lines = @(docker exec perfect-consign-postgres psql -U pc2 -d consign -t -A -c $sql)
     return [string]($lines | Select-Object -Last 1)
 }
 
 $runRace = {
     param($Path, $Schema)
     $sql = "SET search_path TO $Schema, pg_catalog, extensions;`n" + (Get-Content -Raw $Path)
-    $sql | docker exec -i perfect-consign-postgres psql -U stall -d consign -v ON_ERROR_STOP=1
+    $sql | docker exec -i perfect-consign-postgres psql -U pc2 -d consign -v ON_ERROR_STOP=1
 }
 
 Invoke-Exec -Command "INSERT INTO vendors (id, code, first_name, last_name) VALUES ('01900000-0000-7000-8000-00000000d101', 'race', 'Race', 'Lane');" | Out-Null

@@ -151,7 +151,7 @@ final class TicketPricingTest extends TestCase
             'line_discount_kind' => 'amount',
             'line_discount_value' => '0.01',
         ]], (new TicketPricing($statements))->lines('ticket-1'));
-        self::assertStringContainsString('FROM stall_ticket_quote(?::uuid) AS quote', $asked[0]);
+        self::assertStringContainsString('FROM ticket_quote(?::uuid) AS quote', $asked[0]);
         self::assertSame(['ticket-1', 'ticket-1'], $asked[1]);
     }
 

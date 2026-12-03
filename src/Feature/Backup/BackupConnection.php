@@ -35,33 +35,33 @@ final class BackupConnection
     public static function stallBackup(): self
     {
         return self::fromEnv(
-            'STALL_DB_HOST',
-            'STALL_DB_PORT',
-            'STALL_DB_NAME',
-            'stall_backup',
-            'STALL_BACKUP_PASSWORD'
+            'PC2_DB_HOST',
+            'PC2_DB_PORT',
+            'PC2_DB_NAME',
+            'pc2_backup',
+            'PC2_BACKUP_PASSWORD'
         );
     }
 
     public static function sourceBackup(): self
     {
         return self::fromEnv(
-            'STALL_SOURCE_DB_HOST',
-            'STALL_SOURCE_DB_PORT',
-            'STALL_SOURCE_DB_NAME',
-            'stall_backup',
-            'STALL_SOURCE_DB_PASSWORD'
+            'PC2_SOURCE_DB_HOST',
+            'PC2_SOURCE_DB_PORT',
+            'PC2_SOURCE_DB_NAME',
+            'pc2_backup',
+            'PC2_SOURCE_DB_PASSWORD'
         );
     }
 
     public static function admin(): self
     {
-        $user = getenv('STALL_DB_USER');
+        $user = getenv('PC2_DB_USER');
         if (!is_string($user) || $user === '') {
-            throw new BackupException('STALL_DB_USER is required');
+            throw new BackupException('PC2_DB_USER is required');
         }
 
-        return self::fromEnv('STALL_DB_HOST', 'STALL_DB_PORT', 'STALL_DB_NAME', $user, 'STALL_DB_PASSWORD');
+        return self::fromEnv('PC2_DB_HOST', 'PC2_DB_PORT', 'PC2_DB_NAME', $user, 'PC2_DB_PASSWORD');
     }
 
     public function pdo(): PDO

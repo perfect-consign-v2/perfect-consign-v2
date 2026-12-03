@@ -20,7 +20,7 @@ final class SnapSync
     public function mint(string $sessionId, string $ticketId): array
     {
         $rows = $this->statements->bound(
-            'SELECT stall_mint_register_snaps(?::uuid, ?::uuid) AS posting_key',
+            'SELECT mint_register_snaps(?::uuid, ?::uuid) AS posting_key',
             [$sessionId, $ticketId]
         );
         $keys = [];
@@ -53,7 +53,7 @@ final class SnapSync
             throw new DatabaseRefusal('that snap is not on this register');
         }
         $rows = $this->statements->bound(
-            'SELECT stall_sync_snap(?) AS journal_no',
+            'SELECT sync_snap(?) AS journal_no',
             [$postingKey]
         );
         $number = $rows[0]['journal_no'] ?? null;

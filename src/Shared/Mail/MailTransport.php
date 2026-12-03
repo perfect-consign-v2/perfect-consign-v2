@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Shared\Mail;
 
 /**
- * How a mail leaves the platform. STALL_MAIL_TRANSPORT picks one for every
+ * How a mail leaves the platform. PC2_MAIL_TRANSPORT picks one for every
  * mail, the platform's and every store's (MailSettings). The safety checks run
  * before a transport is reached (OutboundMail); a transport only delivers.
  *

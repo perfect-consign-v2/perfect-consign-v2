@@ -576,8 +576,8 @@ final class MissedReportLinesTest extends TestCase
 
     public function testJobAttentionNamesEachTransportAndAFailedReportIsLogged(): void
     {
-        $saved = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=');
+        $saved = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=');
         try {
             $bucket = '';
             $left = [];
@@ -611,9 +611,9 @@ final class MissedReportLinesTest extends TestCase
             self::assertNotSame('', $open[1]['transport']);
         } finally {
             if (!is_string($saved) || $saved === '') {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $saved);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $saved);
             }
         }
 
@@ -805,7 +805,7 @@ final class MissedReportLinesTest extends TestCase
         );
         self::assertSame(MallDoor::JOURNAL, $correction->move('2026-11-20', MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON));
         self::assertSame(
-            ['2026-11-20', 'stall_booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)', [MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON, '2026-11-20']],
+            ['2026-11-20', 'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)', [MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON, '2026-11-20']],
             $asked,
         );
 

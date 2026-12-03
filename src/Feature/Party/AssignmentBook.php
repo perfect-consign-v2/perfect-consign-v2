@@ -132,7 +132,7 @@ final class AssignmentBook
      */
     public function earliestStart(string $today): string
     {
-        $rows = $this->statements->bound("SELECT to_char(stall_rent_period_start(?::date), 'YYYY-MM-DD') AS earliest", [$today]);
+        $rows = $this->statements->bound("SELECT to_char(rent_period_start(?::date), 'YYYY-MM-DD') AS earliest", [$today]);
 
         return RowValue::string($rows[0]['earliest'] ?? null);
     }
@@ -147,9 +147,9 @@ final class AssignmentBook
         $held = [];
         foreach (
             $this->statements->bound(
-                'SELECT id::text AS id, stall_rent_paid_ahead(id) AS held
+                'SELECT id::text AS id, rent_paid_ahead(id) AS held
                  FROM booth_assignments
-                 WHERE vendor_id = ?::uuid AND cancelled_on IS NULL AND stall_rent_paid_ahead(id) > 0',
+                 WHERE vendor_id = ?::uuid AND cancelled_on IS NULL AND rent_paid_ahead(id) > 0',
                 [$vendorId]
             ) as $row
         ) {
@@ -183,8 +183,8 @@ final class AssignmentBook
         }
         $sql = 'SELECT vendor.id AS vendor_id, vendor.code AS vendor_code, vendor.name AS vendor_name,
                        person.first_name, person.last_name,
-                       stall_party_primary_phone(vendor.party_id) AS phone,
-                       stall_party_primary_email(vendor.party_id) AS email,
+                       party_primary_phone(vendor.party_id) AS phone,
+                       party_primary_email(vendor.party_id) AS email,
                        physical.street AS address, physical.city, physical.state, physical.postal,
                        vendor.active,
                        assignment.id AS assignment_id, assignment.booth_id, booth.code AS booth_code,

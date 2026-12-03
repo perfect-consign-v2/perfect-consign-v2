@@ -1,5 +1,5 @@
 -- Proof for brands. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 
 BEGIN;
 
@@ -149,7 +149,7 @@ VALUES ('01900000-0000-7000-8000-000000000b05', 'Poster brand');
 DO $$
 BEGIN
     ALTER TABLE items DROP CONSTRAINT items_brand_id_fkey;
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     DELETE FROM brands WHERE id = '01900000-0000-7000-8000-000000000b05';
     IF EXISTS (
         SELECT 1 FROM brands WHERE id = '01900000-0000-7000-8000-000000000b05'
@@ -173,7 +173,7 @@ DECLARE
     kept_id uuid := '01900000-0000-7000-8000-0000000000c3';
     other_id uuid := '01900000-0000-7000-8000-0000000000c4';
 BEGIN
-    PERFORM stall_seed_vendor(vendor_id, 'brand-off', 'Ada', 'Off');
+    PERFORM seed_vendor(vendor_id, 'brand-off', 'Ada', 'Off');
     INSERT INTO brands (id, name) VALUES (kept_id, 'Kept');
     INSERT INTO brands (id, name) VALUES (other_id, 'Other brand');
     UPDATE mall SET use_brand = false;

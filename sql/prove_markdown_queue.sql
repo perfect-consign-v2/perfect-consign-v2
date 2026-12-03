@@ -3,7 +3,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO markdown_steps (id, days_on_floor, percent)
 VALUES ('01900000-0000-7000-8000-000000000c11', 30, 10);
@@ -41,7 +41,7 @@ DECLARE
     filed integer;
     proposal uuid;
 BEGIN
-    filed := public.stall_propose_markdowns(stall_business_date());
+    filed := public.propose_markdowns(business_date());
     IF filed IS DISTINCT FROM 1 THEN
         RAISE EXCEPTION 'a held piece was proposed';
     END IF;
@@ -50,7 +50,7 @@ BEGIN
     END IF;
     SELECT id INTO proposal FROM markdown_proposals WHERE item_id = '01900000-0000-7000-8000-0000000005a1';
     BEGIN
-        PERFORM public.stall_confirm_markdown(
+        PERFORM public.confirm_markdown(
             proposal,
             '00000000-0000-0000-0000-000000000000',
             'staff',
@@ -65,7 +65,7 @@ BEGIN
         END IF;
     END;
     BEGIN
-        PERFORM public.stall_confirm_markdown(
+        PERFORM public.confirm_markdown(
             proposal,
             '00000000-0000-0000-0000-000000000000',
             'staff',
@@ -87,7 +87,7 @@ BEGIN
         'hash-hash-hash-hash-hash',
         'cashier'
     );
-    PERFORM public.stall_confirm_markdown(
+    PERFORM public.confirm_markdown(
         proposal,
         '01900000-0000-7000-8000-00000000a011',
         'staff',

@@ -9,7 +9,7 @@ as_of: 2026-11-29
 
 ## As of
 
-2026-11-29 — The rent form's one-time key is the receipt's posting key, so the same form sent twice shows the first receipt and never takes the money again. 2026-11-27 — Rent posts on the stay through the database (`stall_post_rent_charge`, `stall_post_rent_payment`). A payment is split across stays, oldest first. 2026-11-18 — When more than one register is open and this session has not chosen one, a cash rent payment stays on the rent form and says Choose the active register.
+2026-11-29 — The rent form's one-time key is the receipt's posting key, so the same form sent twice shows the first receipt and never takes the money again. 2026-11-27 — Rent posts on the stay through the database (`post_rent_charge`, `post_rent_payment`). A payment is split across stays, oldest first. 2026-11-18 — When more than one register is open and this session has not chosen one, a cash rent payment stays on the rent form and says Choose the active register.
 
 ## In one sentence
 

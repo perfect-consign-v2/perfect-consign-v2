@@ -34,7 +34,7 @@ Closing a payout run, then writing a check, paying from the drawer, or paying fr
 - Two check disbursements cannot share a check number.
 - The Money record Void button refuses settlement and disbursement journals — use payout reverse, then re-pay if needed.
 
-Note: older Stall PLAN text described payout clearing payable and rent against cash in one step. Current mall rules use clawback apply, then settlement, then cash later.
+Note: older PLAN text described payout clearing payable and rent against cash in one step. Current mall rules use clawback apply, then settlement, then cash later.
 
 - Net first: before the owner can write off what a vendor owes, everything the store owes them must be paid or applied here. Each offset is its own journal.
 

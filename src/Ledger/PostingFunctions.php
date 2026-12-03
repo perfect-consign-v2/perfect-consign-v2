@@ -17,7 +17,19 @@ use PDOException;
  */
 class PostingFunctions
 {
-    private const CALL = '/^stall_[a-z_]+\((\?(::[a-z]+)?(, )?)*\)$/';
+    /** A call is one function name and bound placeholders: no user text, no nesting. */
+    private const CALL = '/^([a-z_]+)\((\?(::[a-z]+)?(, )?)*\)$/';
+
+    /**
+     * The store's posting functions, the only ones this door calls. Each is
+     * SECURITY DEFINER in the store's schema and granted to its poster role.
+     */
+    private const POSTING = [
+        'assign_booth', 'booth_correction', 'cancel_reservation', 'charge_rent', 'clawback_apply',
+        'clawback_reclass', 'move_to_unclaimed', 'post_booth_charge', 'post_booth_deposit', 'post_late_fees',
+        'post_missed_sale', 'post_rent_charge', 'post_rent_payment', 'recognize_rent_paid_in_advance',
+        'return_check', 'unclaimed_pay', 'unclaimed_remit', 'waive_late_fee', 'write_off', 'write_off_recover',
+    ];
 
     public function __construct(
         private readonly PDO $pdo,
@@ -77,7 +89,7 @@ class PostingFunctions
      */
     private function run(array $postingDates, string $call, array $values, ?callable $linked): mixed
     {
-        if (preg_match(self::CALL, $call) !== 1) {
+        if (preg_match(self::CALL, $call, $named) !== 1 || !in_array($named[1], self::POSTING, true)) {
             throw new DatabaseRefusal('that posting function is not one the books use');
         }
         $own = !$this->pdo->inTransaction();

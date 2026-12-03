@@ -23,12 +23,12 @@ final class VendorClawback
 
     public function openPayable(string $vendorId): int
     {
-        return $this->read('SELECT GREATEST(stall_vendor_open_payable(?::uuid), 0) AS total', $vendorId);
+        return $this->read('SELECT GREATEST(vendor_open_payable(?::uuid), 0) AS total', $vendorId);
     }
 
     public function openReceivable(string $vendorId): int
     {
-        return $this->read('SELECT GREATEST(stall_vendor_open_clawback(?::uuid), 0) AS total', $vendorId);
+        return $this->read('SELECT GREATEST(vendor_open_clawback(?::uuid), 0) AS total', $vendorId);
     }
 
     /**
@@ -39,7 +39,7 @@ final class VendorClawback
     {
         return $this->postings->postBatch(
             [$postingDate],
-            'stall_clawback_reclass(?::uuid, ?::date)',
+            'clawback_reclass(?::uuid, ?::date)',
             [$saleId, $postingDate]
         );
     }
@@ -50,13 +50,13 @@ final class VendorClawback
      */
     public function apply(string $vendorId, string $postingDate, string $runId): string
     {
-        if ($this->read('SELECT stall_clawback_due(?::uuid) AS total', $vendorId) < 1) {
+        if ($this->read('SELECT clawback_due(?::uuid) AS total', $vendorId) < 1) {
             return '';
         }
 
         return $this->postings->post(
             $postingDate,
-            'stall_clawback_apply(?::uuid, ?, ?::date)',
+            'clawback_apply(?::uuid, ?, ?::date)',
             [$vendorId, $runId, $postingDate]
         );
     }

@@ -31,7 +31,7 @@ final class BoothStayChoices
              JOIN booths AS booth ON booth.id = stay.booth_id
              JOIN vendors AS vendor ON vendor.id = stay.vendor_id
              WHERE stay.cancelled_on IS NULL
-               AND (stay.ends_on IS NULL OR stay.ends_on >= ?::date OR stall_assignment_open_rent(stay.id) > 0)
+               AND (stay.ends_on IS NULL OR stay.ends_on >= ?::date OR assignment_open_rent(stay.id) > 0)
              ORDER BY booth.code, stay.starts_on",
             [$today]
         ), null);

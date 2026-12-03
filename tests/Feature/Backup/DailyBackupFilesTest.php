@@ -162,7 +162,7 @@ final class DailyBackupFilesTest extends TestCase
             new DailyBackupFiles('');
             self::fail('an empty backup directory was accepted');
         } catch (BackupException $exception) {
-            self::assertSame('STALL_BACKUP_DIR must be outside the database volume', $exception->getMessage());
+            self::assertSame('PC2_BACKUP_DIR must be outside the database volume', $exception->getMessage());
         }
     }
 

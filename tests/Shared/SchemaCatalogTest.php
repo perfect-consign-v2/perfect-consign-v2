@@ -31,7 +31,7 @@ final class SchemaCatalogTest extends TestCase
         self::assertStringContainsString('mall_receipt_footer_chk', $mall);
         self::assertStringContainsString("E' \\t\\n\\r'", $mall);
         $rewritten = $catalog->rewrite(
-            "SELECT public.vendors FROM stall_poster WHERE search_path = 'public'",
+            "SELECT public.vendors FROM pc2_poster WHERE search_path = 'public'",
             'tenant_0123456789abcdef0123456789abcdef',
             'poster_0123456789abcdef0123456789abcdef'
         );
@@ -40,7 +40,7 @@ final class SchemaCatalogTest extends TestCase
         self::assertStringContainsString("'tenant_0123456789abcdef0123456789abcdef'", $rewritten);
         $objects = $catalog->baselineObjects();
         self::assertContains('journal_cash_tendered', $objects['tables']);
-        self::assertContains('stall_reverse_payout_run', $objects['routines']);
+        self::assertContains('reverse_payout_run', $objects['routines']);
         self::assertContains('schema_migrations', $objects['tables']);
         $attributes = $catalog->fileObjects('001_tenant.sql');
         self::assertContains('colors', $attributes['tables']);
@@ -82,7 +82,7 @@ final class SchemaCatalogTest extends TestCase
     {
         $catalog = new SchemaCatalog(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'sql');
         $this->expectException(InvalidArgumentException::class);
-        $catalog->rewrite('SELECT 1', 'public', 'stall_poster');
+        $catalog->rewrite('SELECT 1', 'public', 'pc2_poster');
     }
 
     public function testRewriteRefusesARoleThatIsNotAPoster(): void

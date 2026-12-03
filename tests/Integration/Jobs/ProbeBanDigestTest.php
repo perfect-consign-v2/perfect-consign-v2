@@ -25,8 +25,8 @@ final class ProbeBanDigestTest extends TestCase
     {
         ProbeMall::ensure(dirname(__DIR__, 3));
         $pdo = LocalAdmin::open()->pdo();
-        $previous = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ban-digest@example.test');
+        $previous = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ban-digest@example.test');
         $this->clear($pdo);
         try {
             $this->plant($pdo, self::INSIDE, 'scanner', '1 hour');
@@ -46,9 +46,9 @@ final class ProbeBanDigestTest extends TestCase
         } finally {
             $this->clear($pdo);
             if (is_string($previous)) {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL=' . $previous);
+                putenv('PC2_PLATFORM_ADMIN_EMAIL=' . $previous);
             } else {
-                putenv('STALL_PLATFORM_ADMIN_EMAIL');
+                putenv('PC2_PLATFORM_ADMIN_EMAIL');
             }
         }
     }

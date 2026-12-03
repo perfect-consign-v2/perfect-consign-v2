@@ -27,7 +27,7 @@ final class EmailChangeLetterTest extends TestCase
         $file = tempnam(sys_get_temp_dir(), 'email-change-');
         self::assertIsString($file);
         try {
-            $ready = TestEnv::with(['STALL_MAIL_FILE' => $file], function () use ($letters): bool {
+            $ready = TestEnv::with(['PC2_MAIL_FILE' => $file], function () use ($letters): bool {
                 $ready = $letters->ready($this->tenant());
                 $letters->send($this->tenant(), 'owner', 'old@example.test', 'new@example.test', 'https://example.test', str_repeat('t', 43));
 
@@ -62,7 +62,7 @@ final class EmailChangeLetterTest extends TestCase
         $letters = $this->letters($store);
 
         $ready = TestEnv::with(
-            ['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null],
+            ['PC2_MAIL_TRANSPORT' => null, 'PC2_MAIL_FILE' => null],
             fn (): bool => $letters->ready($this->tenant()),
         );
 
@@ -90,7 +90,7 @@ final class EmailChangeLetterTest extends TestCase
             '01900000-0000-7000-8000-0000000000c1',
             'demo',
             'tenant_00000000000000000000000000000000',
-            'stall_poster',
+            'pc2_poster',
             'Demo Mall',
         );
     }

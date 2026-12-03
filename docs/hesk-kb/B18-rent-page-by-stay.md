@@ -21,7 +21,7 @@ Opening Rent, choosing a month, pressing Charge.
 
 ## What the books / screens do
 
-- The database builds the list (`stall_rent_book`): one row per stay per rent period, plus empty booths that have an asking rate (shown as Empty).
+- The database builds the list (`rent_book`): one row per stay per rent period, plus empty booths that have an asking rate (shown as Empty).
 - Two vendors in one booth in the same month (one moved out, one moved in) are two rows, each with its own amount.
 - Each row shows the vendor, the amount (prorated in a move-in month), Charged or Charge $amount, and what is still open on that stay.
 - Charge is dated today when today is inside the month; otherwise on the later of the month start and the stay start.

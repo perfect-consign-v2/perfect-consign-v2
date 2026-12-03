@@ -27,28 +27,28 @@ final class DemoLoginEnsureBranchesTest extends TestCase
     public function testOwnerPasswordAndMallEmailAreRequired(): void
     {
         $demo = new DemoLoginEnsure();
-        $this->withEnv('STALL_OWNER_PASSWORD', null, function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_PASSWORD', null, function () use ($demo): void {
             try {
                 $this->invoke($demo, 'ownerPassword');
                 self::fail('a missing owner password was accepted');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_PASSWORD is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_PASSWORD is required', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_OWNER_EMAIL', null, function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', null, function () use ($demo): void {
             try {
                 $this->invoke($demo, 'mallOwnerEmail');
                 self::fail('a missing owner email was accepted');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_EMAIL is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_EMAIL is required', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'mallOwnerEmail');
                 self::fail('a bad owner email was accepted');
             } catch (InvalidArgumentException $error) {
-                self::assertSame('STALL_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
     }
@@ -56,19 +56,19 @@ final class DemoLoginEnsureBranchesTest extends TestCase
     public function testTheShopEmailCanBeTheDefaultABadAddressOrAlreadyTaken(): void
     {
         $demo = new DemoLoginEnsure();
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', null, function () use ($demo): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', null, function () use ($demo): void {
             $email = $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo(false));
             self::assertSame('desk@cedar-consign.test', $email);
         });
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo(false));
                 self::fail('a bad shop email was accepted');
             } catch (InvalidArgumentException $error) {
-                self::assertSame('STALL_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', 'taken@example.test', function () use ($demo): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', 'taken@example.test', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo('1'));
                 self::fail('a taken shop email was accepted');

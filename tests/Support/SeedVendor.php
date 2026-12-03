@@ -23,7 +23,7 @@ final class SeedVendor
     ): void {
         $exempt = $taxExempt ? 'true' : 'false';
         $statements->change(
-            "SELECT stall_seed_vendor(
+            "SELECT seed_vendor(
                 ?::uuid, ?::text, ?::text, ?::text, NULL::integer, {$exempt}::boolean, ?::text, ?::text
              )",
             [$id, $code, $first, $last, $taxExemptNumber, $email]
@@ -52,7 +52,7 @@ final class SeedVendor
         string $last,
     ): void {
         $statement = $pdo->prepare(
-            'SELECT stall_seed_vendor(
+            'SELECT seed_vendor(
                 ?::uuid, ?::text, ?::text, ?::text, NULL::integer, false, NULL::text, NULL::text
              )'
         );

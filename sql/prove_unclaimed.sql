@@ -41,8 +41,8 @@ BEGIN
     VALUES ('01900000-0000-7000-8000-00000000ec01', mall_id, 'owner', 'hash');
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ec11', 'lost', 'Lou', 'Lost');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000ec12', 'none', 'Nan', 'None');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ec11', 'lost', 'Lou', 'Lost');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000ec12', 'none', 'Nan', 'None');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES ('01900000-0000-7000-8000-00000000ec51', 'LOU-1', '01900000-0000-7000-8000-00000000ec11', 'Lou lamp', 9000, 'BC-LOU-1', DATE '2026-06-01', 0, 1);
@@ -79,9 +79,9 @@ BEGIN
     PERFORM pg_temp.refused('ALTER TABLE unclaimed_events DISABLE TRIGGER unclaimed_events_append_only_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('TRUNCATE unclaimed_events CASCADE', '25006', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_assert_unclaimed() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
+        'CREATE OR REPLACE FUNCTION assert_unclaimed() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
         '25006', 'a guard function cannot be replaced');
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     PERFORM pg_temp.refused(
         'INSERT INTO unclaimed_events (journal_id, vendor_id, kind, reason, owner_account, owner_username) '
         || 'VALUES (''01900000-0000-7000-8000-00000000ec61'', ''01900000-0000-7000-8000-00000000ec11'', ''move'', ''x'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
@@ -92,16 +92,16 @@ END $$;
 -- Owner only; a reason; something owed; and only after the dormancy days.
 DO $$
 BEGIN
-    PERFORM pg_temp.refused('SELECT stall_move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', ''No reply'', ''01900000-0000-7000-8000-00000000ec02'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', ''No reply'', ''01900000-0000-7000-8000-00000000ec02'', ''owner'')',
         '42501', 'Only the owner can do that.');
-    PERFORM pg_temp.refused('SELECT stall_move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', '' '', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', '' '', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'Say why the store cannot pay them.');
-    PERFORM pg_temp.refused('SELECT stall_move_to_unclaimed(''01900000-0000-7000-8000-00000000ec12'', ''No reply'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT move_to_unclaimed(''01900000-0000-7000-8000-00000000ec12'', ''No reply'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'The store owes Nan None nothing.');
     IF (SELECT unclaimed_dormancy_days FROM mall) <> 1095 THEN
         RAISE EXCEPTION 'the default dormancy is not three years';
     END IF;
-    PERFORM pg_temp.refused('SELECT stall_move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', ''No reply'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', ''No reply'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'What the store owes Lou Lost can be moved to unclaimed money from ' || to_char(DATE '2026-06-02' + 1095, 'MM-DD-YYYY') || '.');
     PERFORM pg_temp.refused('UPDATE mall SET unclaimed_dormancy_days = 3651', '23514', 'mall_unclaimed_dormancy_days_chk');
 END $$;
@@ -113,15 +113,15 @@ DECLARE
     moved uuid;
 BEGIN
     UPDATE mall SET unclaimed_dormancy_days = 30;
-    SET LOCAL ROLE stall_poster;
-    moved := stall_move_to_unclaimed('01900000-0000-7000-8000-00000000ec11', 'Checks never cashed, no reply', '01900000-0000-7000-8000-00000000ec01', 'owner');
+    SET LOCAL ROLE pc2_poster;
+    moved := move_to_unclaimed('01900000-0000-7000-8000-00000000ec11', 'Checks never cashed, no reply', '01900000-0000-7000-8000-00000000ec01', 'owner');
     RESET ROLE;
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_open_payable('01900000-0000-7000-8000-00000000ec11') <> 0
-       OR stall_vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 9000
+    IF vendor_open_payable('01900000-0000-7000-8000-00000000ec11') <> 0
+       OR vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 9000
        OR (SELECT posting_key FROM journals WHERE id = moved) <> 'payable_to_unclaimed:01900000-0000-7000-8000-00000000ec11:0'
-       OR (SELECT posting_date FROM journals WHERE id = moved) <> stall_business_date() THEN
+       OR (SELECT posting_date FROM journals WHERE id = moved) <> business_date() THEN
         RAISE EXCEPTION 'the move to unclaimed money is wrong';
     END IF;
     UPDATE vendors SET active = false WHERE id = '01900000-0000-7000-8000-00000000ec11';
@@ -137,8 +137,8 @@ BEGIN
            FROM undo CROSS JOIN journal_lines AS line WHERE line.journal_id = '%1$s'$q$, moved),
         '23514', 'unclaimed money is not voided');
     PERFORM pg_temp.refused(
-        $q$SELECT stall_post_lines('unclaimed_payout:01900000-0000-7000-8000-00000000ec11:0', stall_business_date(), 'unclaimed_payout', '01900000-0000-7000-8000-00000000ec11', 'Around',
-            jsonb_build_array(stall_line('unclaimed_property_payable', 100, 0, 'vendor', '01900000-0000-7000-8000-00000000ec11'), stall_line('bank', 0, 100)))$q$,
+        $q$SELECT post_lines('unclaimed_payout:01900000-0000-7000-8000-00000000ec11:0', business_date(), 'unclaimed_payout', '01900000-0000-7000-8000-00000000ec11', 'Around',
+            jsonb_build_array(posting_line('unclaimed_property_payable', 100, 0, 'vendor', '01900000-0000-7000-8000-00000000ec11'), posting_line('bank', 0, 100)))$q$,
         '23514', 'unclaimed money moves only through the owner''s unclaimed money steps');
     PERFORM pg_temp.refused('UPDATE unclaimed_events SET reason = ''Changed''', '23514', 'an unclaimed money record is history and cannot change');
 END $$;
@@ -149,36 +149,36 @@ DO $$
 DECLARE
     cash uuid;
 BEGIN
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''check'', '''', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''check'', '''', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'Enter the check number.');
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''gold'', NULL, ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''gold'', NULL, ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'Choose how they are paid.');
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 9001, ''check'', ''1001'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 9001, ''check'', ''1001'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'The store holds $90.00 for them.');
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''check'', ''1001'', ''01900000-0000-7000-8000-00000000ec02'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 3000, ''check'', ''1001'', ''01900000-0000-7000-8000-00000000ec02'', ''owner'')',
         '42501', 'Only the owner can do that.');
-    PERFORM stall_unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 3000, 'check', '1001', '01900000-0000-7000-8000-00000000ec01', 'owner');
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 2000, ''cash'', NULL, ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 3000, 'check', '1001', '01900000-0000-7000-8000-00000000ec01', 'owner');
+    PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 2000, ''cash'', NULL, ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'a drawer journal needs an open register');
-    cash := stall_unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 2000, 'cash', NULL, '01900000-0000-7000-8000-00000000ec01', 'owner');
+    cash := unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 2000, 'cash', NULL, '01900000-0000-7000-8000-00000000ec01', 'owner');
     INSERT INTO register_session_posts (session_id, journal_id) VALUES ('01900000-0000-7000-8000-00000000ec22', cash);
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 4000 THEN
+    IF vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 4000 THEN
         RAISE EXCEPTION 'the payouts did not come off what is held';
     END IF;
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_remit(''01900000-0000-7000-8000-00000000ec11'', 4000, '' '', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_remit(''01900000-0000-7000-8000-00000000ec11'', 4000, '' '', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'Enter the state''s report number.');
-    PERFORM pg_temp.refused('SELECT stall_unclaimed_remit(''01900000-0000-7000-8000-00000000ec11'', 4001, ''CA-2027-118'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
+    PERFORM pg_temp.refused('SELECT unclaimed_remit(''01900000-0000-7000-8000-00000000ec11'', 4001, ''CA-2027-118'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'The store holds $40.00 for them.');
-    PERFORM stall_unclaimed_remit('01900000-0000-7000-8000-00000000ec11', 4000, 'CA-2027-118', '01900000-0000-7000-8000-00000000ec01', 'owner');
+    PERFORM unclaimed_remit('01900000-0000-7000-8000-00000000ec11', 4000, 'CA-2027-118', '01900000-0000-7000-8000-00000000ec01', 'owner');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    IF stall_vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 0 THEN
+    IF vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 0 THEN
         RAISE EXCEPTION 'the remittance did not empty what is held';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_unclaimed_balances(stall_business_date())
+        SELECT 1 FROM unclaimed_balances(business_date())
         WHERE vendor = 'Lou Lost' AND moved_minor = 9000 AND paid_minor = 5000 AND remitted_minor = 4000
           AND held_minor = 0 AND days_held = 0 AND remitted_refs = 'CA-2027-118'
     ) THEN

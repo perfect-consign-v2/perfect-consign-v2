@@ -66,7 +66,7 @@ final class MissedAdminLinesTest extends TestCase
             new AdminPath('/admin');
             self::fail('the public admin path was accepted');
         } catch (RuntimeException $error) {
-            self::assertSame('STALL_ADMIN_PATH is not a private admin path', $error->getMessage());
+            self::assertSame('PC2_ADMIN_PATH is not a private admin path', $error->getMessage());
         }
         $path = new AdminPath(AdminDoor::prefix());
         try {
@@ -75,18 +75,18 @@ final class MissedAdminLinesTest extends TestCase
         } catch (RuntimeException $error) {
             self::assertSame('admin link is not a path', $error->getMessage());
         }
-        $saved = getenv('STALL_ADMIN_PATH');
-        putenv('STALL_ADMIN_PATH');
+        $saved = getenv('PC2_ADMIN_PATH');
+        putenv('PC2_ADMIN_PATH');
         try {
             AdminPath::fromEnv();
             self::fail('an empty admin path was accepted');
         } catch (RuntimeException $error) {
-            self::assertSame('STALL_ADMIN_PATH is not set', $error->getMessage());
+            self::assertSame('PC2_ADMIN_PATH is not set', $error->getMessage());
         } finally {
             if ($saved === false) {
-                putenv('STALL_ADMIN_PATH');
+                putenv('PC2_ADMIN_PATH');
             } else {
-                putenv('STALL_ADMIN_PATH=' . $saved);
+                putenv('PC2_ADMIN_PATH=' . $saved);
             }
         }
 
@@ -354,28 +354,28 @@ final class MissedAdminLinesTest extends TestCase
 
     private function refuseSeals(): void
     {
-        $saved = getenv('STALL_ADMIN_MFA_KEY');
+        $saved = getenv('PC2_ADMIN_MFA_KEY');
         $long = 'v1:' . sodium_bin2base64(str_repeat('a', SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + 1), SODIUM_BASE64_VARIANT_ORIGINAL);
         $cases = [
             ['v1:nope', 'the authenticator secret is not sealed', null],
             ['v1:!!!', 'the authenticator secret is not sealed', null],
             ['v1:' . sodium_bin2base64('a', SODIUM_BASE64_VARIANT_ORIGINAL), 'the authenticator secret is not sealed', null],
-            [$long, 'STALL_ADMIN_MFA_KEY is required', ''],
-            [$long, 'STALL_ADMIN_MFA_KEY is not a secret-box key', '!!!'],
-            [$long, 'STALL_ADMIN_MFA_KEY is not a secret-box key', sodium_bin2base64('abcd', SODIUM_BASE64_VARIANT_ORIGINAL)],
+            [$long, 'PC2_ADMIN_MFA_KEY is required', ''],
+            [$long, 'PC2_ADMIN_MFA_KEY is not a secret-box key', '!!!'],
+            [$long, 'PC2_ADMIN_MFA_KEY is not a secret-box key', sodium_bin2base64('abcd', SODIUM_BASE64_VARIANT_ORIGINAL)],
         ];
         try {
             foreach ($cases as [$stored, $message, $key]) {
                 if ($key === null) {
                     if ($saved === false) {
-                        putenv('STALL_ADMIN_MFA_KEY');
+                        putenv('PC2_ADMIN_MFA_KEY');
                     } else {
-                        putenv('STALL_ADMIN_MFA_KEY=' . $saved);
+                        putenv('PC2_ADMIN_MFA_KEY=' . $saved);
                     }
                 } elseif ($key === '') {
-                    putenv('STALL_ADMIN_MFA_KEY');
+                    putenv('PC2_ADMIN_MFA_KEY');
                 } else {
-                    putenv('STALL_ADMIN_MFA_KEY=' . $key);
+                    putenv('PC2_ADMIN_MFA_KEY=' . $key);
                 }
                 try {
                     AdminMfaSeal::open($stored);
@@ -392,9 +392,9 @@ final class MissedAdminLinesTest extends TestCase
             }
         } finally {
             if ($saved === false) {
-                putenv('STALL_ADMIN_MFA_KEY');
+                putenv('PC2_ADMIN_MFA_KEY');
             } else {
-                putenv('STALL_ADMIN_MFA_KEY=' . $saved);
+                putenv('PC2_ADMIN_MFA_KEY=' . $saved);
             }
         }
     }
@@ -410,13 +410,13 @@ final class MissedAdminLinesTest extends TestCase
         $short = tempnam(sys_get_temp_dir(), 'mfa');
         self::assertIsString($short);
         try {
-            $written = file_put_contents($short, "STALL_ADMIN_MFA_KEY=YQ==\n");
+            $written = file_put_contents($short, "PC2_ADMIN_MFA_KEY=YQ==\n");
             self::assertNotFalse($written);
             try {
                 AdminMfaKeyFile::present($short, 0);
                 self::fail('a short key was kept');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_ADMIN_MFA_KEY is not a secret-box key', $error->getMessage());
+                self::assertSame('PC2_ADMIN_MFA_KEY is not a secret-box key', $error->getMessage());
             }
         } finally {
             if (is_file($short)) {

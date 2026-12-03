@@ -314,13 +314,13 @@ final class ListedLineCoverageTest extends TestCase
 
             public function bound(string $sql, array $params): array
             {
-                if (str_contains($sql, 'stall_override_attempts')) {
+                if (str_contains($sql, 'override_attempts')) {
                     return [['attempts' => 0]];
                 }
-                if (str_contains($sql, 'stall_sign_off_needed(')) {
+                if (str_contains($sql, 'sign_off_needed(')) {
                     return [['needed' => 'true']];
                 }
-                if (str_contains($sql, 'stall_sign_off(')) {
+                if (str_contains($sql, 'sign_off(')) {
                     throw new DatabaseRefusal('that amount is above the ceiling');
                 }
                 if (str_contains($sql, 'FROM staff')) {
@@ -578,7 +578,7 @@ final class ListedLineCoverageTest extends TestCase
             new AdminPath(\PerfectConsign\Tests\Support\AdminDoor::prefix()),
         );
         $row = ['id' => self::ACCOUNT, 'email' => 'admin@example.test', 'hash' => 'hash'];
-        $this->withEnv(['STALL_MAIL_FILE' => null, 'STALL_MAIL_TRANSPORT' => null, 'STALL_SMTP_HOST' => null], function () use ($mail, $row): void {
+        $this->withEnv(['PC2_MAIL_FILE' => null, 'PC2_MAIL_TRANSPORT' => null, 'PC2_SMTP_HOST' => null], function () use ($mail, $row): void {
             try {
                 $mail->send($row, 'https://admin.example.test');
                 self::fail('a cold mailbox sent mail');
@@ -586,7 +586,7 @@ final class ListedLineCoverageTest extends TestCase
                 self::assertSame('the reset email could not be sent', $error->getMessage());
             }
         });
-        $this->withEnv(['STALL_MAIL_FILE' => sys_get_temp_dir()], function () use ($mail, $row): void {
+        $this->withEnv(['PC2_MAIL_FILE' => sys_get_temp_dir()], function () use ($mail, $row): void {
             try {
                 $mail->send($row, 'https://admin.example.test');
                 self::fail('a directory accepted the reset letter');
@@ -732,8 +732,8 @@ final class ListedLineCoverageTest extends TestCase
 
     public function testLocalAdminRefusesANonLocalPortBeforeItConnects(): void
     {
-        $this->withEnv(['STALL_DB_PORT' => '1'], function (): void {
-            if (getenv('STALL_DB_PORT') !== '1') {
+        $this->withEnv(['PC2_DB_PORT' => '1'], function (): void {
+            if (getenv('PC2_DB_PORT') !== '1') {
                 self::fail('refusing to open the local admin while the port is still 5436');
             }
             try {
@@ -1218,7 +1218,7 @@ final class ListedLineCoverageTest extends TestCase
                 new \PerfectConsign\Feature\Backup\DailyBackupFiles($root);
                 self::fail('a web-tree backup directory was accepted');
             } catch (\PerfectConsign\Feature\Backup\BackupException $error) {
-                self::assertSame('STALL_BACKUP_DIR must be outside the web tree', $error->getMessage());
+                self::assertSame('PC2_BACKUP_DIR must be outside the web tree', $error->getMessage());
             }
         }
         $daily = new \PerfectConsign\Feature\Backup\DailyBackupFiles($dir);
@@ -1267,9 +1267,9 @@ final class ListedLineCoverageTest extends TestCase
         } catch (\PerfectConsign\Feature\Backup\BackupException) {
         }
 
-        $connection = new \PerfectConsign\Feature\Backup\BackupConnection('127.0.0.1', '1', 'consign', 'stall', 'secret');
+        $connection = new \PerfectConsign\Feature\Backup\BackupConnection('127.0.0.1', '1', 'consign', 'pc2', 'secret');
         $tools = new \PerfectConsign\Feature\Backup\PostgresTools(new \PerfectConsign\Feature\Backup\CommandProcess($logger));
-        $this->withEnv(['STALL_PG_DUMP' => 'docker:box'], function () use ($tools, $connection, $dir): void {
+        $this->withEnv(['PC2_PG_DUMP' => 'docker:box'], function () use ($tools, $connection, $dir): void {
             $command = new ReflectionMethod($tools, 'command');
             try {
                 $command->invoke($tools, 'pg_dump', $connection, [], null);
@@ -1342,8 +1342,8 @@ final class ListedLineCoverageTest extends TestCase
             self::assertSame('The backup could not be read.', $error->getMessage());
         }
 
-        $this->withEnv(['STALL_DB_PORT' => '1'], function (): void {
-            if (getenv('STALL_DB_PORT') !== '1') {
+        $this->withEnv(['PC2_DB_PORT' => '1'], function (): void {
+            if (getenv('PC2_DB_PORT') !== '1') {
                 self::fail('refusing to exercise reset while the database port is still 5436');
             }
             $pdo = new ScriptPdo();
@@ -1387,7 +1387,7 @@ final class ListedLineCoverageTest extends TestCase
                 new \PerfectConsign\Feature\Backup\DailyBackupFiles($alias);
                 self::fail('a junction into the database volume was accepted');
             } catch (\PerfectConsign\Feature\Backup\BackupException $error) {
-                self::assertSame('STALL_BACKUP_DIR must be outside the database volume', $error->getMessage());
+                self::assertSame('PC2_BACKUP_DIR must be outside the database volume', $error->getMessage());
             }
             $linked = $dir . DIRECTORY_SEPARATOR . 'schema-link.sql';
             if (symlink($schema, $linked)) {
@@ -1633,10 +1633,10 @@ final class ListedLineCoverageTest extends TestCase
         self::assertFileDoesNotExist($file);
 
         $tools = new \PerfectConsign\Feature\Backup\PostgresTools(new \PerfectConsign\Feature\Backup\CommandProcess(new NullLogger()));
-        $connection = new \PerfectConsign\Feature\Backup\BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret');
+        $connection = new \PerfectConsign\Feature\Backup\BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret');
         $envFile = new ReflectionMethod($tools, 'dockerEnvFile');
         $remove = new ReflectionMethod($tools, 'removeEnvFile');
-        $this->withEnv(['STALL_PG_DUMP' => 'docker:pg'], function () use ($tools, $connection, $envFile, $remove): void {
+        $this->withEnv(['PC2_PG_DUMP' => 'docker:pg'], function () use ($tools, $connection, $envFile, $remove): void {
             foreach (['temp' => 'could not create the database password file', 'chmod' => 'could not protect the database password file', 'write' => 'could not write the database password file'] as $step => $message) {
                 $tools->failPasswordFile($step);
                 try {
@@ -1662,8 +1662,8 @@ final class ListedLineCoverageTest extends TestCase
             }
         });
 
-        $port = getenv('STALL_DB_PORT');
-        putenv('STALL_DB_PORT=1');
+        $port = getenv('PC2_DB_PORT');
+        putenv('PC2_DB_PORT=1');
         try {
             (new \PerfectConsign\Feature\Dev\DemoLoginEnsure())->ensure();
             self::fail('a non-local database was opened');
@@ -1671,9 +1671,9 @@ final class ListedLineCoverageTest extends TestCase
             self::assertSame('test data reset is only allowed on the local consign database', $error->getMessage());
         } finally {
             if ($port === false) {
-                putenv('STALL_DB_PORT');
+                putenv('PC2_DB_PORT');
             } else {
-                putenv('STALL_DB_PORT=' . $port);
+                putenv('PC2_DB_PORT=' . $port);
             }
         }
     }

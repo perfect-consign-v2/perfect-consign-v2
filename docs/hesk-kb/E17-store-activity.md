@@ -34,7 +34,7 @@ Someone changes the store while signed in: a sale is paid, voided, or returned, 
 - `/{slug}/activity.csv` downloads the date, person, and action. It does not download one page. A cursor on the file is refused and no file is sent. More than 5,000 matches is refused with "Narrow the dates." No partial file is sent.
 - Older rows with no account show as not recorded. There is no backfill and no system user.
 - Nightly jobs (late fees, markdown proposals, mail) are not people. Their money stays on the journal.
-- Operator audit (`STALL_ADMIN_PATH` audit page) is operator actions: enter-as, wipe, signup, and the rest of `platform.admin_audit`. Its heading is Operator audit.
+- Operator audit (`PC2_ADMIN_PATH` audit page) is operator actions: enter-as, wipe, signup, and the rest of `platform.admin_audit`. Its heading is Operator audit.
 - Setting a vendor's portal sign-in writes one `vendor.sign_in` row for that vendor. A vendor edit, including its payout mode, is one `vendor.edit` row.
 - Demo seeds act as the owner row that seed just created.
 

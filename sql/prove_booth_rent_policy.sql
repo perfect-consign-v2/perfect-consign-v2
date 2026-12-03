@@ -6,7 +6,7 @@ BEGIN;
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000b901', 'B9', 'Policy booth');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000b902', 'b9', 'Rae', 'Policy');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000b902', 'b9', 'Rae', 'Policy');
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on)
 VALUES (
@@ -54,10 +54,10 @@ END $$;
 
 DO $$
 BEGIN
-    IF stall_rent_period_start('2096-03-20') <> DATE '2096-03-01' THEN
+    IF rent_period_start('2096-03-20') <> DATE '2096-03-01' THEN
         RAISE EXCEPTION 'day 1 period did not start on the first';
     END IF;
-    IF stall_rent_charge_suffix(stall_rent_period_start('2096-03-20')) <> '2096-03' THEN
+    IF rent_charge_suffix(rent_period_start('2096-03-20')) <> '2096-03' THEN
         RAISE EXCEPTION 'day 1 charge key did not stay YYYY-MM';
     END IF;
 END $$;
@@ -166,13 +166,13 @@ UPDATE mall SET booth_rentals_enabled = true, rent_cycle_day = 15;
 
 DO $$
 BEGIN
-    IF stall_rent_period_start('2096-03-20') <> DATE '2096-03-15' THEN
+    IF rent_period_start('2096-03-20') <> DATE '2096-03-15' THEN
         RAISE EXCEPTION 'day 15 period did not start on the 15th';
     END IF;
-    IF stall_rent_period_end(DATE '2096-03-15') <> DATE '2096-04-14' THEN
+    IF rent_period_end(DATE '2096-03-15') <> DATE '2096-04-14' THEN
         RAISE EXCEPTION 'day 15 period did not end on the 14th';
     END IF;
-    IF stall_rent_charge_suffix(DATE '2096-03-15') <> '2096-03-15' THEN
+    IF rent_charge_suffix(DATE '2096-03-15') <> '2096-03-15' THEN
         RAISE EXCEPTION 'day 15 charge key did not use the period start';
     END IF;
 END $$;

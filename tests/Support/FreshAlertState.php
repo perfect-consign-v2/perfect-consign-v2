@@ -22,7 +22,7 @@ final class FreshAlertState implements Extension
         $facade->registerSubscriber(new class implements PreparedSubscriber {
             public function notify(Prepared $event): void
             {
-                $directory = getenv('STALL_ALERT_DIR');
+                $directory = getenv('PC2_ALERT_DIR');
                 if (!is_string($directory) || $directory === '' || !is_dir($directory)) {
                     return;
                 }

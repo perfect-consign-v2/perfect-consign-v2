@@ -5,7 +5,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2000);
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2000);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity, commission_bps)
 VALUES (
@@ -67,7 +67,7 @@ DECLARE
     posted bigint;
     again bigint;
 BEGIN
-    SELECT public.stall_mint_register_snaps(
+    SELECT public.mint_register_snaps(
         '01900000-0000-7000-8000-000000000d22',
         '01900000-0000-7000-8000-00000000c101'
     ) INTO minted;
@@ -84,7 +84,7 @@ BEGIN
     IF (SELECT tax_minor FROM register_snaps WHERE posting_key = minted) IS DISTINCT FROM 0 THEN
         RAISE EXCEPTION 'mint did not freeze tax';
     END IF;
-    posted := public.stall_sync_snap(minted);
+    posted := public.sync_snap(minted);
     IF posted IS NULL OR (SELECT journal_no FROM register_snaps WHERE posting_key = minted) IS DISTINCT FROM posted THEN
         RAISE EXCEPTION 'the snap did not keep its receipt number';
     END IF;
@@ -97,7 +97,7 @@ BEGIN
     IF (SELECT posting_date FROM journals WHERE posting_key = minted) IS DISTINCT FROM (SELECT business_date FROM register_snaps WHERE posting_key = minted) THEN
         RAISE EXCEPTION 'the snap did not post on its business date';
     END IF;
-    again := public.stall_sync_snap(minted);
+    again := public.sync_snap(minted);
     IF again IS DISTINCT FROM posted OR (SELECT count(*) FROM journals WHERE posting_key = minted) IS DISTINCT FROM 1 THEN
         RAISE EXCEPTION 'a retry created a second journal';
     END IF;
@@ -178,49 +178,49 @@ INSERT INTO register_snaps (
 
 DO $$
 BEGIN
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a102') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a102') IS NOT NULL THEN
         RAISE EXCEPTION 'the last unit posted twice';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a102') IS DISTINCT FROM 'the ticket was paid or changed at the till' THEN
         RAISE EXCEPTION 'the second snap was not refused';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a106') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a106') IS NOT NULL THEN
         RAISE EXCEPTION 'a snap above the on-hand quantity posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a106') IS DISTINCT FROM 'there are not enough on hand' THEN
         RAISE EXCEPTION 'the short quantity was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a107') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a107') IS NOT NULL THEN
         RAISE EXCEPTION 'a snap without a ticket posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a107') IS DISTINCT FROM 'a snap needs its ticket' THEN
         RAISE EXCEPTION 'the missing ticket was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a108') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a108') IS NOT NULL THEN
         RAISE EXCEPTION 'a snap on a parked ticket posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a108') IS DISTINCT FROM 'the ticket was paid or changed at the till' THEN
         RAISE EXCEPTION 'the parked ticket was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a109') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a109') IS NOT NULL THEN
         RAISE EXCEPTION 'a snap on a ticket with a card tender posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a109') IS DISTINCT FROM 'a ticket with another tender is paid at the till' THEN
         RAISE EXCEPTION 'the held tender was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a103') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a103') IS NOT NULL THEN
         RAISE EXCEPTION 'a closed period posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a103') IS DISTINCT FROM 'a closed period refuses a new journal' THEN
         RAISE EXCEPTION 'the closed period was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a104') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a104') IS NOT NULL THEN
         RAISE EXCEPTION 'a missing item posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a104') IS DISTINCT FROM 'a sale line needs an item' THEN
         RAISE EXCEPTION 'the missing item was not named';
     END IF;
-    IF public.stall_sync_snap('01900000-0000-7000-8000-00000000a105') IS NOT NULL THEN
+    IF public.sync_snap('01900000-0000-7000-8000-00000000a105') IS NOT NULL THEN
         RAISE EXCEPTION 'a closed drawer posted';
     END IF;
     IF (SELECT refusal FROM register_snaps WHERE posting_key = '01900000-0000-7000-8000-00000000a105') IS DISTINCT FROM 'a register session is required' THEN
@@ -230,7 +230,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         INSERT INTO register_snaps (
             posting_key, session_id, business_date, item_id, price_minor, tax_minor, commission_minor, quantity

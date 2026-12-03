@@ -5,60 +5,60 @@ SET check_function_bodies = false;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') THEN
-        CREATE ROLE stall_app NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app') THEN
+        CREATE ROLE pc2_app NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
 END $$;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_backup') THEN
-        CREATE ROLE stall_backup NOINHERIT LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_backup') THEN
+        CREATE ROLE pc2_backup NOINHERIT LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
 END $$;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_worker') THEN
-        CREATE ROLE stall_worker NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_worker') THEN
+        CREATE ROLE pc2_worker NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
 END $$;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_vendor') THEN
-        CREATE ROLE stall_vendor NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_vendor') THEN
+        CREATE ROLE pc2_vendor NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
 END $$;
 
 DO $$
 BEGIN
-    EXECUTE format('GRANT CONNECT ON DATABASE %I TO stall_backup', current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO pc2_backup', current_database());
 END $$;
 
 DO $$
 BEGIN
-    EXECUTE format('GRANT CONNECT ON DATABASE %I TO stall_worker', current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO pc2_worker', current_database());
 END $$;
 
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') THEN
-        GRANT stall_vendor TO stall_app;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app') THEN
+        GRANT pc2_vendor TO pc2_app;
     END IF;
-    EXECUTE format('GRANT stall_vendor TO %I', current_user);
+    EXECUTE format('GRANT pc2_vendor TO %I', current_user);
 END $$;
 
 -- Shared role for consignor magic-link entry (not the mall poster).
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_vendor_entry') THEN
-        CREATE ROLE stall_vendor_entry NOLOGIN;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_vendor_entry') THEN
+        CREATE ROLE pc2_vendor_entry NOLOGIN;
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') THEN
-        GRANT stall_vendor_entry TO stall_app;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app') THEN
+        GRANT pc2_vendor_entry TO pc2_app;
     END IF;
-    EXECUTE format('GRANT stall_vendor_entry TO %I', current_user);
+    EXECUTE format('GRANT pc2_vendor_entry TO %I', current_user);
 END $$;
 
 -- Store signups
@@ -66,24 +66,24 @@ END $$;
 -- A public signup writes one pending row and nothing else: no store, no owner,
 -- no sign-in directory entry, no reserved address. The store is built only
 -- after the owner opens the emailed link, and it is built by the worker as
--- stall_provisioner, which is not a superuser. The web request never holds
+-- pc2_provisioner, which is not a superuser. The web request never holds
 -- the superuser password.
 --
 -- platform.signup_rules holds the limits. A one-time proof-of-work challenge
 -- makes each request cost the sender about a second of work.
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_provisioner') THEN
-        CREATE ROLE stall_provisioner NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_provisioner') THEN
+        CREATE ROLE pc2_provisioner NOINHERIT NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
     END IF;
-    ALTER ROLE stall_provisioner NOCREATEROLE;
-    EXECUTE format('GRANT CREATE ON DATABASE %I TO stall_provisioner', current_database());
+    ALTER ROLE pc2_provisioner NOCREATEROLE;
+    EXECUTE format('GRANT CREATE ON DATABASE %I TO pc2_provisioner', current_database());
 END;
 $$;
 
--- The worker builds a store under SET ROLE stall_provisioner. It does not
+-- The worker builds a store under SET ROLE pc2_provisioner. It does not
 -- inherit the role's rights for anything else it runs.
-GRANT stall_provisioner TO stall_worker WITH INHERIT FALSE, SET TRUE;
+GRANT pc2_provisioner TO pc2_worker WITH INHERIT FALSE, SET TRUE;
 CREATE SCHEMA extensions;
 
 CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
@@ -331,11 +331,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper) THEN
         EXECUTE format('GRANT %I TO %I WITH INHERIT FALSE, SET TRUE', poster, current_user);
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_app') THEN
-        EXECUTE format('GRANT %I TO stall_app', poster);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_app') THEN
+        EXECUTE format('GRANT %I TO pc2_app', poster);
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stall_worker') THEN
-        EXECUTE format('GRANT %I TO stall_worker', poster);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pc2_worker') THEN
+        EXECUTE format('GRANT %I TO pc2_worker', poster);
     END IF;
 END;
 $_$;
@@ -761,7 +761,7 @@ BEGIN
         END IF;
         RETURN found;
     ELSIF poster IS NULL OR poster = '' THEN
-        IF session_user = 'stall_worker'
+        IF session_user = 'pc2_worker'
             OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = session_user AND rolsuper) THEN
             RETURN NULL;
         END IF;
@@ -854,9 +854,9 @@ BEGIN
     EXECUTE p_sql;
     EXECUTE format('INSERT INTO %I.schema_migrations (filename, checksum) VALUES ($1, $2)', p_schema)
         USING p_file, p_checksum;
-    EXECUTE format('GRANT USAGE ON SCHEMA %I TO stall_backup', p_schema);
-    EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO stall_backup', p_schema);
-    EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %I TO stall_backup', p_schema);
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO pc2_backup', p_schema);
+    EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO pc2_backup', p_schema);
+    EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %I TO pc2_backup', p_schema);
     IF lent THEN
         EXECUTE format('REVOKE %I FROM %I', keeper, creator);
     END IF;
@@ -1895,7 +1895,7 @@ DECLARE
     old_body text;
     header text;
     kept text[];
-    migration text := COALESCE(current_setting('stall.migration', true), '');
+    migration text := COALESCE(current_setting('pc2.migration', true), '');
 BEGIN
     IF migration !~ '^[0-9]{3}_[a-z0-9_]+\.sql$' THEN
         RAISE EXCEPTION 'a guarded function changes only inside a migration'
@@ -2199,10 +2199,10 @@ BEGIN
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', routine, poster);
     END LOOP;
     EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM PUBLIC', p_schema);
-    EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM stall_backup', p_schema);
+    EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM pc2_backup', p_schema);
     EXECUTE format('REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA %I FROM %I', p_schema, poster);
     EXECUTE format(
-        'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA %I FROM stall_backup',
+        'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA %I FROM pc2_backup',
         p_schema
     );
     EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM PUBLIC', p_schema);
@@ -2922,7 +2922,7 @@ $_$;
 
 -- Wipes one store. It needs no set_config('event_triggers') when the store
 -- has no append-only password-reset or email-verification rows, so a
--- non-superuser STALL_DB_USER (the demo host) can rebuild a demo store.
+-- non-superuser PC2_DB_USER (the demo host) can rebuild a demo store.
 CREATE FUNCTION platform.wipe_tenant(target_slug text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'platform', 'pg_catalog'
@@ -2972,9 +2972,9 @@ BEGIN
         FROM pg_auth_members AS membership
         JOIN pg_roles AS granted ON granted.oid = membership.roleid
         JOIN pg_roles AS login ON login.oid = membership.member
-        WHERE granted.rolname = poster AND login.rolname = 'stall_app'
+        WHERE granted.rolname = poster AND login.rolname = 'pc2_app'
     ) THEN
-        EXECUTE format('REVOKE %I FROM stall_app', poster);
+        EXECUTE format('REVOKE %I FROM pc2_app', poster);
     END IF;
     EXECUTE format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE', poster);
     EXECUTE format('DROP OWNED BY %I', poster);
@@ -3239,7 +3239,7 @@ CREATE TABLE platform.password_resets (
 );
 
 -- Permanent bans for scanner clients, and the short streak that leads there.
--- stall_app checks and writes these rows before a session starts.
+-- pc2_app checks and writes these rows before a session starts.
 CREATE TABLE platform.probe_bans (
     client_address text NOT NULL,
     banned_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
@@ -3263,7 +3263,7 @@ CREATE TABLE platform.probe_bans (
 -- A ban that starts again within strike_reset_days of the last one moves one
 -- step up the ladder. The last step repeats.
 --
--- stall_app never writes probe_bans or probe_streaks directly. It calls
+-- pc2_app never writes probe_bans or probe_streaks directly. It calls
 -- platform.probe_hit and platform.probe_ban, which apply these rules. It can
 -- still read the bans for the admin list and delete one to lift it.
 CREATE TABLE platform.probe_rules (
@@ -3472,7 +3472,7 @@ CREATE TABLE platform.store_time_zones (
 -- itself answers. A demo address belongs to a store that scripts and tests
 -- wipe and rebuild without the two-person rule, so only the installer's own
 -- scripts may build one; the worker that builds a customer's store (as
--- stall_provisioner) is refused, and signup skips these addresses.
+-- pc2_provisioner) is refused, and signup skips these addresses.
 CREATE FUNCTION platform.tenants_refuse_reserved_slug() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -3485,7 +3485,7 @@ BEGIN
         RAISE EXCEPTION '% is reserved for the platform', NEW.slug
             USING ERRCODE = '23514';
     END IF;
-    IF reserved_kind = 'demo' AND current_user = 'stall_provisioner' THEN
+    IF reserved_kind = 'demo' AND current_user = 'pc2_provisioner' THEN
         RAISE EXCEPTION '% is kept for a demo store', NEW.slug
             USING ERRCODE = '23514';
     END IF;
@@ -3550,206 +3550,206 @@ BEGIN
 END $$;
 
 GRANT USAGE ON SCHEMA extensions TO PUBLIC;
-GRANT USAGE ON SCHEMA platform TO stall_app;
-GRANT USAGE ON SCHEMA platform TO stall_backup;
-GRANT USAGE ON SCHEMA platform TO stall_worker;
-GRANT USAGE ON SCHEMA platform TO stall_provisioner;
+GRANT USAGE ON SCHEMA platform TO pc2_app;
+GRANT USAGE ON SCHEMA platform TO pc2_backup;
+GRANT USAGE ON SCHEMA platform TO pc2_worker;
+GRANT USAGE ON SCHEMA platform TO pc2_provisioner;
 REVOKE ALL ON FUNCTION platform.add_mall_owner(mall_id uuid, owner_username text, owner_password_hash text, owner_email text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.add_mall_owner(mall_id uuid, owner_username text, owner_password_hash text, owner_email text) TO stall_app;
+GRANT ALL ON FUNCTION platform.add_mall_owner(mall_id uuid, owner_username text, owner_password_hash text, owner_email text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.add_signup_owner(p_tenant uuid, p_username text, p_hash text, p_email text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.add_signup_owner(p_tenant uuid, p_username text, p_hash text, p_email text) TO stall_provisioner;
+GRANT ALL ON FUNCTION platform.add_signup_owner(p_tenant uuid, p_username text, p_hash text, p_email text) TO pc2_provisioner;
 REVOKE ALL ON FUNCTION platform.admins_expire_password_resets() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.assert_own_tenant(p_tenant uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.clear_sign_in_directory(p_kind text, p_account_id uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) TO stall_worker;
-GRANT ALL ON FUNCTION platform.create_poster(poster text) TO stall_provisioner;
+GRANT ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) TO pc2_worker;
+GRANT ALL ON FUNCTION platform.create_poster(poster text) TO pc2_provisioner;
 REVOKE ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.expire_password_resets(p_tenant uuid, p_kind text, p_account uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.expire_password_resets(p_tenant uuid, p_kind text, p_account uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.expire_password_resets(p_tenant uuid, p_kind text, p_account uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO stall_app;
-GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO stall_worker;
+GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO pc2_app;
+GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.grant_poster_platform(poster text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.grant_poster_platform(poster text) TO stall_provisioner;
+GRANT ALL ON FUNCTION platform.grant_poster_platform(poster text) TO pc2_provisioner;
 REVOKE ALL ON FUNCTION platform.job_attention(p_bucket text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO stall_app;
-GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO stall_worker;
-GRANT SELECT,INSERT ON TABLE platform.jobs TO stall_app;
-GRANT SELECT,INSERT,UPDATE ON TABLE platform.jobs TO stall_worker;
+GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO pc2_app;
+GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO pc2_worker;
+GRANT SELECT,INSERT ON TABLE platform.jobs TO pc2_app;
+GRANT SELECT,INSERT,UPDATE ON TABLE platform.jobs TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.job_open(job platform.jobs) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.job_open(job platform.jobs) TO stall_worker;
+GRANT ALL ON FUNCTION platform.job_open(job platform.jobs) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.latest_owner_backup(tenant uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.latest_owner_backup(tenant uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.latest_owner_backup(tenant uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.mail_address_reserved(p_address text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.mail_caller_slug() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO stall_app;
-GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO stall_worker;
+GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO pc2_app;
+GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) TO stall_worker;
+GRANT ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.migrate_tenant(p_schema text, p_sql text, p_file text, p_checksum text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.outbound_mail(p_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.outbound_mail(p_id uuid) TO stall_worker;
+GRANT ALL ON FUNCTION platform.outbound_mail(p_id uuid) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.overdue_jobs(p_tenant text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.overdue_jobs(p_tenant text) TO stall_worker;
+GRANT ALL ON FUNCTION platform.overdue_jobs(p_tenant text) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.owners_expire_password_resets() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.owners_refuse_staff_username() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.poster_tenant() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.probe_ban(p_address text, p_reason text, p_agent text, p_path text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.probe_ban(p_address text, p_reason text, p_agent text, p_path text) TO stall_app;
+GRANT ALL ON FUNCTION platform.probe_ban(p_address text, p_reason text, p_agent text, p_path text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.probe_ban_summary(p_day date) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.probe_ban_summary(p_day date) TO stall_worker;
+GRANT ALL ON FUNCTION platform.probe_ban_summary(p_day date) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.probe_ban_summary_day() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.probe_ban_summary_day() TO stall_worker;
+GRANT ALL ON FUNCTION platform.probe_ban_summary_day() TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.probe_hit(p_address text, p_agent text, p_path text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.probe_hit(p_address text, p_agent text, p_path text) TO stall_app;
+GRANT ALL ON FUNCTION platform.probe_hit(p_address text, p_agent text, p_path text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.probe_rules_reject_zone() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.put_sign_in_directory(p_email text, p_tenant_id uuid, p_kind text, p_account_id uuid, p_username text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) TO stall_app;
+GRANT ALL ON FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_admin_mfa_recovery_mutation() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_admin_mfa_recovery_mutation() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_admin_mfa_recovery_mutation() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_admin_mfa_recovery_truncate() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_admin_mfa_recovery_truncate() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_admin_mfa_recovery_truncate() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_admin_mfa_transition() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_admin_mfa_transition() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_admin_mfa_transition() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_email_change_guard() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.reject_email_change_mutation() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_email_change_mutation() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_email_change_mutation() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_email_change_truncate() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_email_change_truncate() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_email_change_truncate() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_guarded_function_change_mutation() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.reject_guarded_function_change_truncate() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.reject_password_reset_mutation() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_password_reset_mutation() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_password_reset_mutation() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_password_reset_truncate() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.reject_password_reset_truncate() TO stall_app;
+GRANT ALL ON FUNCTION platform.reject_password_reset_truncate() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.remove_mall_owner(mall_id uuid, owner_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.remove_mall_owner(mall_id uuid, owner_id uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.remove_mall_owner(mall_id uuid, owner_id uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.replace_guarded_function(p_name text, p_definition text, p_reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) TO stall_worker;
+GRANT ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.seal_tenant(p_schema text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.seal_tenant(p_schema text) TO stall_provisioner;
+GRANT ALL ON FUNCTION platform.seal_tenant(p_schema text) TO pc2_provisioner;
 REVOKE ALL ON FUNCTION platform.sign_in_account(p_door text, p_email text, p_tenant uuid, p_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_account(p_door text, p_email text, p_tenant uuid, p_username text) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_account(p_door text, p_email text, p_tenant uuid, p_username text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.sign_in_begin(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_begin(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_begin(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.sign_in_device_forget(p_tenant uuid, p_username text, p_device uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_device_forget(p_tenant uuid, p_username text, p_device uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_device_forget(p_tenant uuid, p_username text, p_device uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.sign_in_device_list(p_tenant uuid, p_username text, p_current text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_device_list(p_tenant uuid, p_username text, p_current text) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_device_list(p_tenant uuid, p_username text, p_current text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.sign_in_finish(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text, p_trusted boolean, p_outcome text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_finish(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text, p_trusted boolean, p_outcome text) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_finish(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text, p_device_hash text, p_trusted boolean, p_outcome text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.sign_in_reap() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_reap() TO stall_worker;
+GRANT ALL ON FUNCTION platform.sign_in_reap() TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.sign_in_reset(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.sign_in_reset(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text) TO stall_app;
+GRANT ALL ON FUNCTION platform.sign_in_reset(p_door text, p_email text, p_tenant uuid, p_username text, p_address text, p_user_agent text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_admin_create(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_admin_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_admin_create(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_admin_id uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_admin_create(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_admin_id uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_challenge(p_address text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_challenge(p_address text) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_challenge(p_address text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_discard(p_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_discard(p_id uuid) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_discard(p_id uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_reap() FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_reap() TO stall_worker;
+GRANT ALL ON FUNCTION platform.signup_reap() TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.signup_request(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_address text, p_seed text, p_nonce text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_request(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_address text, p_seed text, p_nonce text) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_request(p_email text, p_store_name text, p_time_zone text, p_password_hash text, p_token_hash text, p_address text, p_seed text, p_nonce text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_resend(p_id uuid, p_token_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_resend(p_id uuid, p_token_hash text) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_resend(p_id uuid, p_token_hash text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_state(p_token_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_state(p_token_hash text) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_state(p_token_hash text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.signup_verify(p_token_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.signup_verify(p_token_hash text) TO stall_app;
+GRANT ALL ON FUNCTION platform.signup_verify(p_token_hash text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.store_mail_name(p_schema text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO stall_app;
-GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO stall_worker;
+GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO pc2_app;
+GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO stall_app;
-GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO stall_worker;
+GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO pc2_app;
+GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.wipe_tenant(target_slug text) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.wipe_tenant(target_slug text) TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.admin_audit TO stall_app;
-GRANT INSERT ON TABLE platform.admin_audit TO stall_provisioner;
-GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_mfa_failures TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.admin_mfa_recovery_codes TO stall_app;
-GRANT UPDATE(used_at) ON TABLE platform.admin_mfa_recovery_codes TO stall_app;
-GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_password_reset_requests TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.admin_password_resets TO stall_app;
-GRANT UPDATE(used_at) ON TABLE platform.admin_password_resets TO stall_app;
-GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_wipe_failures TO stall_app;
-GRANT SELECT ON TABLE platform.admins TO stall_app;
-GRANT UPDATE(password_hash) ON TABLE platform.admins TO stall_app;
-GRANT UPDATE(credentials_version) ON TABLE platform.admins TO stall_app;
-GRANT UPDATE(mfa_secret) ON TABLE platform.admins TO stall_app;
-GRANT UPDATE(mfa_confirmed_at) ON TABLE platform.admins TO stall_app;
-GRANT UPDATE(mfa_last_used_step) ON TABLE platform.admins TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.email_changes TO stall_app;
-GRANT UPDATE(used_at) ON TABLE platform.email_changes TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.mail_outbox TO stall_app;
-GRANT SELECT,UPDATE ON TABLE platform.mail_outbox TO stall_worker;
-GRANT SELECT ON TABLE platform.mail_rules TO stall_app;
-GRANT SELECT ON TABLE platform.mail_rules TO stall_worker;
-GRANT SELECT ON TABLE platform.owners TO stall_app;
-GRANT SELECT ON TABLE platform.owners TO stall_backup;
-GRANT UPDATE(password_hash) ON TABLE platform.owners TO stall_app;
-GRANT UPDATE(email) ON TABLE platform.owners TO stall_app;
-GRANT UPDATE(credentials_version) ON TABLE platform.owners TO stall_app;
-GRANT UPDATE(email_verified_at) ON TABLE platform.owners TO stall_app;
-GRANT UPDATE(can_sign_in) ON TABLE platform.owners TO stall_app;
-GRANT SELECT,INSERT,DELETE ON TABLE platform.password_reset_requests TO stall_app;
-GRANT SELECT,INSERT ON TABLE platform.password_resets TO stall_app;
-GRANT UPDATE(used_at) ON TABLE platform.password_resets TO stall_app;
-GRANT SELECT,DELETE ON TABLE platform.probe_bans TO stall_app;
-GRANT SELECT ON TABLE platform.probe_rules TO stall_app;
-GRANT SELECT,DELETE ON TABLE platform.probe_streaks TO stall_app;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE platform.settings TO stall_app;
-GRANT SELECT ON TABLE platform.sign_in_attempts TO stall_app;
-GRANT SELECT ON TABLE platform.sign_in_directory TO stall_app;
-GRANT SELECT ON TABLE platform.sign_in_rules TO stall_app;
-GRANT SELECT ON TABLE platform.signup_reaped TO stall_app;
-GRANT SELECT ON TABLE platform.signup_rules TO stall_app;
-GRANT SELECT ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(id) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(id) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT(email) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(email) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT(store_name) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(store_name) ON TABLE platform.store_signups TO stall_worker;
-GRANT UPDATE(password_hash) ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(client_address) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(admin_id) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(admin_id) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT(status) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(status),UPDATE(status) ON TABLE platform.store_signups TO stall_worker;
-GRANT UPDATE(status) ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(created_at) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(expires_at) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(verified_at) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(verified_at) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT(provisioned_at) ON TABLE platform.store_signups TO stall_app;
-GRANT UPDATE(provisioned_at) ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(tenant_id) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(tenant_id) ON TABLE platform.store_signups TO stall_worker;
-GRANT UPDATE(tenant_id) ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(slug) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(slug) ON TABLE platform.store_signups TO stall_worker;
-GRANT UPDATE(slug) ON TABLE platform.store_signups TO stall_provisioner;
-GRANT SELECT(last_error) ON TABLE platform.store_signups TO stall_app;
-GRANT SELECT(last_error),UPDATE(last_error) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT(ready_mail_id),UPDATE(ready_mail_id) ON TABLE platform.store_signups TO stall_worker;
-GRANT SELECT ON TABLE platform.store_time_zones TO stall_app;
-GRANT SELECT ON TABLE platform.tenants TO stall_app;
-GRANT SELECT ON TABLE platform.tenants TO stall_backup;
-GRANT SELECT ON TABLE platform.tenants TO stall_worker;
-GRANT SELECT,INSERT ON TABLE platform.tenants TO stall_provisioner;
-GRANT UPDATE(display_name) ON TABLE platform.tenants TO stall_app;
-GRANT SELECT ON TABLE platform.worker_heartbeat TO stall_app;
-GRANT SELECT,INSERT,UPDATE ON TABLE platform.worker_heartbeat TO stall_worker;
-GRANT SELECT,DELETE ON TABLE platform.worker_runs TO stall_app;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE platform.worker_runs TO stall_worker;
+GRANT ALL ON FUNCTION platform.wipe_tenant(target_slug text) TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.admin_audit TO pc2_app;
+GRANT INSERT ON TABLE platform.admin_audit TO pc2_provisioner;
+GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_mfa_failures TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.admin_mfa_recovery_codes TO pc2_app;
+GRANT UPDATE(used_at) ON TABLE platform.admin_mfa_recovery_codes TO pc2_app;
+GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_password_reset_requests TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.admin_password_resets TO pc2_app;
+GRANT UPDATE(used_at) ON TABLE platform.admin_password_resets TO pc2_app;
+GRANT SELECT,INSERT,DELETE ON TABLE platform.admin_wipe_failures TO pc2_app;
+GRANT SELECT ON TABLE platform.admins TO pc2_app;
+GRANT UPDATE(password_hash) ON TABLE platform.admins TO pc2_app;
+GRANT UPDATE(credentials_version) ON TABLE platform.admins TO pc2_app;
+GRANT UPDATE(mfa_secret) ON TABLE platform.admins TO pc2_app;
+GRANT UPDATE(mfa_confirmed_at) ON TABLE platform.admins TO pc2_app;
+GRANT UPDATE(mfa_last_used_step) ON TABLE platform.admins TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.email_changes TO pc2_app;
+GRANT UPDATE(used_at) ON TABLE platform.email_changes TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.mail_outbox TO pc2_app;
+GRANT SELECT,UPDATE ON TABLE platform.mail_outbox TO pc2_worker;
+GRANT SELECT ON TABLE platform.mail_rules TO pc2_app;
+GRANT SELECT ON TABLE platform.mail_rules TO pc2_worker;
+GRANT SELECT ON TABLE platform.owners TO pc2_app;
+GRANT SELECT ON TABLE platform.owners TO pc2_backup;
+GRANT UPDATE(password_hash) ON TABLE platform.owners TO pc2_app;
+GRANT UPDATE(email) ON TABLE platform.owners TO pc2_app;
+GRANT UPDATE(credentials_version) ON TABLE platform.owners TO pc2_app;
+GRANT UPDATE(email_verified_at) ON TABLE platform.owners TO pc2_app;
+GRANT UPDATE(can_sign_in) ON TABLE platform.owners TO pc2_app;
+GRANT SELECT,INSERT,DELETE ON TABLE platform.password_reset_requests TO pc2_app;
+GRANT SELECT,INSERT ON TABLE platform.password_resets TO pc2_app;
+GRANT UPDATE(used_at) ON TABLE platform.password_resets TO pc2_app;
+GRANT SELECT,DELETE ON TABLE platform.probe_bans TO pc2_app;
+GRANT SELECT ON TABLE platform.probe_rules TO pc2_app;
+GRANT SELECT,DELETE ON TABLE platform.probe_streaks TO pc2_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE platform.settings TO pc2_app;
+GRANT SELECT ON TABLE platform.sign_in_attempts TO pc2_app;
+GRANT SELECT ON TABLE platform.sign_in_directory TO pc2_app;
+GRANT SELECT ON TABLE platform.sign_in_rules TO pc2_app;
+GRANT SELECT ON TABLE platform.signup_reaped TO pc2_app;
+GRANT SELECT ON TABLE platform.signup_rules TO pc2_app;
+GRANT SELECT ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(id) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(id) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT(email) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(email) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT(store_name) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(store_name) ON TABLE platform.store_signups TO pc2_worker;
+GRANT UPDATE(password_hash) ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(client_address) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(admin_id) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(admin_id) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT(status) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(status),UPDATE(status) ON TABLE platform.store_signups TO pc2_worker;
+GRANT UPDATE(status) ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(created_at) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(expires_at) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(verified_at) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(verified_at) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT(provisioned_at) ON TABLE platform.store_signups TO pc2_app;
+GRANT UPDATE(provisioned_at) ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(tenant_id) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(tenant_id) ON TABLE platform.store_signups TO pc2_worker;
+GRANT UPDATE(tenant_id) ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(slug) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(slug) ON TABLE platform.store_signups TO pc2_worker;
+GRANT UPDATE(slug) ON TABLE platform.store_signups TO pc2_provisioner;
+GRANT SELECT(last_error) ON TABLE platform.store_signups TO pc2_app;
+GRANT SELECT(last_error),UPDATE(last_error) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT(ready_mail_id),UPDATE(ready_mail_id) ON TABLE platform.store_signups TO pc2_worker;
+GRANT SELECT ON TABLE platform.store_time_zones TO pc2_app;
+GRANT SELECT ON TABLE platform.tenants TO pc2_app;
+GRANT SELECT ON TABLE platform.tenants TO pc2_backup;
+GRANT SELECT ON TABLE platform.tenants TO pc2_worker;
+GRANT SELECT,INSERT ON TABLE platform.tenants TO pc2_provisioner;
+GRANT UPDATE(display_name) ON TABLE platform.tenants TO pc2_app;
+GRANT SELECT ON TABLE platform.worker_heartbeat TO pc2_app;
+GRANT SELECT,INSERT,UPDATE ON TABLE platform.worker_heartbeat TO pc2_worker;
+GRANT SELECT,DELETE ON TABLE platform.worker_runs TO pc2_app;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE platform.worker_runs TO pc2_worker;
 
 -- Seed rows.
 
@@ -3902,7 +3902,7 @@ CREATE TRIGGER tenants_reserved_slug BEFORE INSERT OR UPDATE OF slug ON platform
 
 REVOKE ALL ON FUNCTION platform.tenants_refuse_reserved_slug() FROM PUBLIC;
 REVOKE ALL ON TABLE platform.reserved_slugs FROM PUBLIC;
-GRANT SELECT ON TABLE platform.reserved_slugs TO stall_provisioner;
+GRANT SELECT ON TABLE platform.reserved_slugs TO pc2_provisioner;
 ALTER TABLE ONLY platform.worker_heartbeat
     ADD CONSTRAINT worker_heartbeat_pkey PRIMARY KEY (worker);
 ALTER TABLE ONLY platform.worker_runs

@@ -1,4 +1,4 @@
--- Owner backup log. stall_app records through the function. The time is not chosen.
+-- Owner backup log. pc2_app records through the function. The time is not chosen.
 -- The script rolls back.
 
 BEGIN;
@@ -15,12 +15,12 @@ BEGIN
         RAISE EXCEPTION 'the tenant for this schema is missing';
     END IF;
 
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
 
     BEGIN
         INSERT INTO platform.owner_backups (id, tenant_id, byte_size, sha256)
         VALUES (first_id, mall_id, 1, repeat('a', 64));
-        RAISE EXCEPTION 'stall_app inserted a backup';
+        RAISE EXCEPTION 'pc2_app inserted a backup';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

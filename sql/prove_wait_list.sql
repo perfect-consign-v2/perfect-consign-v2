@@ -1,5 +1,5 @@
 -- Proof for the wait list. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 -- A person holds the name, email, and phone. The wait list row is the role extension.
 
 BEGIN;
@@ -37,7 +37,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('', 'Lane', 'ada@example.test', '555-0100');
+    PERFORM seed_wait_person('', 'Lane', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'blank first name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -46,7 +46,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', '', 'ada@example.test', '555-0100');
+    PERFORM seed_wait_person('Ada', '', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'blank last name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -55,7 +55,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('  Ada', 'Lane', 'ada@example.test', '555-0100');
+    PERFORM seed_wait_person('  Ada', 'Lane', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'padded first name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -64,7 +64,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane  ', 'ada@example.test', '555-0100');
+    PERFORM seed_wait_person('Ada', 'Lane  ', 'ada@example.test', '555-0100');
     RAISE EXCEPTION 'padded last name was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -73,7 +73,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane', 'not-an-email', '555-0100');
+    PERFORM seed_wait_person('Ada', 'Lane', 'not-an-email', '555-0100');
     RAISE EXCEPTION 'bad email was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -82,7 +82,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.test', '');
+    PERFORM seed_wait_person('Ada', 'Lane', 'ada@example.test', '');
     RAISE EXCEPTION 'empty phone was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -91,7 +91,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Ada', 'Lane', 'ada@example.test', '  555');
+    PERFORM seed_wait_person('Ada', 'Lane', 'ada@example.test', '  555');
     RAISE EXCEPTION 'padded phone was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -100,7 +100,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person(
+    PERFORM seed_wait_person(
         'Ada',
         'Lane',
         'ada@example.test',
@@ -115,7 +115,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person(
+    PERFORM seed_wait_person(
         'Ada',
         'Lane',
         'ada@example.test',
@@ -130,7 +130,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person(
+    PERFORM seed_wait_person(
         'Ada',
         'Lane',
         'ada@example.test',
@@ -146,7 +146,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person(
+    PERFORM seed_wait_person(
         'Ada',
         'Lane',
         'ada@example.test',
@@ -159,7 +159,7 @@ EXCEPTION
         NULL;
 END $$;
 
-SELECT stall_seed_wait_person(
+SELECT seed_wait_person(
     'Ada',
     'Lane',
     'Ada@Example.test',
@@ -183,14 +183,14 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Bea', 'Lane', 'ada@example.test', '555-0101');
+    PERFORM seed_wait_person('Bea', 'Lane', 'ada@example.test', '555-0101');
     RAISE EXCEPTION 'a second open email was accepted';
 EXCEPTION
     WHEN SQLSTATE '23505' THEN
         NULL;
 END $$;
 
-SELECT stall_seed_wait_person(
+SELECT seed_wait_person(
     'Bea',
     'Cole',
     'bea@example.test',
@@ -274,7 +274,7 @@ WHERE party_id = '01900000-0000-7000-8000-000000000e01';
 
 DO $$
 BEGIN
-    PERFORM stall_seed_wait_person('Cia', 'Lane', 'ada@example.test', '555-0102');
+    PERFORM seed_wait_person('Cia', 'Lane', 'ada@example.test', '555-0102');
     RAISE EXCEPTION 'a contacted email was accepted again';
 EXCEPTION
     WHEN SQLSTATE '23505' THEN
@@ -285,7 +285,7 @@ UPDATE wait_list
 SET status = 'placed'
 WHERE party_id = '01900000-0000-7000-8000-000000000e01';
 
-SELECT stall_seed_wait_person(
+SELECT seed_wait_person(
     'Cia',
     'Lane',
     'ada@example.test',
@@ -297,7 +297,7 @@ UPDATE wait_list
 SET status = 'declined'
 WHERE party_id = '01900000-0000-7000-8000-000000000e03';
 
-SELECT stall_seed_wait_person(
+SELECT seed_wait_person(
     'Dia',
     'Lane',
     'ada@example.test',
@@ -363,7 +363,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     DELETE FROM wait_list WHERE party_id = '01900000-0000-7000-8000-000000000e04';
     IF EXISTS (
         SELECT 1 FROM wait_list WHERE party_id = '01900000-0000-7000-8000-000000000e04'
@@ -384,7 +384,7 @@ DO $$
 DECLARE
     party uuid := '01900000-0000-7000-8000-000000000e05';
 BEGIN
-    PERFORM stall_seed_wait_person(
+    PERFORM seed_wait_person(
         'Eve',
         'Lane',
         'eve@example.test',

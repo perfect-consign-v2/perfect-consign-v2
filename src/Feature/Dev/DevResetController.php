@@ -50,7 +50,7 @@ final class DevResetController
 
     private function allowed(string $slug): bool
     {
-        if (getenv('STALL_ALLOW_TENANT_RESET') !== '1') {
+        if (getenv('PC2_ALLOW_TENANT_RESET') !== '1') {
             return false;
         }
         if ($this->actor->role() !== 'owner' || $this->actor->slug() !== $slug) {

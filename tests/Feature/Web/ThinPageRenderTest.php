@@ -22,7 +22,7 @@ final class ThinPageRenderTest extends TestCase
             'givenUp' => [],
             'runs' => [],
         ]);
-        self::assertStringContainsString('STALL_WORKER_PASSWORD', $missing);
+        self::assertStringContainsString('PC2_WORKER_PASSWORD', $missing);
         self::assertStringContainsString('missing', $missing);
         self::assertStringContainsString('No job-bearing runs recorded yet.', $missing);
 

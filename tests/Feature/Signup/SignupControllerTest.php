@@ -56,8 +56,8 @@ final class SignupControllerTest extends TestCase
     protected function setUp(): void
     {
         $this->mailFile = dirname(__DIR__, 3) . '/var/test-signup-controller-mail.txt';
-        $this->previousMail = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $this->mailFile);
+        $this->previousMail = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $this->mailFile);
     }
 
     protected function tearDown(): void
@@ -66,9 +66,9 @@ final class SignupControllerTest extends TestCase
             unlink($this->mailFile);
         }
         if (is_string($this->previousMail) && $this->previousMail !== '') {
-            putenv('STALL_MAIL_FILE=' . $this->previousMail);
+            putenv('PC2_MAIL_FILE=' . $this->previousMail);
         } else {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
         }
     }
 
@@ -126,7 +126,7 @@ final class SignupControllerTest extends TestCase
         self::assertStringContainsString('Self-serve signup is turned off', $this->capture(static fn () => $closed->create()));
 
         $saved = [];
-        foreach (['STALL_MAIL_FILE', 'STALL_SMTP_USERNAME', 'STALL_MAIL_TRANSPORT'] as $name) {
+        foreach (['PC2_MAIL_FILE', 'PC2_SMTP_USERNAME', 'PC2_MAIL_TRANSPORT'] as $name) {
             $saved[$name] = getenv($name);
             putenv($name);
         }

@@ -77,7 +77,7 @@ class SaleCeiling
         }
         $this->statements->transaction(function () use ($action, $entityId, $amount, $entityType, $account, $username, $authority, $work): void {
             $this->statements->bound(
-                'SELECT stall_sign_off(?, ?, ?::uuid, ?, ?::uuid, ?)::text AS kept',
+                'SELECT sign_off(?, ?, ?::uuid, ?, ?::uuid, ?)::text AS kept',
                 [$action, $entityId, $account, $username, $authority?->accountId, $amount]
             );
             $this->audit->record($action, $entityType, $entityId, $authority);
@@ -90,7 +90,7 @@ class SaleCeiling
     private function needed(string $action, string $account, string $username, ?int $amount): bool
     {
         $rows = $this->statements->bound(
-            'SELECT stall_sign_off_needed(?, ?::uuid, ?, ?)::text AS needed',
+            'SELECT sign_off_needed(?, ?::uuid, ?, ?)::text AS needed',
             [$action, $account, $username, $amount]
         );
         $needed = RowValue::string($rows[0]['needed'] ?? null);
@@ -143,7 +143,7 @@ class SaleCeiling
             throw new DatabaseRefusal('a second person has to sign this');
         }
         $rows = $this->statements->bound(
-            'SELECT stall_override_attempts(?, ?) AS attempts',
+            'SELECT override_attempts(?, ?) AS attempts',
             [$username, $this->request->limitAddress()]
         );
         if (RowValue::integer($rows[0]['attempts'] ?? null) >= 5) {
@@ -157,7 +157,7 @@ class SaleCeiling
             return;
         }
         $this->statements->bound(
-            'SELECT stall_override_record(?, ?)',
+            'SELECT override_record(?, ?)',
             [$username, $this->request->limitAddress()]
         );
     }
@@ -167,6 +167,6 @@ class SaleCeiling
         if ($this->actor->slug() === null) {
             return;
         }
-        $this->statements->bound('SELECT stall_override_clear(?)', [$username]);
+        $this->statements->bound('SELECT override_clear(?)', [$username]);
     }
 }

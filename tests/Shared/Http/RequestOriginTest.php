@@ -27,7 +27,7 @@ final class RequestOriginTest extends TestCase
 
     public function testConfiguredOriginIsReturned(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', 'https://mall.example');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', 'https://mall.example');
         self::assertSame('https://mall.example', RequestOrigin::resolve([
             'HTTP_HOST' => 'ignored.example',
         ], false));
@@ -35,8 +35,8 @@ final class RequestOriginTest extends TestCase
 
     public function testInvalidHostIsRefusedWhenHostOriginIsAllowed(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'local');
         $this->setEnv('APP_DEBUG', '');
         $this->expectException(RuntimeException::class);
@@ -47,8 +47,8 @@ final class RequestOriginTest extends TestCase
 
     public function testNonStringHostIsRefused(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'development');
         $this->expectException(RuntimeException::class);
         RequestOrigin::resolve([
@@ -58,8 +58,8 @@ final class RequestOriginTest extends TestCase
 
     public function testAppDebugAllowsHostOriginOutsideNamedDevEnvs(): void
     {
-        $this->setEnv('STALL_PUBLIC_ORIGIN', '');
-        $this->setEnv('STALL_ALLOW_HOST_ORIGIN', 'true');
+        $this->setEnv('PC2_PUBLIC_ORIGIN', '');
+        $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
         $this->setEnv('APP_ENV', 'staging');
         $this->setEnv('APP_DEBUG', 'true');
         self::assertSame('https://mall.example', RequestOrigin::resolve([

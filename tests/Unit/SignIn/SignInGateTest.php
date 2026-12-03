@@ -89,7 +89,7 @@ final class SignInGateTest extends TestCase
 
     public function testAFirstLockFilesTheAlert(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         try {
             $pdo = $this->verdict('locked_email', true);
             $pdo->onPrepare('file_outbound_mail', [['file_outbound_mail' => '01900000-0000-7000-8000-0000000000ff']]);
@@ -98,7 +98,7 @@ final class SignInGateTest extends TestCase
             $this->expectException(SignInLocked::class);
             SignInTestKit::gate($pdo)->attempt(SignInAccount::store(self::TENANT, 'ada'), 'x', static fn (): SignInCheck => SignInCheck::Wrong);
         } finally {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL');
         }
     }
 
@@ -141,15 +141,15 @@ final class SignInGateTest extends TestCase
         $pdo->onPrepare('FROM platform.owners', []);
         $pdo->onPrepare('FROM platform.tenants', []);
         $alert = new SignInAlert($pdo, new MailOutbox($pdo));
-        putenv('STALL_PLATFORM_ADMIN_EMAIL');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL');
         $alert->send(SignInAccount::admin('boss@example.test'));
         $alert->send(SignInAccount::unknownEmail('nobody@example.test'));
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         try {
             $alert->send(SignInAccount::store(self::TENANT, 'ada'));
             $alert->send(SignInAccount::admin('boss@example.test'));
         } finally {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL');
         }
         self::assertStringContainsString('your store', SignInAlert::ownerBody(SignInAccount::store(self::TENANT, 'ada')));
         self::assertStringContainsString('the platform admin', SignInAlert::ownerBody(SignInAccount::admin('boss@example.test')));

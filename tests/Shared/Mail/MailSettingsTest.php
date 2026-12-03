@@ -14,13 +14,13 @@ use Psr\Log\NullLogger;
 final class MailSettingsTest extends TestCase
 {
     private const CLEAR = [
-        'STALL_MAIL_TRANSPORT' => null,
-        'STALL_MAIL_FILE' => null,
-        'STALL_MAIL_FROM' => null,
-        'STALL_SMTP_HOST' => null,
-        'STALL_SMTP_PORT' => null,
-        'STALL_SMTP_USERNAME' => null,
-        'STALL_SMTP_PASSWORD' => null,
+        'PC2_MAIL_TRANSPORT' => null,
+        'PC2_MAIL_FILE' => null,
+        'PC2_MAIL_FROM' => null,
+        'PC2_SMTP_HOST' => null,
+        'PC2_SMTP_PORT' => null,
+        'PC2_SMTP_USERNAME' => null,
+        'PC2_SMTP_PASSWORD' => null,
     ];
 
     public function testNothingSetMeansMailIsNotSetUp(): void
@@ -36,12 +36,12 @@ final class MailSettingsTest extends TestCase
     {
         TestEnv::with(self::CLEAR, static function (): void {
             TestEnv::with([
-                'STALL_MAIL_TRANSPORT' => 'smtp',
-                'STALL_MAIL_FROM' => 'notifications@mail.example.test',
-                'STALL_SMTP_HOST' => 'mail.example.test',
-                'STALL_SMTP_USERNAME' => 'notifications',
-                'STALL_SMTP_PASSWORD' => 'secret',
-                'STALL_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-settings.txt',
+                'PC2_MAIL_TRANSPORT' => 'smtp',
+                'PC2_MAIL_FROM' => 'notifications@mail.example.test',
+                'PC2_SMTP_HOST' => 'mail.example.test',
+                'PC2_SMTP_USERNAME' => 'notifications',
+                'PC2_SMTP_PASSWORD' => 'secret',
+                'PC2_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-settings.txt',
             ], static function (): void {
                 $settings = new MailSettings();
                 self::assertSame('smtp', $settings->transportName());
@@ -56,10 +56,10 @@ final class MailSettingsTest extends TestCase
     {
         TestEnv::with(self::CLEAR, static function (): void {
             TestEnv::with([
-                'STALL_MAIL_TRANSPORT' => 'smtp',
-                'STALL_SMTP_HOST' => 'mail.example.test',
-                'STALL_SMTP_USERNAME' => 'notifications',
-                'STALL_SMTP_PASSWORD' => 'secret',
+                'PC2_MAIL_TRANSPORT' => 'smtp',
+                'PC2_SMTP_HOST' => 'mail.example.test',
+                'PC2_SMTP_USERNAME' => 'notifications',
+                'PC2_SMTP_PASSWORD' => 'secret',
             ], static function (): void {
                 $settings = new MailSettings();
                 self::assertFalse($settings->configured());
@@ -76,7 +76,7 @@ final class MailSettingsTest extends TestCase
     public function testPostmarkIsNotBuiltYetSoItIsNotSetUp(): void
     {
         TestEnv::with(self::CLEAR, static function (): void {
-            TestEnv::with(['STALL_MAIL_TRANSPORT' => 'postmark'], static function (): void {
+            TestEnv::with(['PC2_MAIL_TRANSPORT' => 'postmark'], static function (): void {
                 self::assertNull((new MailSettings())->transportName());
                 self::assertFalse((new MailSettings())->configured());
             });
@@ -86,7 +86,7 @@ final class MailSettingsTest extends TestCase
     public function testAnEmptyTransportFallsBackToTheMailFile(): void
     {
         TestEnv::with(self::CLEAR, static function (): void {
-            TestEnv::with(['STALL_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-settings.txt'], static function (): void {
+            TestEnv::with(['PC2_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-mail-settings.txt'], static function (): void {
                 $settings = new MailSettings();
                 self::assertSame('file', $settings->transportName());
                 self::assertInstanceOf(FileTransport::class, $settings->transport(new NullLogger()));
@@ -97,7 +97,7 @@ final class MailSettingsTest extends TestCase
     public function testTheFileTransportWithoutAFileIsNotSetUp(): void
     {
         TestEnv::with(self::CLEAR, static function (): void {
-            TestEnv::with(['STALL_MAIL_TRANSPORT' => 'file'], static function (): void {
+            TestEnv::with(['PC2_MAIL_TRANSPORT' => 'file'], static function (): void {
                 self::assertFalse((new MailSettings())->configured());
             });
         });

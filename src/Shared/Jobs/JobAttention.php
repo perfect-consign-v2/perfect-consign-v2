@@ -26,7 +26,7 @@ final class JobAttention
     }
 
     /**
-     * The transport STALL_MAIL_TRANSPORT picks (smtp or file), or '' when mail is not set up.
+     * The transport PC2_MAIL_TRANSPORT picks (smtp or file), or '' when mail is not set up.
      */
     public function transportName(): string
     {

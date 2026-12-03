@@ -43,8 +43,8 @@ foreach ($ledgerFiles as $path) {
             $failures[] = $file . ' adds chart role ' . $role . ' and prove_chart.sql does not list it';
         }
     }
-    if ($file > '001_tenant.sql' && chartRoles($sql) !== [] && !str_contains($sql, 'stall_seed_export_accounts')) {
-        $failures[] = $file . ' adds a chart role and does not call stall_seed_export_accounts()';
+    if ($file > '001_tenant.sql' && chartRoles($sql) !== [] && !str_contains($sql, 'seed_export_accounts')) {
+        $failures[] = $file . ' adds a chart role and does not call seed_export_accounts()';
     }
     foreach (referenceConstraints($sql, 'items') as $constraint => $table) {
         if (droppedLater($dropped, $table, $file)) {

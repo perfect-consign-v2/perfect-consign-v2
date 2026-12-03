@@ -131,9 +131,9 @@ final class PayoutMutationTest extends TestCase
             public function bound(string $sql, array $params): array
             {
                 if (
-                    !str_contains($sql, 'stall_payout_pack')
-                    && !str_contains($sql, 'stall_payout_quote')
-                    && !str_contains($sql, 'stall_payout_run_quote')
+                    !str_contains($sql, 'payout_pack_rows')
+                    && !str_contains($sql, 'payout_quote')
+                    && !str_contains($sql, 'payout_run_quote')
                 ) {
                     return [];
                 }
@@ -178,9 +178,9 @@ final class PayoutMutationTest extends TestCase
                     return [['id' => '00000000-0000-7000-8000-000000000020']];
                 }
                 if (
-                    str_contains($sql, 'stall_payout_pack')
-                    || str_contains($sql, 'stall_payout_quote')
-                    || str_contains($sql, 'stall_payout_run_quote')
+                    str_contains($sql, 'payout_pack_rows')
+                    || str_contains($sql, 'payout_quote')
+                    || str_contains($sql, 'payout_run_quote')
                 ) {
                     return [[
                         'vendor_id' => '00000000-0000-7000-8000-0000000000a1',
@@ -282,11 +282,11 @@ final class PayoutMutationTest extends TestCase
                     return $this->runId === null ? [] : [['id' => $this->runId]];
                 }
                 if (
-                    str_contains($sql, 'stall_payout_pack')
-                    || str_contains($sql, 'stall_payout_quote')
-                    || str_contains($sql, 'stall_payout_run_quote')
+                    str_contains($sql, 'payout_pack_rows')
+                    || str_contains($sql, 'payout_quote')
+                    || str_contains($sql, 'payout_run_quote')
                 ) {
-                    $from = str_contains($sql, 'stall_payout_quote')
+                    $from = str_contains($sql, 'payout_quote')
                         ? ($params[1] ?? null)
                         : ($params[0] ?? null);
                     $this->windowFrom = is_string($from) ? $from : '';

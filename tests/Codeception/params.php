@@ -8,7 +8,7 @@ $root = dirname(__DIR__, 2);
 require_once $root . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 require_once $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'load-env.php';
 
-loadStallEnv($root . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv($root . DIRECTORY_SEPARATOR . '.env');
 PerfectConsign\Tests\Support\AdminDoor::ensure();
 
 $configured = getenv('WEB_BASE_URL');

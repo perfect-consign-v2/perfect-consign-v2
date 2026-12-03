@@ -65,7 +65,7 @@ try {
 $operatorNotices = new PlatformOperatorNotice($logger);
 ErrorHandling::register($logger, $operatorNotices);
 
-$trustedProxies = getenv('STALL_TRUSTED_PROXIES');
+$trustedProxies = getenv('PC2_TRUSTED_PROXIES');
 $trustedProxies = is_string($trustedProxies) ? $trustedProxies : '';
 $https = TlsSignal::secure($_SERVER, $trustedProxies);
 

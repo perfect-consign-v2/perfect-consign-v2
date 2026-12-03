@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada,', 'LLC');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada,', 'LLC');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -69,7 +69,7 @@ BEGIN
 
     SELECT array_agg(csv_line ORDER BY ordinality)
     INTO quickbooks_lines
-    FROM stall_export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt')
+    FROM export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt')
         WITH ORDINALITY AS export(csv_line, ordinality);
 
     IF quickbooks_lines <> ARRAY[
@@ -82,7 +82,7 @@ BEGIN
 
     SELECT array_agg(csv_line ORDER BY ordinality)
     INTO xero_lines
-    FROM stall_export_journal_csv('xero', '2026-06-01', '2026-06-30', 'Tax Exempt')
+    FROM export_journal_csv('xero', '2026-06-01', '2026-06-30', 'Tax Exempt')
         WITH ORDINALITY AS export(csv_line, ordinality);
 
     IF xero_lines <> ARRAY[
@@ -98,9 +98,9 @@ DO $$
 DECLARE
     line_count integer;
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     SELECT count(*) INTO line_count
-    FROM stall_export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt');
+    FROM export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt');
     RESET ROLE;
     IF line_count <> 3 THEN
         RAISE EXCEPTION 'poster export returned % lines', line_count;
@@ -112,7 +112,7 @@ BEGIN
     DELETE FROM export_accounts
     WHERE system = 'quickbooks'
       AND role = 'cash';
-    PERFORM stall_export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt');
+    PERFORM export_journal_csv('quickbooks', '2026-06-01', '2026-06-30', 'Tax Exempt');
     RAISE EXCEPTION 'export with a missing account map was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -123,7 +123,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_export_journal_csv('quickbooks', '1990-01-01', '1990-01-31', 'Tax Exempt');
+    PERFORM export_journal_csv('quickbooks', '1990-01-01', '1990-01-31', 'Tax Exempt');
     RAISE EXCEPTION 'empty export was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -134,7 +134,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_export_journal_csv('xero', '2026-06-30', '2026-06-01', 'Tax Exempt');
+    PERFORM export_journal_csv('xero', '2026-06-30', '2026-06-01', 'Tax Exempt');
     RAISE EXCEPTION 'inverted export range was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN

@@ -76,7 +76,7 @@ final class PasswordBoundaryTest extends TestCase
             new \PerfectConsign\Shared\Mail\PlatformOperatorNotice($log),
         );
 
-        $sent = TestEnv::with(['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
+        $sent = TestEnv::with(['PC2_MAIL_TRANSPORT' => null, 'PC2_MAIL_FILE' => null], fn (): bool => $letters->sendReset(
             $this->tenant(),
             new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
             'https://example.test',
@@ -115,7 +115,7 @@ final class PasswordBoundaryTest extends TestCase
         $file = tempnam(sys_get_temp_dir(), 'reset-mail-');
         self::assertIsString($file);
         try {
-            $sent = TestEnv::with(['STALL_MAIL_FILE' => $file], fn (): bool => $letters->sendReset(
+            $sent = TestEnv::with(['PC2_MAIL_FILE' => $file], fn (): bool => $letters->sendReset(
                 $this->tenant(),
                 new LoginAccount('owner', '01900000-0000-7000-8000-0000000000c1', 'owner', 'owner@example.test'),
                 'https://example.test',
@@ -154,7 +154,7 @@ final class PasswordBoundaryTest extends TestCase
             '01900000-0000-7000-8000-0000000000c1',
             'demo',
             'tenant_not_a_schema',
-            'stall_poster',
+            'pc2_poster',
             'Demo Mall',
         );
         $enter = new \ReflectionMethod(ResetLetter::class, 'enter');
@@ -485,7 +485,7 @@ final class PasswordBoundaryTest extends TestCase
             '01900000-0000-7000-8000-0000000000c1',
             'demo',
             'tenant_00000000000000000000000000000000',
-            'stall_poster',
+            'pc2_poster',
             'Demo Mall',
         );
     }

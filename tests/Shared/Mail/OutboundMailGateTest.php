@@ -18,7 +18,7 @@ final class OutboundMailGateTest extends TestCase
         $path = $this->file();
         try {
             $reason = TestEnv::with(
-                ['STALL_MAIL_TRANSPORT' => 'smtp', 'STALL_MAIL_FILE' => $path, 'STALL_SMTP_HOST' => null],
+                ['PC2_MAIL_TRANSPORT' => 'smtp', 'PC2_MAIL_FILE' => $path, 'PC2_SMTP_HOST' => null],
                 static fn (): ?string => (new OutboundMail(new NullLogger(), new OpenMailGate('not on the dev recipient list, not sent')))
                     ->deliver('ada@gmail.example', 'Hello', 'Body'),
             );
@@ -35,7 +35,7 @@ final class OutboundMailGateTest extends TestCase
     public function testAStoppedMailWithNoMailFileIsOnlyLogged(): void
     {
         $reason = TestEnv::with(
-            ['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null],
+            ['PC2_MAIL_TRANSPORT' => null, 'PC2_MAIL_FILE' => null],
             static fn (): ?string => (new OutboundMail(new NullLogger(), new OpenMailGate('test address, not sent')))
                 ->deliver('ada@example.test', 'Hello', 'Body'),
         );
@@ -47,7 +47,7 @@ final class OutboundMailGateTest extends TestCase
         $path = $this->file();
         try {
             $reason = TestEnv::with(
-                ['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => $path, 'STALL_MAIL_FROM' => 'notifications@mail.example.test'],
+                ['PC2_MAIL_TRANSPORT' => 'file', 'PC2_MAIL_FILE' => $path, 'PC2_MAIL_FROM' => 'notifications@mail.example.test'],
                 static fn (): ?string => (new OutboundMail(new NullLogger(), new OpenMailGate()))->deliver(
                     'ada@example.test',
                     'Receipt 7',

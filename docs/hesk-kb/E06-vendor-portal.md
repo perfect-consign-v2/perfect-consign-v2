@@ -13,7 +13,7 @@ as_of: 2026-12-01
 
 ## In one sentence
 
-A vendor portal session sees only the vendor named by `stall.vendor_id`, the owner can close the portal or the inventory tools, and Inactive standing ends that access.
+A vendor portal session sees only the vendor named by `pc2.vendor_id`, the owner can close the portal or the inventory tools, and Inactive standing ends that access.
 
 ## When it happens
 
@@ -21,7 +21,7 @@ The owner saves Building. A vendor signs in, an owner opens `?as=`, or a consign
 
 ## What the books / screens do
 
-- Role `stall_vendor` is scoped to that vendor id setting.
+- Role `pc2_vendor` is scoped to that vendor id setting.
 - Entry tokens are time-limited and tied to one vendor. The magic-link email is filed first and goes out when `php bin/work.php` runs (the platform mail transport). It shows the store's name as the sender, and a reply goes to the store's email. A test address, an address on the do-not-send list, and, off the live site, an address not on the dev recipient list get no mail.
 - Opening the link shows a confirm page and does not start a session. Submitting that page redeems the link, regenerates the session id, and rotates the CSRF token.
 - Vendor portal off refuses vendor password sign-in, owner preview, and consignor entry. The sign-in message is “The vendor portal is off.” That refusal is not a failed-password lockout. An open vendor or consignor session ends on the next request.
@@ -37,7 +37,7 @@ The owner saves Building. A vendor signs in, an owner opens `?as=`, or a consign
 
 ## What is refused
 
-- Missing `stall.vendor_id` still returning rows.
+- Missing `pc2.vendor_id` still returning rows.
 - Seeing another vendor’s items or balances.
 - Portal or password access after Inactive.
 - Vendor sign-in, owner preview, and consignor entry while the portal is off.
@@ -58,5 +58,5 @@ Set vendor A; list shows only A. Clear setting or set B; A’s rows disappear. T
 ## Related
 
 - Vendor Active vs booth assignment vs Unassigned
-- What Stall / perfect-consign is today vs full mall screens
+- What PC2 is today vs full mall screens
 - When mail sends (web vs worker)

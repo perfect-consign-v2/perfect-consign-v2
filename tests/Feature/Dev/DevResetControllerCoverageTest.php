@@ -42,7 +42,7 @@ final class DevResetControllerCoverageTest extends TestCase
 {
     public function testResetIsHiddenWhenTheOperatorDidNotAllowIt(): void
     {
-        $this->withEnv('STALL_ALLOW_TENANT_RESET', null, function (): void {
+        $this->withEnv('PC2_ALLOW_TENANT_RESET', null, function (): void {
             $session = $this->bag('mall');
             $controller = $this->controller($session, 'mall', 'RESET');
             $this->sent(function () use ($controller): void {
@@ -53,7 +53,7 @@ final class DevResetControllerCoverageTest extends TestCase
 
     public function testResetIsHiddenForACashier(): void
     {
-        $this->withEnv('STALL_ALLOW_TENANT_RESET', '1', function (): void {
+        $this->withEnv('PC2_ALLOW_TENANT_RESET', '1', function (): void {
             $session = $this->bag('mall', 'cashier');
             $controller = $this->controller($session, 'mall', 'RESET');
             $this->sent(function () use ($controller): void {
@@ -64,7 +64,7 @@ final class DevResetControllerCoverageTest extends TestCase
 
     public function testResetAsksForTheWordReset(): void
     {
-        $this->withEnv('STALL_ALLOW_TENANT_RESET', '1', function (): void {
+        $this->withEnv('PC2_ALLOW_TENANT_RESET', '1', function (): void {
             $session = $this->bag('mall');
             $controller = $this->controller($session, 'mall', 'no');
             $this->sent(function () use ($controller): void {
@@ -76,9 +76,9 @@ final class DevResetControllerCoverageTest extends TestCase
 
     public function testResetStopsBeforeOpeningTheLocalDatabase(): void
     {
-        $this->withEnv('STALL_ALLOW_TENANT_RESET', '1', function (): void {
-            $this->withEnv('STALL_DB_PORT', '1', function (): void {
-                if (getenv('STALL_DB_PORT') !== '1') {
+        $this->withEnv('PC2_ALLOW_TENANT_RESET', '1', function (): void {
+            $this->withEnv('PC2_DB_PORT', '1', function (): void {
+                if (getenv('PC2_DB_PORT') !== '1') {
                     self::fail('refusing to reset while the database port is still 5436');
                 }
                 foreach (['mall', 'shop', 'dev'] as $slug) {
@@ -95,7 +95,7 @@ final class DevResetControllerCoverageTest extends TestCase
 
     public function testAHeldResetFinishesWithoutTouchingTheMalls(): void
     {
-        $this->withEnv('STALL_ALLOW_TENANT_RESET', '1', function (): void {
+        $this->withEnv('PC2_ALLOW_TENANT_RESET', '1', function (): void {
             foreach (['mall', 'shop', 'dev'] as $slug) {
                 $session = $this->bag($slug);
                 $session->set('register:' . $slug, 'open');

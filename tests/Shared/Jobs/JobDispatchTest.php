@@ -55,7 +55,7 @@ final class JobDispatchTest extends TestCase
 
         $this->runner($pdo)->handle($this->job('assess-late-fees', '{"date":"2026-01-02"}'));
 
-        $due = array_keys(array_filter($sql, static fn (string $query): bool => str_contains($query, 'stall_late_fees_due')));
+        $due = array_keys(array_filter($sql, static fn (string $query): bool => str_contains($query, 'late_fees_due')));
         self::assertNotSame([], $due);
         self::assertContains(['2026-01-02'], $asked);
     }
@@ -194,8 +194,8 @@ final class JobDispatchTest extends TestCase
 
     public function testAFailedSaleNoticeStaysWaiting(): void
     {
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE');
         $statements = $this->createMock(Statements::class);
         $statements->expects($this->exactly(2))->method('bound')->willReturnOnConsecutiveCalls(
             [['email' => 'ada@example.test', 'name' => 'Ada', 'code' => 'A1', 'net_minor' => 500]],
@@ -218,9 +218,9 @@ final class JobDispatchTest extends TestCase
             $notice->notice('mall', '2026-01-02');
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
         }
     }

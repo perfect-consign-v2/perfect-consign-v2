@@ -111,7 +111,7 @@ final class RentMoves
                        to_char(book.starts_on, 'YYYY-MM-DD') AS starts_on,
                        to_char(book.period_start, 'YYYY-MM-DD') AS period_start,
                        book.quote_minor
-                FROM stall_rent_book(
+                FROM rent_book(
                     COALESCE((SELECT min(starts_on) FROM booth_assignments WHERE vendor_id = ?::uuid), ?::date),
                     ?::date
                 ) AS book

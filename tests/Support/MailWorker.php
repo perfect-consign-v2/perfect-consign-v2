@@ -35,19 +35,19 @@ final class MailWorker
 {
     public static function flush(): void
     {
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $password = getenv('STALL_WORKER_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $password = getenv('PC2_WORKER_PASSWORD');
         if (!is_string($host) || $host === '' || !is_string($port) || $port === '' || !is_string($name) || $name === '' || !is_string($password) || $password === '') {
-            throw new RuntimeException('STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, and STALL_WORKER_PASSWORD are required');
+            throw new RuntimeException('PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, and PC2_WORKER_PASSWORD are required');
         }
-        $previousMail = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . ProbeServer::mailFile());
+        $previousMail = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . ProbeServer::mailFile());
         try {
             $pdo = new PDO(
                 'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,
-                'stall_worker',
+                'pc2_worker',
                 $password,
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
             );
@@ -77,7 +77,7 @@ final class MailWorker
                         new \PerfectConsign\Shared\Mail\PlatformOperatorNotice(new \Psr\Log\NullLogger()),
                     ),
                     new ProbeBanDigestJob($pdo, new MailOutbox($pdo)),
-                    new \PerfectConsign\Shared\Jobs\PlatformJobs($pdo, new \PerfectConsign\Shared\Jobs\StoreProvisionJob($pdo, new MailOutbox($pdo), dirname(__DIR__, 2) . '/sql', (string) getenv('STALL_PUBLIC_ORIGIN'))),
+                    new \PerfectConsign\Shared\Jobs\PlatformJobs($pdo, new \PerfectConsign\Shared\Jobs\StoreProvisionJob($pdo, new MailOutbox($pdo), dirname(__DIR__, 2) . '/sql', (string) getenv('PC2_PUBLIC_ORIGIN'))),
                 ),
                 new WorkerRuns($pdo),
                 new JobAttention($pdo, $mail, $notices),
@@ -85,9 +85,9 @@ final class MailWorker
             $runner->pass('test-mail');
         } finally {
             if (is_string($previousMail) && $previousMail !== '') {
-                putenv('STALL_MAIL_FILE=' . $previousMail);
+                putenv('PC2_MAIL_FILE=' . $previousMail);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
         }
     }

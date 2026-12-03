@@ -75,7 +75,7 @@ final class RentPosting
         // with the oldest unpaid charge first, and refuses more than is owed.
         return $this->postings->post(
             $today,
-            'stall_post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?)',
+            'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?)',
             [$vendorId, $cash, $card, $checks, $today, $token === '' ? null : FormToken::required($token)],
             $sessionId,
             $check,

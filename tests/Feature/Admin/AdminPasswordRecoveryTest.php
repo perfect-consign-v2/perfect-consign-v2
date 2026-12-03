@@ -40,9 +40,9 @@ final class AdminPasswordRecoveryTest extends TestCase
             return;
         }
         if (!is_string($this->savedMailFile) || $this->savedMailFile === '') {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
         } else {
-            putenv('STALL_MAIL_FILE=' . $this->savedMailFile);
+            putenv('PC2_MAIL_FILE=' . $this->savedMailFile);
         }
         $this->savedMailFile = null;
     }
@@ -148,7 +148,7 @@ final class AdminPasswordRecoveryTest extends TestCase
 
         $this->recovery($pdo, '203.0.113.15')->request(self::EMAIL, 'http://127.0.0.1:8097');
 
-        $mail = getenv('STALL_MAIL_FILE');
+        $mail = getenv('PC2_MAIL_FILE');
         self::assertIsString($mail);
         $body = file_get_contents($mail);
         self::assertIsString($body);
@@ -475,12 +475,12 @@ final class AdminPasswordRecoveryTest extends TestCase
 
     private function useMailFile(): void
     {
-        $current = getenv('STALL_MAIL_FILE');
+        $current = getenv('PC2_MAIL_FILE');
         $this->savedMailFile = is_string($current) ? $current : false;
         $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-admin-reset-coverage.txt';
         if (is_file($path) && !unlink($path)) {
             self::fail('the mail file could not be removed');
         }
-        putenv('STALL_MAIL_FILE=' . $path);
+        putenv('PC2_MAIL_FILE=' . $path);
     }
 }

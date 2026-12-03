@@ -181,7 +181,7 @@ final class RegisterActivity
     private function expectedCash(string $sessionId): int
     {
         $rows = $this->statements->bound(
-            'SELECT stall_register_expected_cash(session.id) AS expected
+            'SELECT register_expected_cash(session.id) AS expected
              FROM register_sessions AS session
              WHERE session.id = ?::uuid',
             [$sessionId]

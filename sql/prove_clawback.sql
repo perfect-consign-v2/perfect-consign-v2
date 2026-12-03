@@ -1,14 +1,14 @@
 -- Vendor clawback: return/void after payout posts receivable; apply at payout.
--- The app asks the database: stall_clawback_reclass before a void,
--- stall_clawback_apply at payout, stall_clawback_due for what can be taken.
+-- The app asks the database: clawback_reclass before a void,
+-- clawback_apply at payout, clawback_due for what can be taken.
 -- One transaction, then ROLLBACK. Expected refusals are caught.
 
 BEGIN;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f101', 'claw', 'Clara', 'Back');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f102', 'void', 'Vera', 'Void');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f101', 'claw', 'Clara', 'Back');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f102', 'void', 'Vera', 'Void');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES
@@ -727,7 +727,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_clawback()
+    CREATE OR REPLACE FUNCTION assert_clawback()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -736,7 +736,7 @@ BEGIN
         RETURN NULL;
     END;
     $body$;
-    RAISE EXCEPTION 'replacing stall_assert_clawback was accepted';
+    RAISE EXCEPTION 'replacing assert_clawback was accepted';
 EXCEPTION
     WHEN SQLSTATE '25006' THEN
         IF SQLERRM NOT LIKE '%a guard function cannot be replaced%' THEN
@@ -759,7 +759,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';
@@ -779,7 +779,7 @@ END $$;
 
 -- T5: the database works out and posts clawbacks itself. Vendor Fern is paid
 -- for a sale, the sale is voided, and her next sale pays it back at payout.
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f103', 'fern', 'Fern', 'Back');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f103', 'fern', 'Fern', 'Back');
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
 VALUES
     ('01900000-0000-7000-8000-00000000f204', 'Lamp', '01900000-0000-7000-8000-00000000f103', 'Brass lamp', 4000, 'BC-CLAW-LAMP', DATE '2094-05-01', 0, 1),
@@ -816,18 +816,18 @@ DECLARE
     attempt text;
     wanted text;
     attempts text[][] := ARRAY[
-        ['SELECT stall_clawback_apply(''01900000-0000-7000-8000-00000000f103'', ''run-fern'', DATE ''2094-05-02'')', 'There is no clawback to take out of this payout.'],
-        ['SELECT stall_clawback_apply(''01900000-0000-7000-8000-00000000f103'', ''Run Fern'', DATE ''2094-05-02'')', 'a clawback names its payout'],
-        ['SELECT stall_clawback_apply(''01900000-0000-7000-8000-00000000f1ff'', ''run-fern'', DATE ''2094-05-02'')', 'That vendor was not found.'],
-        ['SELECT stall_clawback_reclass(''01900000-0000-7000-8000-00000000f502'', DATE ''2094-05-02'')', 'that sale was not found'],
-        ['CREATE OR REPLACE FUNCTION stall_clawback_due(uuid) RETURNS bigint LANGUAGE sql AS ''SELECT 0::bigint''', 'permission denied'],
-        ['DROP FUNCTION stall_clawback_apply(uuid, text, date)', 'must be owner'],
-        ['ALTER FUNCTION stall_clawback_reclass(uuid, date) SECURITY INVOKER', 'must be owner']
+        ['SELECT clawback_apply(''01900000-0000-7000-8000-00000000f103'', ''run-fern'', DATE ''2094-05-02'')', 'There is no clawback to take out of this payout.'],
+        ['SELECT clawback_apply(''01900000-0000-7000-8000-00000000f103'', ''Run Fern'', DATE ''2094-05-02'')', 'a clawback names its payout'],
+        ['SELECT clawback_apply(''01900000-0000-7000-8000-00000000f1ff'', ''run-fern'', DATE ''2094-05-02'')', 'That vendor was not found.'],
+        ['SELECT clawback_reclass(''01900000-0000-7000-8000-00000000f502'', DATE ''2094-05-02'')', 'that sale was not found'],
+        ['CREATE OR REPLACE FUNCTION clawback_due(uuid) RETURNS bigint LANGUAGE sql AS ''SELECT 0::bigint''', 'permission denied'],
+        ['DROP FUNCTION clawback_apply(uuid, text, date)', 'must be owner'],
+        ['ALTER FUNCTION clawback_reclass(uuid, date) SECURITY INVOKER', 'must be owner']
     ];
     i integer;
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    IF stall_clawback_due('01900000-0000-7000-8000-00000000f103') <> 0 THEN
+    SET LOCAL ROLE pc2_poster;
+    IF clawback_due('01900000-0000-7000-8000-00000000f103') <> 0 THEN
         RAISE EXCEPTION 'a paid-out vendor with nothing owed back has a clawback due';
     END IF;
     FOR i IN 1 .. array_length(attempts, 1) LOOP
@@ -844,11 +844,11 @@ BEGIN
         END;
     END LOOP;
     -- Before the void: Fern was paid the $40.00, so all of it is owed back.
-    IF stall_clawback_reclass('01900000-0000-7000-8000-00000000f501', DATE '2094-05-02') <> 1 THEN
+    IF clawback_reclass('01900000-0000-7000-8000-00000000f501', DATE '2094-05-02') <> 1 THEN
         RAISE EXCEPTION 'the void did not move the paid-out share to owed back';
     END IF;
     RESET ROLE;
-    IF stall_vendor_open_clawback('01900000-0000-7000-8000-00000000f103') <> 4000 THEN
+    IF vendor_open_clawback('01900000-0000-7000-8000-00000000f103') <> 4000 THEN
         RAISE EXCEPTION 'the reclass did not move $40.00';
     END IF;
 END $$;
@@ -941,15 +941,15 @@ DO $$
 DECLARE
     posted uuid;
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    IF stall_clawback_due('01900000-0000-7000-8000-00000000f103') <> 1500 THEN
+    SET LOCAL ROLE pc2_poster;
+    IF clawback_due('01900000-0000-7000-8000-00000000f103') <> 1500 THEN
         RAISE EXCEPTION 'the clawback due is not the smaller balance';
     END IF;
-    posted := stall_clawback_apply('01900000-0000-7000-8000-00000000f103', 'run-fern', DATE '2094-05-04');
+    posted := clawback_apply('01900000-0000-7000-8000-00000000f103', 'run-fern', DATE '2094-05-04');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     BEGIN
-        PERFORM stall_clawback_apply('01900000-0000-7000-8000-00000000f103', 'run-fern-2', DATE '2094-05-04');
+        PERFORM clawback_apply('01900000-0000-7000-8000-00000000f103', 'run-fern-2', DATE '2094-05-04');
         RAISE EXCEPTION 'a second clawback was taken with nothing left to take';
     EXCEPTION
         WHEN check_violation THEN
@@ -958,8 +958,8 @@ BEGIN
             END IF;
     END;
     RESET ROLE;
-    IF stall_vendor_open_payable('01900000-0000-7000-8000-00000000f103') <> 0
-       OR stall_vendor_open_clawback('01900000-0000-7000-8000-00000000f103') <> 2500
+    IF vendor_open_payable('01900000-0000-7000-8000-00000000f103') <> 0
+       OR vendor_open_clawback('01900000-0000-7000-8000-00000000f103') <> 2500
        OR (SELECT posting_key || '/' || posting_date FROM journals WHERE id = posted)
           <> 'clawback_apply:run-fern:01900000-0000-7000-8000-00000000f103/2094-05-04' THEN
         RAISE EXCEPTION 'the clawback did not take $15.00 out of the payout';

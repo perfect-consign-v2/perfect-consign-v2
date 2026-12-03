@@ -18,21 +18,21 @@ final class PostgresToolsTest extends TestCase
     public function testAnInvalidContainerNameIsRefused(): void
     {
         $before = $this->passwordFiles();
-        $previous = getenv('STALL_PG_DUMP');
-        putenv('STALL_PG_DUMP=docker:bad name');
+        $previous = getenv('PC2_PG_DUMP');
+        putenv('PC2_PG_DUMP=docker:bad name');
         try {
             $tools = new PostgresTools(new CommandProcess(new NullLogger()));
             $tools->pgDump(
-                new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret'),
+                new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret'),
                 ['--schema-only'],
                 sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-unused.sql'
             );
             self::fail('an invalid container was accepted');
         } catch (BackupException $error) {
-            self::assertSame('STALL_PG_DUMP container name is invalid', $error->getMessage());
+            self::assertSame('PC2_PG_DUMP container name is invalid', $error->getMessage());
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_PG_DUMP=' . $previous);
+                putenv('PC2_PG_DUMP=' . $previous);
             }
         }
         self::assertSame($before, $this->passwordFiles());
@@ -46,16 +46,16 @@ final class PostgresToolsTest extends TestCase
             'TEMP' => 'C:\\Temp',
             'LANG' => 'en_US.UTF-8',
             'LC_ALL' => 'C.UTF-8',
-            'HOME' => '/home/stall',
+            'HOME' => '/home/pc2',
             'PGSSLMODE' => 'verify-full',
             'DOCKER_HOST' => 'npipe:////./pipe/docker_engine',
             'PGPASSWORD' => 'the-parent-password',
-            'PGPASSFILE' => '/home/stall/.pgpass',
-            'STALL_DB_PASSWORD' => 'owner-secret',
-            'STALL_APP_PASSWORD' => 'app-secret',
-            'STALL_SMTP_PASSWORD' => 'mail-secret',
-            'STALL_SOURCE_DB_PASSWORD' => 'source-secret',
-            'STALL_POSTMARK_TOKEN' => 'mail-token',
+            'PGPASSFILE' => '/home/pc2/.pgpass',
+            'PC2_DB_PASSWORD' => 'owner-secret',
+            'PC2_APP_PASSWORD' => 'app-secret',
+            'PC2_SMTP_PASSWORD' => 'mail-secret',
+            'PC2_SOURCE_DB_PASSWORD' => 'source-secret',
+            'PC2_POSTMARK_TOKEN' => 'mail-token',
         ], 'this-connection');
 
         self::assertSame([
@@ -64,7 +64,7 @@ final class PostgresToolsTest extends TestCase
             'TEMP' => 'C:\\Temp',
             'LANG' => 'en_US.UTF-8',
             'LC_ALL' => 'C.UTF-8',
-            'HOME' => '/home/stall',
+            'HOME' => '/home/pc2',
             'PGSSLMODE' => 'verify-full',
             'DOCKER_HOST' => 'npipe:////./pipe/docker_engine',
             'PGPASSWORD' => 'this-connection',
@@ -73,17 +73,17 @@ final class PostgresToolsTest extends TestCase
 
     public function testAnEmptyPsqlSettingUsesTheSiblingName(): void
     {
-        $previous = getenv('STALL_PSQL');
-        putenv('STALL_PSQL=');
+        $previous = getenv('PC2_PSQL');
+        putenv('PC2_PSQL=');
         try {
             $binary = new ReflectionMethod(PostgresTools::class, 'psqlBinary');
             $tools = new PostgresTools(new CommandProcess(new NullLogger()));
             self::assertSame('psql', $binary->invoke($tools, 'C:\\missing\\pg_dump'));
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_PSQL=' . $previous);
+                putenv('PC2_PSQL=' . $previous);
             } else {
-                putenv('STALL_PSQL');
+                putenv('PC2_PSQL');
             }
         }
     }
@@ -91,12 +91,12 @@ final class PostgresToolsTest extends TestCase
     public function testAMissingContainerStillRemovesThePasswordFile(): void
     {
         $before = $this->passwordFiles();
-        $previous = getenv('STALL_PG_DUMP');
-        putenv('STALL_PG_DUMP=docker:not-a-real-container');
+        $previous = getenv('PC2_PG_DUMP');
+        putenv('PC2_PG_DUMP=docker:not-a-real-container');
         try {
             $tools = new PostgresTools(new CommandProcess(new NullLogger()));
             $tools->pgDump(
-                new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret'),
+                new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret'),
                 ['--schema-only'],
                 sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-unused.sql'
             );
@@ -105,7 +105,7 @@ final class PostgresToolsTest extends TestCase
             self::assertSame('The backup could not be taken.', $error->getMessage());
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_PG_DUMP=' . $previous);
+                putenv('PC2_PG_DUMP=' . $previous);
             }
         }
         self::assertSame($before, $this->passwordFiles());
@@ -113,12 +113,12 @@ final class PostgresToolsTest extends TestCase
 
     public function testAnUnsetDumpSettingUsesTheToolName(): void
     {
-        $previous = getenv('STALL_PG_DUMP');
-        putenv('STALL_PG_DUMP');
+        $previous = getenv('PC2_PG_DUMP');
+        putenv('PC2_PG_DUMP');
         try {
             $tools = new PostgresTools(new CommandProcess(new NullLogger()));
             $tools->pgDump(
-                new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret'),
+                new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret'),
                 ['--version'],
                 sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-unused.sql'
             );
@@ -127,17 +127,17 @@ final class PostgresToolsTest extends TestCase
             self::assertSame('The backup could not be taken.', $error->getMessage());
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_PG_DUMP=' . $previous);
+                putenv('PC2_PG_DUMP=' . $previous);
             }
         }
     }
 
     public function testPsqlUsesTheConfiguredSiblingBinary(): void
     {
-        $previousDump = getenv('STALL_PG_DUMP');
-        $previousPsql = getenv('STALL_PSQL');
-        putenv('STALL_PG_DUMP=' . PHP_BINARY);
-        putenv('STALL_PSQL=' . PHP_BINARY);
+        $previousDump = getenv('PC2_PG_DUMP');
+        $previousPsql = getenv('PC2_PSQL');
+        putenv('PC2_PG_DUMP=' . PHP_BINARY);
+        putenv('PC2_PSQL=' . PHP_BINARY);
         $log = new ToolLog();
         try {
             $tools = new PostgresTools(new CommandProcess($log));
@@ -146,7 +146,7 @@ final class PostgresToolsTest extends TestCase
                 self::fail('could not write a psql input');
             }
             try {
-                $tools->psql(new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret'), $sql);
+                $tools->psql(new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret'), $sql);
             } finally {
                 if (is_file($sql)) {
                     unlink($sql);
@@ -158,27 +158,27 @@ final class PostgresToolsTest extends TestCase
             self::assertSame(PHP_BINARY, $log->tool);
         } finally {
             if (is_string($previousDump) && $previousDump !== '') {
-                putenv('STALL_PG_DUMP=' . $previousDump);
+                putenv('PC2_PG_DUMP=' . $previousDump);
             } else {
-                putenv('STALL_PG_DUMP');
+                putenv('PC2_PG_DUMP');
             }
             if (is_string($previousPsql) && $previousPsql !== '') {
-                putenv('STALL_PSQL=' . $previousPsql);
+                putenv('PC2_PSQL=' . $previousPsql);
             } else {
-                putenv('STALL_PSQL');
+                putenv('PC2_PSQL');
             }
         }
     }
 
     public function testALocalBinaryIsNotTreatedAsDocker(): void
     {
-        $previous = getenv('STALL_PG_DUMP');
-        putenv('STALL_PG_DUMP=' . PHP_BINARY);
+        $previous = getenv('PC2_PG_DUMP');
+        putenv('PC2_PG_DUMP=' . PHP_BINARY);
         $log = new ToolLog();
         try {
             $tools = new PostgresTools(new CommandProcess($log));
             $tools->pgDump(
-                new BackupConnection('127.0.0.1', '5436', 'consign', 'stall', 'secret'),
+                new BackupConnection('127.0.0.1', '5436', 'consign', 'pc2', 'secret'),
                 ['--version'],
                 sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-unused.sql'
             );
@@ -188,7 +188,7 @@ final class PostgresToolsTest extends TestCase
             self::assertSame(PHP_BINARY, $log->tool);
         } finally {
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_PG_DUMP=' . $previous);
+                putenv('PC2_PG_DUMP=' . $previous);
             }
         }
     }
@@ -199,7 +199,7 @@ final class PostgresToolsTest extends TestCase
     private function passwordFiles(): array
     {
         $found = [];
-        foreach (['stall-pg-*', 'sta*.tmp'] as $pattern) {
+        foreach (['pc2-pg-*', 'pc2*.tmp'] as $pattern) {
             $matches = glob(sys_get_temp_dir() . DIRECTORY_SEPARATOR . $pattern);
             if (!is_array($matches)) {
                 continue;

@@ -34,7 +34,7 @@ final class PayoutSettler
         foreach ($this->payouts->missingCharges($runId, $vendorId) as $charge) {
             $posted[] = $this->postings->post(
                 $charge['posting_date'],
-                'stall_post_rent_charge(?::uuid, ?::date, ?::date)',
+                'post_rent_charge(?::uuid, ?::date, ?::date)',
                 [$charge['assignment_id'], $charge['month_start'], $charge['posting_date']],
             );
         }

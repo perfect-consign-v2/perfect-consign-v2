@@ -35,7 +35,7 @@ final class NightlyCopy
         if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1 || !$this->usableRoot()) {
             return null;
         }
-        $root = getenv('STALL_BACKUP_DIR');
+        $root = getenv('PC2_BACKUP_DIR');
         if (!is_string($root)) {
             return null;
         }
@@ -53,7 +53,7 @@ final class NightlyCopy
 
     private function usableRoot(): bool
     {
-        $root = getenv('STALL_BACKUP_DIR');
+        $root = getenv('PC2_BACKUP_DIR');
 
         return is_string($root) && $root !== '' && !str_contains($root, 'perfect_consign_pg') && is_dir($root);
     }

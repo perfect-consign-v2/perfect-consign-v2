@@ -24,16 +24,16 @@ final class ProbeBanTest extends TestCase
     protected function setUp(): void
     {
         ProbeMall::ensure(dirname(__DIR__, 3));
-        $this->origin = getenv('STALL_PUBLIC_ORIGIN');
-        putenv('STALL_PUBLIC_ORIGIN=http://127.0.0.1');
+        $this->origin = getenv('PC2_PUBLIC_ORIGIN');
+        putenv('PC2_PUBLIC_ORIGIN=http://127.0.0.1');
     }
 
     protected function tearDown(): void
     {
         if ($this->origin === false) {
-            putenv('STALL_PUBLIC_ORIGIN');
+            putenv('PC2_PUBLIC_ORIGIN');
         } else {
-            putenv('STALL_PUBLIC_ORIGIN=' . $this->origin);
+            putenv('PC2_PUBLIC_ORIGIN=' . $this->origin);
         }
     }
 

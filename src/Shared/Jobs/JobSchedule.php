@@ -142,7 +142,7 @@ final class JobSchedule
                     mall.rent_cycle_day,
                     mall.vendor_weekly_mail_enabled
              FROM ' . $schema . '.mall AS mall
-             CROSS JOIN ' . $schema . '.stall_business_date() AS business(day)'
+             CROSS JOIN ' . $schema . '.business_date() AS business(day)'
         );
         if ($query === false) {
             $this->logger->error('job schedule mall clock failed', ['schema' => $schema]);

@@ -175,7 +175,7 @@ final class AdminPortalTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         require_once $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'load-env.php';
-        loadStallEnv($root . DIRECTORY_SEPARATOR . '.env');
+        loadDotEnv($root . DIRECTORY_SEPARATOR . '.env');
         $pdo = $this->adminPdo();
         $this->seedAdmin($pdo);
         $logPath = $root . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'log' . DIRECTORY_SEPARATOR . 'app.log';
@@ -292,11 +292,11 @@ final class AdminPortalTest extends TestCase
 
     private function adminPdo(): PDO
     {
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $user = getenv('STALL_DB_USER');
-        $password = getenv('STALL_DB_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $user = getenv('PC2_DB_USER');
+        $password = getenv('PC2_DB_PASSWORD');
         if (!is_string($host) || $host === '') {
             $host = '127.0.0.1';
         }
@@ -307,10 +307,10 @@ final class AdminPortalTest extends TestCase
             $name = 'consign';
         }
         if (!is_string($user) || $user === '') {
-            $user = 'stall';
+            $user = 'pc2';
         }
         if (!is_string($password) || $password === '') {
-            $password = 'stall';
+            $password = 'pc2';
         }
 
         return new PDO(

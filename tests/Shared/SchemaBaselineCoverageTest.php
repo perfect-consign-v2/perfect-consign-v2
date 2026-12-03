@@ -27,14 +27,14 @@ final class SchemaBaselineCoverageTest extends TestCase
         $missingRoutine->onQuery('to_regclass', [['reg' => 'tenant.booths']]);
         $missingRoutine->onPrepare('pg_proc', []);
         self::assertSame(
-            'stall_rent_charge',
-            (new SchemaBaseline($missingRoutine))->absent(self::SCHEMA, ['booths'], ['stall_rent_charge'])
+            'rent_charge',
+            (new SchemaBaseline($missingRoutine))->absent(self::SCHEMA, ['booths'], ['rent_charge'])
         );
 
         $present = new ScriptPdo();
         $present->onQuery('to_regclass', [['reg' => 'tenant.booths']]);
         $present->onPrepare('pg_proc', [['ok' => '1']]);
-        self::assertNull((new SchemaBaseline($present))->absent(self::SCHEMA, ['booths'], ['stall_rent_charge']));
+        self::assertNull((new SchemaBaseline($present))->absent(self::SCHEMA, ['booths'], ['rent_charge']));
     }
 
     public function testAnInvalidObjectNameIsRefused(): void

@@ -41,7 +41,7 @@ Build a run: only pay vendors listed. Credit-only vendor’s rent can still be c
 
 ## Source
 
-`docs/business-rules.md` — Payouts. `src/Feature/Party/PayoutMode.php`, `src/Feature/Party/PartyStore.php`, `src/Feature/Vendor/VendorPortal.php`, `stall_vendor_prefer` in `sql/001_tenant.sql`.
+`docs/business-rules.md` — Payouts. `src/Feature/Party/PayoutMode.php`, `src/Feature/Party/PartyStore.php`, `src/Feature/Vendor/VendorPortal.php`, `vendor_prefer` in `sql/001_tenant.sql`.
 
 ## Related
 

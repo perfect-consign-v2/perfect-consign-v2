@@ -22,7 +22,7 @@ final class LedgerReport
         foreach (
             $this->statements->bound(
                 'SELECT label, merchandise_minor, tax_minor, receipt_count, taken_minor
-                 FROM stall_report_sales(?::date, ?::date, ?)',
+                 FROM report_sales(?::date, ?::date, ?)',
                 [$from, $to, $grouped],
             ) as $row
         ) {
@@ -44,7 +44,7 @@ final class LedgerReport
     public function rent(): array
     {
         $listed = [];
-        foreach ($this->statements->rows('SELECT booth, vendor, open_minor FROM stall_report_rent()') as $row) {
+        foreach ($this->statements->rows('SELECT booth, vendor, open_minor FROM report_rent()') as $row) {
             $listed[] = [
                 'booth' => RowValue::string($row['booth'] ?? null),
                 'vendor' => RowValue::string($row['vendor'] ?? null),
@@ -64,7 +64,7 @@ final class LedgerReport
         foreach (
             $this->statements->bound(
                 'SELECT paid_on::text AS paid_on, vendor, amount_minor, source_type
-                 FROM stall_report_payouts(?::date, ?::date)',
+                 FROM report_payouts(?::date, ?::date)',
                 [$from, $to],
             ) as $row
         ) {
@@ -85,7 +85,7 @@ final class LedgerReport
     public function storedValue(): array
     {
         $listed = [];
-        foreach ($this->statements->rows('SELECT kind, balance_minor FROM stall_report_stored_value()') as $row) {
+        foreach ($this->statements->rows('SELECT kind, balance_minor FROM report_stored_value()') as $row) {
             $listed[] = [
                 'kind' => RowValue::string($row['kind'] ?? null),
                 'balance_minor' => RowValue::integer($row['balance_minor'] ?? null),
@@ -95,10 +95,10 @@ final class LedgerReport
         return $listed;
     }
 
-    /** The last day a piece counts as expiring soon (stall_expiring_soon_until). */
+    /** The last day a piece counts as expiring soon (expiring_soon_until). */
     public function expiringUntil(): string
     {
-        $rows = $this->statements->rows('SELECT stall_expiring_soon_until()::text AS until');
+        $rows = $this->statements->rows('SELECT expiring_soon_until()::text AS until');
 
         return RowValue::string($rows[0]['until'] ?? null);
     }
@@ -112,7 +112,7 @@ final class LedgerReport
         foreach (
             $this->statements->rows(
                 'SELECT code, description, vendor, expires_on::text AS expires_on, days_left, quantity, price_minor
-                 FROM stall_report_expiring()',
+                 FROM report_expiring()',
             ) as $row
         ) {
             $listed[] = [
@@ -138,7 +138,7 @@ final class LedgerReport
         foreach (
             $this->statements->bound(
                 'SELECT posted_on::text AS posted_on, code, description, vendor_name, quantity
-                 FROM stall_report_donated(?::date, ?::date)',
+                 FROM report_donated(?::date, ?::date)',
                 [$from, $to],
             ) as $row
         ) {
@@ -163,7 +163,7 @@ final class LedgerReport
         foreach (
             $this->statements->bound(
                 'SELECT category, sold_qty, on_hand_qty, sales_minor, sold_percent
-                 FROM stall_report_sell_through(?::date, ?::date)',
+                 FROM report_sell_through(?::date, ?::date)',
                 [$from, $to],
             ) as $row
         ) {

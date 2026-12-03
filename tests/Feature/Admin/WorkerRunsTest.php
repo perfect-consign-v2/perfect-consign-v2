@@ -22,9 +22,9 @@ final class WorkerRunsTest extends TestCase
             return;
         }
         if ($this->savedPassword === false || $this->savedPassword === '') {
-            putenv('STALL_WORKER_PASSWORD');
+            putenv('PC2_WORKER_PASSWORD');
         } else {
-            putenv('STALL_WORKER_PASSWORD=' . $this->savedPassword);
+            putenv('PC2_WORKER_PASSWORD=' . $this->savedPassword);
         }
     }
 
@@ -270,10 +270,10 @@ final class WorkerRunsTest extends TestCase
     private function password(string $password): void
     {
         if (!$this->passwordSaved) {
-            $current = getenv('STALL_WORKER_PASSWORD');
+            $current = getenv('PC2_WORKER_PASSWORD');
             $this->savedPassword = is_string($current) ? $current : false;
             $this->passwordSaved = true;
         }
-        putenv('STALL_WORKER_PASSWORD=' . $password);
+        putenv('PC2_WORKER_PASSWORD=' . $password);
     }
 }

@@ -16,7 +16,7 @@ final class TicketPricing
 
     /**
      * The ticket's lines with the register's figures. The database works out
-     * every amount (stall_ticket_quote); PHP only shows them.
+     * every amount (ticket_quote); PHP only shows them.
      *
      * @return list<array{line_no: int, item_id: string, code: string, description: string, vendor: string, vendor_id: string, placement: string, cost: int, price: int, quantity: int, commission: int, commission_bps: int, tax: int, tax_exempt: bool, discount: int, store_discount: int, offer_discount: int, offer_name: string, line_discount: int, line_discount_kind: string, line_discount_value: string}>
      */
@@ -39,7 +39,7 @@ final class TicketPricing
                     line.line_discount_kind, line.line_discount_value,
                     item.code, item.description, item.vendor_id, item.placement, item.cost_minor,
                     vendor.name AS vendor_name
-             FROM stall_ticket_quote(?::uuid) AS quote
+             FROM ticket_quote(?::uuid) AS quote
              JOIN ticket_lines AS line ON line.ticket_id = ?::uuid AND line.line_no = quote.line_no
              JOIN items AS item ON item.id = quote.item_id
              LEFT JOIN vendors AS vendor ON vendor.id = item.vendor_id

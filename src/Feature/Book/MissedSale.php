@@ -35,7 +35,7 @@ final class MissedSale
     public function quote(string $tagCode, int $price): array
     {
         $rows = $this->statements->bound(
-            'SELECT vendor_name, description, share_minor FROM stall_missed_sale_quote(?, ?)',
+            'SELECT vendor_name, description, share_minor FROM missed_sale_quote(?, ?)',
             [$tagCode, $price]
         );
         $row = $rows[0] ?? [];
@@ -57,7 +57,7 @@ final class MissedSale
 
         return $this->postings->post(
             $postingDate,
-            'stall_post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)',
+            'post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)',
             [$tagCode, $price, $postingDate, $said, $token, $account, $username],
             beforeCommit: function (string $journalId): void {
                 $fresh = $this->statements->bound(

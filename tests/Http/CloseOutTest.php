@@ -312,11 +312,11 @@ final class CloseOutTest extends WebTestCase
         if ($this->pdo !== null) {
             return $this->pdo;
         }
-        $host = getenv('STALL_DB_HOST') ?: '127.0.0.1';
-        $port = getenv('STALL_DB_PORT') ?: '5436';
-        $name = getenv('STALL_DB_NAME') ?: 'consign';
-        $user = getenv('STALL_DB_USER') ?: 'stall';
-        $password = getenv('STALL_DB_PASSWORD') ?: 'stall';
+        $host = getenv('PC2_DB_HOST') ?: '127.0.0.1';
+        $port = getenv('PC2_DB_PORT') ?: '5436';
+        $name = getenv('PC2_DB_NAME') ?: 'consign';
+        $user = getenv('PC2_DB_USER') ?: 'pc2';
+        $password = getenv('PC2_DB_PASSWORD') ?: 'pc2';
         $pdo = new PDO('pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name, $user, $password);
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo = $pdo;

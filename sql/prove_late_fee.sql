@@ -13,7 +13,7 @@ VALUES (
     'open'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e832', 'e832', 'Late', 'Fee');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e832', 'e832', 'Late', 'Fee');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000e833', 'e833', 'Late booth');
@@ -67,7 +67,7 @@ VALUES (
     '2097-01-01'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e8b2', 'e8b2', 'Paid', 'Ontime');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e8b2', 'e8b2', 'Paid', 'Ontime');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000e8b3', 'e8b3', 'Paid booth');
@@ -143,10 +143,10 @@ $fn$;
 -- Off by default: nothing is due, and a hand-built fee is refused.
 DO $$
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000e8a1', '2097-04-01', '2097-04-01');
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000e8a2', '2097-04-01', '2097-04-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000e8a1', '2097-04-01', '2097-04-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000e8a2', '2097-04-01', '2097-04-01');
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF EXISTS (SELECT 1 FROM stall_late_fees_due('2097-04-30')) THEN
+    IF EXISTS (SELECT 1 FROM late_fees_due('2097-04-30')) THEN
         RAISE EXCEPTION 'a late fee was due with late fees turned off';
     END IF;
     PERFORM pg_temp.refused(
@@ -166,7 +166,7 @@ DO $$
 DECLARE
     receipt uuid;
 BEGIN
-    receipt := stall_post_rent_payment('01900000-0000-7000-8000-00000000e8b2', 0, 6000, 0, '2097-04-03');
+    receipt := post_rent_payment('01900000-0000-7000-8000-00000000e8b2', 0, 6000, 0, '2097-04-03');
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000e8c0', receipt);
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -178,24 +178,24 @@ DO $$
 DECLARE
     listed text;
 BEGIN
-    IF EXISTS (SELECT 1 FROM stall_late_fees_due('2097-04-05')) THEN
+    IF EXISTS (SELECT 1 FROM late_fees_due('2097-04-05')) THEN
         RAISE EXCEPTION 'a late fee was due inside grace';
     END IF;
     SELECT string_agg(due.ordinal || '@' || due.fee_date || '=' || due.amount_minor, ' ' ORDER BY due.ordinal)
     INTO listed
-    FROM stall_late_fees_due('2097-04-20') AS due
+    FROM late_fees_due('2097-04-20') AS due
     WHERE due.assignment_id = '01900000-0000-7000-8000-00000000e8a1'
       AND due.period_start = '2097-04-01';
     IF listed IS DISTINCT FROM '1@2097-04-06=1000 2@2097-04-11=500 3@2097-04-16=500' THEN
         RAISE EXCEPTION 'the fees due by Apr 20 were %', listed;
     END IF;
     IF EXISTS (
-        SELECT 1 FROM stall_late_fees_due('2097-05-31')
+        SELECT 1 FROM late_fees_due('2097-05-31')
         WHERE assignment_id = '01900000-0000-7000-8000-00000000e8a2'
     ) THEN
         RAISE EXCEPTION 'a stay with its rent paid took a late fee';
     END IF;
-    IF (SELECT count(*) FROM stall_late_fees_due('2097-05-31')) <> 5 THEN
+    IF (SELECT count(*) FROM late_fees_due('2097-05-31')) <> 5 THEN
         RAISE EXCEPTION 'fees ran past the end of the period';
     END IF;
 END $$;
@@ -203,17 +203,17 @@ END $$;
 -- Posting is once: running it again the same day posts nothing.
 DO $$
 BEGIN
-    IF stall_post_late_fees('2097-04-20') <> 3 THEN
+    IF post_late_fees('2097-04-20') <> 3 THEN
         RAISE EXCEPTION 'the Apr 20 run did not post three fees';
     END IF;
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_post_late_fees('2097-04-20') <> 0 THEN
+    IF post_late_fees('2097-04-20') <> 0 THEN
         RAISE EXCEPTION 'a second run posted a fee twice';
     END IF;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 8000 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 8000 THEN
         RAISE EXCEPTION 'April and its fees do not total $80.00';
     END IF;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000e8a2') <> 0 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000e8a2') <> 0 THEN
         RAISE EXCEPTION 'the paid stay took a fee';
     END IF;
 END $$;
@@ -243,7 +243,7 @@ BEGIN
     PERFORM pg_temp.refused(
         $q$SELECT pg_temp.hand_fee('01900000-0000-7000-8000-00000000e8a1', '2097-04', 4, '2097-04-21', 500)$q$,
         'took effect');
-    IF EXISTS (SELECT 1 FROM stall_late_fees_due('2097-04-30')) THEN
+    IF EXISTS (SELECT 1 FROM late_fees_due('2097-04-30')) THEN
         RAISE EXCEPTION 'a fee was due for a period before the fee rule took effect';
     END IF;
     UPDATE mall SET late_fee_effective_on = '2097-01-01';
@@ -258,23 +258,23 @@ DECLARE
 BEGIN
     SELECT id INTO second FROM journals
     WHERE posting_key = 'late-fee:01900000-0000-7000-8000-00000000e8a1:2097-04:2';
-    waived := stall_waive_late_fee(second, '2097-04-22', 'Called ahead');
+    waived := waive_late_fee(second, '2097-04-22', 'Called ahead');
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 7500 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 7500 THEN
         RAISE EXCEPTION 'the waive did not take $5.00 off that stay';
     END IF;
     IF (SELECT description FROM journals WHERE id = waived) <> 'Late fee waived. Called ahead' THEN
         RAISE EXCEPTION 'the waive did not keep its note';
     END IF;
-    PERFORM pg_temp.refused(format('SELECT stall_waive_late_fee(%L, %L, %L)', second, '2097-04-23', ''), 'already waived');
+    PERFORM pg_temp.refused(format('SELECT waive_late_fee(%L, %L, %L)', second, '2097-04-23', ''), 'already waived');
     PERFORM pg_temp.refused(
-        format('SELECT stall_waive_late_fee(%L, %L, %L)',
+        format('SELECT waive_late_fee(%L, %L, %L)',
             (SELECT id FROM journals WHERE posting_key = 'rent-charge:01900000-0000-7000-8000-00000000e8a1:2097-04'),
             '2097-04-23', ''),
         'Choose a late fee.');
-    PERFORM pg_temp.refused(format('SELECT stall_waive_late_fee(%L, %L, %L)', second, '2097-04-23', repeat('x', 501)), 'shorter waive note');
+    PERFORM pg_temp.refused(format('SELECT waive_late_fee(%L, %L, %L)', second, '2097-04-23', repeat('x', 501)), 'shorter waive note');
     IF EXISTS (
-        SELECT 1 FROM stall_late_fees_due('2097-04-30')
+        SELECT 1 FROM late_fees_due('2097-04-30')
         WHERE assignment_id = '01900000-0000-7000-8000-00000000e8a1' AND ordinal = 2
     ) THEN
         RAISE EXCEPTION 'a waived fee came due again';
@@ -282,14 +282,14 @@ BEGIN
     PERFORM pg_temp.refused(
         $q$SELECT pg_temp.hand_fee('01900000-0000-7000-8000-00000000e8a1', '2097-04', 2, '2097-04-11', 500)$q$,
         'a waived late fee is not charged again');
-    IF stall_post_late_fees('2097-04-30') <> 2 THEN
+    IF post_late_fees('2097-04-30') <> 2 THEN
         RAISE EXCEPTION 'fees 4 and 5 did not post after fee 2 was waived';
     END IF;
     SET CONSTRAINTS ALL IMMEDIATE;
-    IF stall_assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 8500 THEN
+    IF assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 8500 THEN
         RAISE EXCEPTION 'April and its live fees do not total $85.00';
     END IF;
-    IF EXISTS (SELECT 1 FROM stall_late_fees_due('2097-05-31')) THEN
+    IF EXISTS (SELECT 1 FROM late_fees_due('2097-05-31')) THEN
         RAISE EXCEPTION 'a fee is still due after every April fee was decided';
     END IF;
 END $$;
@@ -329,16 +329,16 @@ DO $$
 DECLARE
     fourth uuid;
 BEGIN
-    PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000e8a1', '2097-05-01', '2097-05-01');
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000e8a1', '2097-05-01', '2097-05-01');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF (SELECT string_agg(due.ordinal || '=' || due.amount_minor, ' ' ORDER BY due.ordinal)
-        FROM stall_late_fees_due('2097-05-11') AS due
+        FROM late_fees_due('2097-05-11') AS due
         WHERE due.period_start = '2097-05-01') IS DISTINCT FROM '1=1000 2=500' THEN
         RAISE EXCEPTION 'May did not start again at the first amount';
     END IF;
     SELECT id INTO fourth FROM journals
     WHERE posting_key = 'late-fee:01900000-0000-7000-8000-00000000e8a1:2097-04:4';
-    PERFORM stall_waive_late_fee(fourth, '2097-05-02', repeat('n', 500));
+    PERFORM waive_late_fee(fourth, '2097-05-02', repeat('n', 500));
     SET CONSTRAINTS ALL IMMEDIATE;
     IF (SELECT description FROM journals WHERE reverses_journal_id = fourth) <> 'Late fee waived. ' || repeat('n', 500) THEN
         RAISE EXCEPTION 'a 500-character waive note was not kept whole';

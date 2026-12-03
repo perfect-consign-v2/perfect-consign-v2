@@ -15,7 +15,7 @@ VALUES (
     0
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -60,8 +60,8 @@ DECLARE
     first_hash text;
     second_hash text;
 BEGIN
-    quickbooks_delta := stall_export_tie_delta('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
-    xero_delta := stall_export_tie_delta('xero', DATE '2026-01-01', DATE '2026-12-31');
+    quickbooks_delta := export_tie_delta('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    xero_delta := export_tie_delta('xero', DATE '2026-01-01', DATE '2026-12-31');
     IF quickbooks_delta <> 0 OR xero_delta <> 0 THEN
         RAISE EXCEPTION 'the export did not tie to the books';
     END IF;
@@ -73,13 +73,13 @@ BEGIN
         RAISE EXCEPTION 'cash left the opening debit';
     END IF;
 
-    first_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
-    second_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    first_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    second_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
     IF first_hash IS DISTINCT FROM second_hash OR first_hash IS NULL OR char_length(first_hash) <> 32 THEN
         RAISE EXCEPTION 'a second export changed the file';
     END IF;
-    IF stall_export_file_hash('xero', DATE '2026-01-01', DATE '2026-12-31')
-        IS DISTINCT FROM stall_export_file_hash('xero', DATE '2026-01-01', DATE '2026-12-31') THEN
+    IF export_file_hash('xero', DATE '2026-01-01', DATE '2026-12-31')
+        IS DISTINCT FROM export_file_hash('xero', DATE '2026-01-01', DATE '2026-12-31') THEN
         RAISE EXCEPTION 'a second xero export changed the file';
     END IF;
 END $$;
@@ -87,7 +87,7 @@ END $$;
 DO $$
 BEGIN
     DELETE FROM export_accounts WHERE system = 'quickbooks' AND role = 'cash';
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000021'::uuid);
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000021'::uuid);
     RAISE EXCEPTION 'an unmapped line closed';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -101,9 +101,9 @@ DECLARE
     first_hash text;
     closed_hash text;
 BEGIN
-    first_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000021'::uuid);
-    closed_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    first_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000021'::uuid);
+    closed_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
     IF closed_hash IS DISTINCT FROM first_hash THEN
         RAISE EXCEPTION 'closing the period changed the export';
     END IF;
@@ -114,7 +114,7 @@ DECLARE
     before_hash text;
     after_hash text;
 BEGIN
-    before_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    before_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
     BEGIN
         INSERT INTO journals (
             id, book_id, posting_key, posting_date, occurred_at, period_id,
@@ -135,7 +135,7 @@ BEGIN
                 RAISE;
             END IF;
     END;
-    after_hash := stall_export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
+    after_hash := export_file_hash('quickbooks', DATE '2026-01-01', DATE '2026-12-31');
     IF after_hash IS DISTINCT FROM before_hash THEN
         RAISE EXCEPTION 'a refused journal changed the export';
     END IF;

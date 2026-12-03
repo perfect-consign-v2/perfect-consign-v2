@@ -74,7 +74,7 @@ final class TenantProvisionerCoverageTest extends TestCase
         $found->method('fetchColumn')->willReturn('1');
         $pdo = $this->createStub(PDO::class);
         $pdo->method('query')->willReturnCallback(static function (string $sql) use ($statement, $found): PDOStatement {
-            if (str_contains($sql, 'stall_backup')) {
+            if (str_contains($sql, 'pc2_backup')) {
                 return $found;
             }
 
@@ -125,7 +125,7 @@ final class TenantProvisionerCoverageTest extends TestCase
             self::assertSame('a store time zone is required', $error->getMessage());
         }
         try {
-            $provisioner->applyLedger('public', 'stall_poster');
+            $provisioner->applyLedger('public', 'pc2_poster');
             self::fail('a public schema was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('schema name is not a tenant schema', $error->getMessage());
@@ -143,7 +143,7 @@ final class TenantProvisionerCoverageTest extends TestCase
             self::assertSame('poster role name is invalid', $error->getMessage());
         }
         try {
-            $provisioner->grantBackup('nope', 'stall_poster');
+            $provisioner->grantBackup('nope', 'pc2_poster');
             self::fail('a bad backup schema was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('schema name is not a tenant schema', $error->getMessage());
@@ -152,38 +152,38 @@ final class TenantProvisionerCoverageTest extends TestCase
         $blind = $this->createStub(PDO::class);
         $blind->method('query')->willReturn(false);
         try {
-            (new TenantProvisioner($blind, $this->sql()))->grantApp('stall_poster');
-            self::fail('a missing stall_app was granted');
+            (new TenantProvisioner($blind, $this->sql()))->grantApp('pc2_poster');
+            self::fail('a missing pc2_app was granted');
         } catch (RuntimeException $error) {
-            self::assertSame('stall_app is missing. Apply sql/000_platform.sql first.', $error->getMessage());
+            self::assertSame('pc2_app is missing. Apply sql/000_platform.sql first.', $error->getMessage());
         }
         $empty = $this->createStub(PDOStatement::class);
         $empty->method('fetchColumn')->willReturn(false);
         $quiet = $this->createStub(PDO::class);
         $quiet->method('query')->willReturn($empty);
         try {
-            (new TenantProvisioner($quiet, $this->sql()))->grantBackup('tenant_' . str_repeat('e', 32), 'stall_poster');
-            self::fail('a missing stall_backup was granted');
+            (new TenantProvisioner($quiet, $this->sql()))->grantBackup('tenant_' . str_repeat('e', 32), 'pc2_poster');
+            self::fail('a missing pc2_backup was granted');
         } catch (RuntimeException $error) {
-            self::assertSame('stall_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
+            self::assertSame('pc2_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
         }
     }
 
     public function testGrantAppSkipsAMissingWorker(): void
     {
         $pdo = new ScriptPdo();
-        $pdo->onQuery('stall_app', [['present' => '1']]);
-        $pdo->onQuery('stall_worker', []);
-        (new TenantProvisioner($pdo, $this->sql()))->grantApp('stall_poster');
-        self::assertSame('stall_poster', 'stall_poster');
+        $pdo->onQuery('pc2_app', [['present' => '1']]);
+        $pdo->onQuery('pc2_worker', []);
+        (new TenantProvisioner($pdo, $this->sql()))->grantApp('pc2_poster');
+        self::assertSame('pc2_poster', 'pc2_poster');
     }
 
     private function ready(): ScriptPdo
     {
         $pdo = new ScriptPdo();
-        $pdo->onQuery('stall_backup', [['present' => '1']]);
-        $pdo->onQuery('stall_app', [['present' => '1']]);
-        $pdo->onQuery('stall_worker', [['present' => '1']]);
+        $pdo->onQuery('pc2_backup', [['present' => '1']]);
+        $pdo->onQuery('pc2_app', [['present' => '1']]);
+        $pdo->onQuery('pc2_worker', [['present' => '1']]);
         $pdo->onQuery('uuidv7', [['id' => self::ID]]);
         $pdo->onQuery('pg_try_advisory_lock', [['held' => '1']]);
         $pdo->onQuery('pg_advisory_unlock', [['ok' => '1']]);

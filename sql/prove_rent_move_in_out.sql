@@ -12,16 +12,16 @@ VALUES
 
 DO $$
 BEGIN
-    IF stall_rent_cycle_day() <> 1 THEN
+    IF rent_cycle_day() <> 1 THEN
         RAISE EXCEPTION 'a new store does not bill rent from the 1st';
     END IF;
 END $$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c101', 'mary', 'Mary', 'Smith');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c102', 'joe', 'Joe', 'Brown');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c103', 'ann', 'Ann', 'Leap');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c104', 'bo', 'Bo', 'Common');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000c105', 'cy', 'Cy', 'First');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c101', 'mary', 'Mary', 'Smith');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c102', 'joe', 'Joe', 'Brown');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c103', 'ann', 'Ann', 'Leap');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c104', 'bo', 'Bo', 'Common');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000c105', 'cy', 'Cy', 'First');
 
 INSERT INTO booths (id, code, name)
 VALUES
@@ -69,10 +69,10 @@ DECLARE
     posted uuid;
     charged bigint;
 BEGIN
-    IF stall_rent_quote(stay, period) <> expected THEN
-        RAISE EXCEPTION '%: quoted % for %, expected %', said, stall_rent_quote(stay, period), period, expected;
+    IF rent_quote(stay, period) <> expected THEN
+        RAISE EXCEPTION '%: quoted % for %, expected %', said, rent_quote(stay, period), period, expected;
     END IF;
-    posted := stall_post_rent_charge(stay, period, on_day);
+    posted := post_rent_charge(stay, period, on_day);
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     SELECT line.debit_minor INTO charged
@@ -107,7 +107,7 @@ BEGIN
     PERFORM pg_temp.expect_charge('01900000-0000-7000-8000-00000000c306', '2027-03-01', '2027-03-01', 6000, 'Mary''s March');
     PERFORM pg_temp.expect_charge('01900000-0000-7000-8000-00000000c307', '2027-04-01', '2027-04-01', 6000, 'Joe''s April');
     BEGIN
-        PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000c306', '2027-04-01', '2027-04-01');
+        PERFORM post_rent_charge('01900000-0000-7000-8000-00000000c306', '2027-04-01', '2027-04-01');
         RAISE EXCEPTION 'Mary was charged April after she left';
     EXCEPTION
         WHEN SQLSTATE '23514' THEN
@@ -116,7 +116,7 @@ BEGIN
             END IF;
     END;
     BEGIN
-        PERFORM stall_post_rent_charge('01900000-0000-7000-8000-00000000c307', '2027-03-01', '2027-04-01');
+        PERFORM post_rent_charge('01900000-0000-7000-8000-00000000c307', '2027-03-01', '2027-04-01');
         RAISE EXCEPTION 'Joe was charged March before he came';
     EXCEPTION
         WHEN SQLSTATE '23514' THEN
@@ -146,11 +146,11 @@ END $$;
 -- The days a move-in pays for, as the payout note words them.
 DO $$
 BEGIN
-    IF stall_rent_move_in_days('01900000-0000-7000-8000-00000000c302', '2027-03-01') <> 15
-       OR stall_rent_move_in_days('01900000-0000-7000-8000-00000000c301', '2027-03-01') <> 0
-       OR stall_rent_move_in_days('01900000-0000-7000-8000-00000000c302', '2027-04-01') <> 0
-       OR stall_rent_move_in_days('01900000-0000-7000-8000-00000000c304', '2028-02-01') <> 15
-       OR stall_rent_move_in_days('01900000-0000-7000-8000-00000000c305', '2027-02-01') <> 14 THEN
+    IF rent_move_in_days('01900000-0000-7000-8000-00000000c302', '2027-03-01') <> 15
+       OR rent_move_in_days('01900000-0000-7000-8000-00000000c301', '2027-03-01') <> 0
+       OR rent_move_in_days('01900000-0000-7000-8000-00000000c302', '2027-04-01') <> 0
+       OR rent_move_in_days('01900000-0000-7000-8000-00000000c304', '2028-02-01') <> 15
+       OR rent_move_in_days('01900000-0000-7000-8000-00000000c305', '2027-02-01') <> 14 THEN
         RAISE EXCEPTION 'the move-in days are wrong';
     END IF;
 END $$;
@@ -168,12 +168,12 @@ BEGIN
         RAISE EXCEPTION 'a move-out posted a credit for unused days';
     END IF;
     -- Mary: March on Booths 6, 7 and 12 at $60.00, and $43.54 on Booth 14.
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-00000000c101') <> 22354 THEN
-        RAISE EXCEPTION 'Mary owes % across her stays', stall_vendor_open_rent('01900000-0000-7000-8000-00000000c101');
+    IF vendor_open_rent('01900000-0000-7000-8000-00000000c101') <> 22354 THEN
+        RAISE EXCEPTION 'Mary owes % across her stays', vendor_open_rent('01900000-0000-7000-8000-00000000c101');
     END IF;
     -- Joe: April on Booth 6 and his first March on Booth 7.
-    IF stall_vendor_open_rent('01900000-0000-7000-8000-00000000c102') <> 8709 THEN
-        RAISE EXCEPTION 'Joe owes % across his stays', stall_vendor_open_rent('01900000-0000-7000-8000-00000000c102');
+    IF vendor_open_rent('01900000-0000-7000-8000-00000000c102') <> 8709 THEN
+        RAISE EXCEPTION 'Joe owes % across his stays', vendor_open_rent('01900000-0000-7000-8000-00000000c102');
     END IF;
 END $$;
 

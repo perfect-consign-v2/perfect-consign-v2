@@ -8,7 +8,7 @@ use PDO;
 use PerfectConsign\Shared\Database\Statements;
 
 /**
- * Statements for a second signature: stall_sign_off_needed answers $needed, the override lookup
+ * Statements for a second signature: sign_off_needed answers $needed, the override lookup
  * finds $manager (or no one), and every audit row and override-attempt call is kept for the test.
  */
 final class SignOffStatements extends Statements
@@ -38,18 +38,18 @@ final class SignOffStatements extends Statements
 
     public function bound(string $sql, array $params): array
     {
-        foreach (['stall_override_attempts', 'stall_override_record', 'stall_override_clear'] as $call) {
+        foreach (['override_attempts', 'override_record', 'override_clear'] as $call) {
             if (str_contains($sql, $call)) {
                 $this->calls[] = $call;
 
-                return $call === 'stall_override_attempts' ? [['attempts' => 0]] : [];
+                return $call === 'override_attempts' ? [['attempts' => 0]] : [];
             }
         }
-        if (str_contains($sql, 'stall_sign_off_needed')) {
+        if (str_contains($sql, 'sign_off_needed')) {
             return [['needed' => $this->needed ? 'true' : 'false']];
         }
-        if (str_contains($sql, 'stall_sign_off(')) {
-            $this->calls[] = 'stall_sign_off';
+        if (str_contains($sql, 'sign_off(')) {
+            $this->calls[] = 'sign_off';
 
             return [['kept' => 'true']];
         }

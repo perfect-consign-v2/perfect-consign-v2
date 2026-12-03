@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/load-env.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 $sql = stream_get_contents(STDIN);
 if (!is_string($sql) || trim($sql) === '') {
@@ -12,11 +12,11 @@ if (!is_string($sql) || trim($sql) === '') {
     exit(1);
 }
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$user = getenv('STALL_DB_USER');
-$password = getenv('STALL_DB_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$user = getenv('PC2_DB_USER');
+$password = getenv('PC2_DB_PASSWORD');
 if (!is_string($host) || $host === '') {
     $host = '127.0.0.1';
 }
@@ -27,10 +27,10 @@ if (!is_string($name) || $name === '') {
     $name = 'consign';
 }
 if (!is_string($user) || $user === '') {
-    $user = 'stall';
+    $user = 'pc2';
 }
 if (!is_string($password) || $password === '') {
-    $password = 'stall';
+    $password = 'pc2';
 }
 
 try {

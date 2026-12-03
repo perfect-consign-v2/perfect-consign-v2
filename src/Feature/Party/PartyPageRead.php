@@ -16,7 +16,7 @@ final class PartyPageRead
 {
     private const string LISTED = "WITH listed AS (
             SELECT party.id,
-                   COALESCE(stall_party_display_name(party.id), '') AS name,
+                   COALESCE(party_display_name(party.id), '') AS name,
                    CASE WHEN person.party_id IS NOT NULL THEN 'person' ELSE 'organization' END AS kind,
                    COALESCE(string_agg(roles.role_type, ', ' ORDER BY roles.role_type), '') AS roles
             FROM parties AS party

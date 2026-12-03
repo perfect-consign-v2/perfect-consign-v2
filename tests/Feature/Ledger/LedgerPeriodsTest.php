@@ -290,7 +290,7 @@ final class LedgerPeriodsTest extends TestCase
             (new LedgerPeriods($pdo))->idFor('book-1', '2026-06-15');
             self::fail('a bad insert opened a year');
         } catch (DatabaseRefusal) {
-            self::assertSame(['SAVEPOINT stall_period'], $exec);
+            self::assertSame(['SAVEPOINT period'], $exec);
         }
     }
 

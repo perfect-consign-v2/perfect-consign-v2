@@ -68,7 +68,7 @@ $givenUp = is_array($givenUp ?? null) ? $givenUp : [];
         <p>
             Worker password in <code>.env</code>:
             <strong><?= $status['password_configured'] ? 'set' : 'missing' ?></strong>
-            (<code>STALL_WORKER_PASSWORD</code>).
+            (<code>PC2_WORKER_PASSWORD</code>).
         </p>
         <p>
             Last heartbeat:
@@ -82,7 +82,7 @@ $givenUp = is_array($givenUp ?? null) ? $givenUp : [];
         <p>
             Platform mail:
             <strong><?= View::text($status['mail_transport'] !== '' ? $status['mail_transport'] : 'not set up') ?></strong>
-            (<code>STALL_MAIL_TRANSPORT</code>, <code>STALL_MAIL_FROM</code>, and <code>STALL_SMTP_HOST</code>, <code>STALL_SMTP_PORT</code>, <code>STALL_SMTP_USERNAME</code>, <code>STALL_SMTP_PASSWORD</code> or <code>STALL_MAIL_FILE</code>).
+            (<code>PC2_MAIL_TRANSPORT</code>, <code>PC2_MAIL_FROM</code>, and <code>PC2_SMTP_HOST</code>, <code>PC2_SMTP_PORT</code>, <code>PC2_SMTP_USERNAME</code>, <code>PC2_SMTP_PASSWORD</code> or <code>PC2_MAIL_FILE</code>).
         </p>
         <p>
             Waiting mail in outbox: <strong><?= View::text((string) $status['waiting_mail']) ?></strong>
@@ -91,7 +91,7 @@ $givenUp = is_array($givenUp ?? null) ? $givenUp : [];
             Overdue jobs: <strong><?= View::text((string) $status['overdue_jobs']) ?></strong>
         </p>
         <?php if (!$status['password_configured']): ?>
-            <p class="warning">Set <code>STALL_WORKER_PASSWORD</code> and run <code>php bin/work.php</code> (or schedule <code>--forever</code>).</p>
+            <p class="warning">Set <code>PC2_WORKER_PASSWORD</code> and run <code>php bin/work.php</code> (or schedule <code>--forever</code>).</p>
         <?php elseif ($status['last_seen_at'] === ''): ?>
             <p class="warning">Worker password is set, but no heartbeat has been recorded yet. Start <code>php bin/work.php</code>.</p>
         <?php elseif ($status['worker_stale']): ?>

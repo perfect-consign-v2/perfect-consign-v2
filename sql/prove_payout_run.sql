@@ -23,7 +23,7 @@ $fn$;
 
 UPDATE mall SET rent_prepaid_from_prior_sales = true;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f201', 'lock', 'Cal', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f201', 'lock', 'Cal', 'Lane');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000f301', 'L1', 'Lock booth');
@@ -150,7 +150,7 @@ VALUES (
 );
 INSERT INTO register_checks (journal_id, check_number) VALUES ('01900000-0000-7000-8000-00000000f814', '1402');
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f202', 'idle', 'Bea', 'Idle', payout_mode => 'pay');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f202', 'idle', 'Bea', 'Idle', payout_mode => 'pay');
 
 INSERT INTO payout_runs (
     id, book_id, kind, cadence, sales_from, sales_to, rent_month, tender, status, posting_date, reviewed_checksum
@@ -161,7 +161,7 @@ INSERT INTO payout_runs (
 );
 
 UPDATE payout_runs
-SET reviewed_checksum = stall_pack_checksum(id), reviewed_at = clock_timestamp()
+SET reviewed_checksum = pack_checksum(id), reviewed_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f901';
 
 INSERT INTO payout_run_lines (
@@ -202,8 +202,8 @@ BEGIN
     ) <> payable THEN
         RAISE EXCEPTION 'the stored report does not match the pack';
     END IF;
-    IF stall_pack_checksum('01900000-0000-7000-8000-00000000f901')
-       IS DISTINCT FROM stall_pack_checksum_frozen('01900000-0000-7000-8000-00000000f901') THEN
+    IF pack_checksum('01900000-0000-7000-8000-00000000f901')
+       IS DISTINCT FROM pack_checksum_frozen('01900000-0000-7000-8000-00000000f901') THEN
         RAISE EXCEPTION 'the live hash does not match the frozen hash';
     END IF;
     SELECT count(*) INTO idle_lines
@@ -216,8 +216,8 @@ BEGIN
     IF idle_lines <> 1 THEN
         RAISE EXCEPTION 'a zero-activity vendor is missing from the pack';
     END IF;
-    PERFORM stall_assert_pack_checksum('01900000-0000-7000-8000-00000000f901');
-    PERFORM stall_assert_frozen_checksum('01900000-0000-7000-8000-00000000f901');
+    PERFORM assert_pack_checksum('01900000-0000-7000-8000-00000000f901');
+    PERFORM assert_frozen_checksum('01900000-0000-7000-8000-00000000f901');
 END $$;
 
 DO $$
@@ -335,7 +335,7 @@ VALUES (
 );
 SELECT pg_temp.sign_shifts();
 
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f210',
     'credit',
     'Cora',
@@ -343,7 +343,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'credit_only'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f211',
     'short',
     'Sid',
@@ -351,7 +351,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f212',
     'clear',
     'Clem',
@@ -359,7 +359,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f213',
     'forward',
     'Fern',
@@ -367,7 +367,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f214',
     'sweep',
     'Sue',
@@ -375,7 +375,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f215',
     'ident',
     'Ida',
@@ -383,7 +383,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f216',
     'drift',
     'Dee',
@@ -391,7 +391,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f217',
     'pair',
     'Pat',
@@ -399,7 +399,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f218',
     'drawer',
     'Drew',
@@ -407,7 +407,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f219',
     'safe',
     'Sam',
@@ -415,7 +415,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f21a',
     'prior',
     'Pri',
@@ -423,7 +423,7 @@ SELECT stall_seed_vendor(
     0,
     payout_mode => 'pay'
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000f21c',
     'rentid',
     'Ren',
@@ -2046,7 +2046,7 @@ INSERT INTO payout_runs (
 );
 
 UPDATE payout_runs
-SET reviewed_checksum = stall_pack_checksum(id), reviewed_at = clock_timestamp()
+SET reviewed_checksum = pack_checksum(id), reviewed_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f918';
 
 DO $$
@@ -2054,7 +2054,7 @@ DECLARE
     before_hash text;
     after_hash text;
 BEGIN
-    before_hash := stall_pack_checksum('01900000-0000-7000-8000-00000000f918');
+    before_hash := pack_checksum('01900000-0000-7000-8000-00000000f918');
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, is_reversal, reverses_journal_id,
@@ -2112,11 +2112,11 @@ BEGIN
     VALUES ('01900000-0000-7000-8000-00000000fab2', 1, '01900000-0000-7000-8000-00000000f414', 1000, 0, 0, 0);
     INSERT INTO register_session_posts (session_id, journal_id)
     VALUES ('01900000-0000-7000-8000-00000000f2c2', '01900000-0000-7000-8000-00000000fab2');
-    after_hash := stall_pack_checksum('01900000-0000-7000-8000-00000000f918');
+    after_hash := pack_checksum('01900000-0000-7000-8000-00000000f918');
     IF before_hash IS NOT DISTINCT FROM after_hash THEN
         RAISE EXCEPTION 'a same-net replacement left the checksum unchanged';
     END IF;
-    PERFORM stall_assert_pack_checksum('01900000-0000-7000-8000-00000000f918');
+    PERFORM assert_pack_checksum('01900000-0000-7000-8000-00000000f918');
     RAISE EXCEPTION 'a drifted checksum was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -2307,7 +2307,7 @@ END $$;
 
 UPDATE mall SET rent_prepaid_from_prior_sales = false;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f220', 'apart', 'Ada', 'Separate');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f220', 'apart', 'Ada', 'Separate');
 
 INSERT INTO booths (id, code, name)
 VALUES ('01900000-0000-7000-8000-00000000f320', 'Z9', 'Separate booth');
@@ -2424,9 +2424,9 @@ VALUES (
     'open'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000fd01', 'leah', 'Leah', 'Left');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000fd03', 'otto', 'Otto', 'Gone');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000fd02', 'rae', 'Rae', 'Rate');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000fd01', 'leah', 'Leah', 'Left');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000fd03', 'otto', 'Otto', 'Gone');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000fd02', 'rae', 'Rae', 'Rate');
 
 UPDATE vendors SET active = false
 WHERE id IN ('01900000-0000-7000-8000-00000000fd01', '01900000-0000-7000-8000-00000000fd03');
@@ -2499,7 +2499,7 @@ BEGIN
         RAISE EXCEPTION 'a vendor who has left and is owed $25.00 was not in the run (%)', run_check;
     END IF;
     SELECT count(*), max(quote."check") INTO quoted, quote_check
-    FROM stall_payout_quote('01900000-0000-7000-8000-00000000fd01', '2036-03-01', '2036-03-31', '2036-03-01', '2036-03-31') AS quote;
+    FROM payout_quote('01900000-0000-7000-8000-00000000fd01', '2036-03-01', '2036-03-31', '2036-03-01', '2036-03-31') AS quote;
     IF quoted <> 1 OR quote_check <> 2500 THEN
         RAISE EXCEPTION 'a single-vendor quote for a vendor who has left came back % rows, %', quoted, quote_check;
     END IF;
@@ -2508,7 +2508,7 @@ BEGIN
         WHERE pack.run_id = '01900000-0000-7000-8000-00000000fd30'
           AND pack.vendor_id = '01900000-0000-7000-8000-00000000fd03'
     ) OR EXISTS (
-        SELECT 1 FROM stall_payout_quote('01900000-0000-7000-8000-00000000fd03', '2036-03-01', '2036-03-31', '2036-03-01', '2036-03-31')
+        SELECT 1 FROM payout_quote('01900000-0000-7000-8000-00000000fd03', '2036-03-01', '2036-03-31', '2036-03-01', '2036-03-31')
     ) THEN
         RAISE EXCEPTION 'an inactive vendor with nothing open was put in the run';
     END IF;

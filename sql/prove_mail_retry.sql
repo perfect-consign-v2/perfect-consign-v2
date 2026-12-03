@@ -178,7 +178,7 @@ SELECT set_config(
     true
 );
 
-SET ROLE stall_poster;
+SET ROLE pc2_poster;
 
 DO $$
 DECLARE
@@ -215,7 +215,7 @@ END $$;
 RESET ROLE;
 
 -- The web role neither tries again nor closes mail; only the worker does.
-SET ROLE stall_app;
+SET ROLE pc2_app;
 
 DO $$
 BEGIN

@@ -23,14 +23,14 @@ final class OperatorAlertThrottle
     private readonly string $directory;
 
     /**
-     * The state lives in STALL_ALERT_DIR when that is set (the test run gives
+     * The state lives in PC2_ALERT_DIR when that is set (the test run gives
      * each test its own), otherwise under var/alerts.
      */
     public function __construct(
         ?string $directory = null,
         private readonly int $windowSeconds = self::WINDOW_SECONDS,
     ) {
-        $configured = getenv('STALL_ALERT_DIR');
+        $configured = getenv('PC2_ALERT_DIR');
         $this->directory = $directory
             ?? (is_string($configured) && $configured !== '' ? $configured : __DIR__ . '/../../../var/alerts');
     }

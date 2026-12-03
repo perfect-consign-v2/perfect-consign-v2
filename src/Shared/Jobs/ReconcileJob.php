@@ -17,7 +17,7 @@ final class ReconcileJob
     public function reconcile(): void
     {
         $report = new BooksReport(new Statements($this->pdo));
-        $statement = $this->pdo->prepare('SELECT stall_refuse_report_drift(?, ?)');
+        $statement = $this->pdo->prepare('SELECT refuse_report_drift(?, ?)');
         $statement->execute([$report->displayedTotal(), $report->lineTotal()]);
     }
 
@@ -32,15 +32,15 @@ final class ReconcileJob
             return;
         }
         $to = $start->format('Y-m-t');
-        $tax = $this->pdo->prepare('SELECT stall_refuse_tax_drift(?::date, ?::date)');
+        $tax = $this->pdo->prepare('SELECT refuse_tax_drift(?::date, ?::date)');
         $tax->execute([$from, $to]);
-        $role = $this->pdo->prepare('SELECT stall_refuse_role_drift(?)');
+        $role = $this->pdo->prepare('SELECT refuse_role_drift(?)');
         foreach (['gift_card', 'gift_certificate', 'store_credit', 'booth_rent_receivable', 'sales_tax_payable'] as $name) {
             $role->execute([$name]);
         }
-        $rent = $this->pdo->prepare('SELECT stall_refuse_rent_roll()');
+        $rent = $this->pdo->prepare('SELECT refuse_rent_roll()');
         $rent->execute();
-        $stored = $this->pdo->prepare('SELECT stall_refuse_stored_value()');
+        $stored = $this->pdo->prepare('SELECT refuse_stored_value()');
         $stored->execute();
     }
 }

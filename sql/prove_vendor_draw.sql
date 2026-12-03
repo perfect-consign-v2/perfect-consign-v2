@@ -3,7 +3,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000e91', 'drawproof', 'Bea', 'Draw');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000e91', 'drawproof', 'Bea', 'Draw');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES
@@ -281,7 +281,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+    CREATE OR REPLACE FUNCTION assert_sale_shape()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -324,7 +324,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE sale_lines;
         RAISE EXCEPTION 'poster truncate was accepted';
@@ -333,7 +333,7 @@ BEGIN
             NULL;
     END;
     BEGIN
-        CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+        CREATE OR REPLACE FUNCTION assert_sale_shape()
         RETURNS trigger
         LANGUAGE plpgsql
         AS $body$

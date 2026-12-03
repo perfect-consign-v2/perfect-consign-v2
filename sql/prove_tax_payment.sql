@@ -11,7 +11,7 @@ VALUES (
     0
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 UPDATE mall SET tax_bps = 8000;
 

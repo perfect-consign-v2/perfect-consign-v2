@@ -94,7 +94,7 @@ final class PayoutMissLinesTest extends TestCase
     public function testSettlementLinksAClawbackAndRefusesAShortBooth(): void
     {
         $statements = $this->routed();
-        $statements->boundRoutes[] = ['match' => 'stall_clawback_due', 'rows' => [['total' => 5]]];
+        $statements->boundRoutes[] = ['match' => 'clawback_due', 'rows' => [['total' => 5]]];
         $statements->boundRoutes[] = ['match' => 'FROM payout_pack', 'rows' => [$this->packRow()]];
         $ledger = $this->ledger();
         $settler = new PayoutSettler(
@@ -110,7 +110,7 @@ final class PayoutMissLinesTest extends TestCase
         $clawback = new VendorClawback($this->postings(), $statements);
         self::assertSame(1, $clawback->beforeVoid(MallDoor::JOURNAL, '2026-11-12'));
         $settler->close(self::RUN, '2026-11-12');
-        $statements->boundRoutes[] = ['match' => 'stall_rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 1]]];
+        $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 1]]];
         $this->expectException(DatabaseRefusal::class);
         $settler->settle(self::RUN, self::VENDOR, '2026-11-12', 4);
     }
@@ -119,9 +119,9 @@ final class PayoutMissLinesTest extends TestCase
     {
         $statements = $this->routed();
         $statements->boundRoutes = [
-            ['match' => 'stall_clawback_due', 'rows' => [['total' => 4]]],
+            ['match' => 'clawback_due', 'rows' => [['total' => 4]]],
             ['match' => "status = 'draft'", 'rows' => [['id' => self::RUN]]],
-            ['match' => 'stall_payout_run_quote', 'rows' => [[
+            ['match' => 'payout_run_quote', 'rows' => [[
                 'payable' => 4,
                 'rent' => 0,
                 'check_amount' => 0,
@@ -137,7 +137,7 @@ final class PayoutMissLinesTest extends TestCase
                 'amount' => 4,
             ]]],
         ];
-        $statements->boundRoutes[] = ['match' => 'stall_rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 4]]];
+        $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 4]]];
         $single = new PayoutSingle(
             $statements,
             new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),

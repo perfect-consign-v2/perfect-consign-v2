@@ -12,7 +12,7 @@ VALUES (
     0
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 UPDATE mall SET tax_bps = 8000;
 
@@ -70,14 +70,14 @@ VALUES ('01900000-0000-7000-8000-000000000b01', 1, '01900000-0000-7000-8000-0000
 INSERT INTO register_session_posts (session_id, journal_id)
 VALUES ('01900000-0000-7000-8000-00000000d221', '01900000-0000-7000-8000-000000000b01');
 
-SELECT stall_refuse_tax_drift(DATE '2026-03-01', DATE '2026-03-31');
+SELECT refuse_tax_drift(DATE '2026-03-01', DATE '2026-03-31');
 
 DO $$
 DECLARE
     collected bigint;
 BEGIN
     SELECT COALESCE(sum(tax_minor), 0) INTO collected
-    FROM stall_sales_tax_sheet(DATE '2026-03-01', DATE '2026-03-31')
+    FROM sales_tax_sheet(DATE '2026-03-01', DATE '2026-03-31')
     WHERE section = 'taxable';
     IF collected <> 800 THEN
         RAISE EXCEPTION 'the sheet did not collect the posted tax';
@@ -86,7 +86,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_refuse_tax_pair(1, 2);
+    PERFORM refuse_tax_pair(1, 2);
     RAISE EXCEPTION 'a one-cent tax gap was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -95,6 +95,6 @@ EXCEPTION
         END IF;
 END $$;
 
-SELECT stall_refuse_tax_pair(5, 5);
+SELECT refuse_tax_pair(5, 5);
 
 ROLLBACK;

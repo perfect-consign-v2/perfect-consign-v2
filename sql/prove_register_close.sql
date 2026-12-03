@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES
@@ -115,7 +115,7 @@ WHERE id = '01900000-0000-7000-8000-000000000d26';
 
 DO $$
 BEGIN
-    IF stall_register_expected_cash('01900000-0000-7000-8000-000000000d26') <> 6000 THEN
+    IF register_expected_cash('01900000-0000-7000-8000-000000000d26') <> 6000 THEN
         RAISE EXCEPTION 'expected cash ignored the drop';
     END IF;
 END $$;
@@ -416,7 +416,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_cash_drop()
+    CREATE OR REPLACE FUNCTION assert_cash_drop()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -435,7 +435,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_register_variance()
+    CREATE OR REPLACE FUNCTION assert_register_variance()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -475,7 +475,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_register_close()
+    CREATE OR REPLACE FUNCTION assert_register_close()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog

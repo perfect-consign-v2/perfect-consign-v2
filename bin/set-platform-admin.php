@@ -8,31 +8,31 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath((string) $argv[0]) !== re
 
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Feature\Password\PasswordChoice;
 
-$email = getenv('STALL_PLATFORM_ADMIN_EMAIL');
-$password = getenv('STALL_PLATFORM_ADMIN_PASSWORD');
+$email = getenv('PC2_PLATFORM_ADMIN_EMAIL');
+$password = getenv('PC2_PLATFORM_ADMIN_PASSWORD');
 if (!is_string($email) || trim($email) === '') {
-    fwrite(STDERR, "STALL_PLATFORM_ADMIN_EMAIL is required\n");
+    fwrite(STDERR, "PC2_PLATFORM_ADMIN_EMAIL is required\n");
     exit(1);
 }
 if (!is_string($password) || $password === '') {
-    fwrite(STDERR, "STALL_PLATFORM_ADMIN_PASSWORD is required\n");
+    fwrite(STDERR, "PC2_PLATFORM_ADMIN_PASSWORD is required\n");
     exit(1);
 }
 $email = strtolower(trim($email));
 if (preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $email) !== 1 || strlen($email) > 200) {
-    fwrite(STDERR, "STALL_PLATFORM_ADMIN_EMAIL is not a usable email\n");
+    fwrite(STDERR, "PC2_PLATFORM_ADMIN_EMAIL is not a usable email\n");
     exit(1);
 }
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$user = getenv('STALL_DB_USER');
-$adminPassword = getenv('STALL_DB_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$user = getenv('PC2_DB_USER');
+$adminPassword = getenv('PC2_DB_PASSWORD');
 if (!is_string($host) || $host === '') {
     $host = '127.0.0.1';
 }
@@ -43,18 +43,18 @@ if (!is_string($name) || $name === '') {
     $name = 'consign';
 }
 if (!is_string($user) || $user === '') {
-    $user = 'stall';
+    $user = 'pc2';
 }
 if (!is_string($adminPassword) || $adminPassword === '') {
-    fwrite(STDERR, "STALL_DB_PASSWORD is required\n");
+    fwrite(STDERR, "PC2_DB_PASSWORD is required\n");
     exit(1);
 }
 if (str_contains($host, ';') || str_contains($name, ';')) {
-    fwrite(STDERR, "STALL_DB_HOST or STALL_DB_NAME is invalid\n");
+    fwrite(STDERR, "PC2_DB_HOST or PC2_DB_NAME is invalid\n");
     exit(1);
 }
 if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
-    fwrite(STDERR, "STALL_DB_PORT is invalid\n");
+    fwrite(STDERR, "PC2_DB_PORT is invalid\n");
     exit(1);
 }
 

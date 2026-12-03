@@ -11,7 +11,7 @@ as_of: 2026-11-28
 
 2026-11-28 — A manager reads every floor page but posts only floor work: items, return or donate, customers, the wait list, and letters. Seller terms, booths and booth stays, deals, an item's store take and tax exempt mark, and a vendor's portal sign-in are the owner's, and a manager does not see those forms.
 
-2026-11-20 — Platform operators are not managed on Staff. Their door is `STALL_ADMIN_PATH`, not `/admin`.
+2026-11-20 — Platform operators are not managed on Staff. Their door is `PC2_ADMIN_PATH`, not `/admin`.
 
 2026-11-13 — A manager may return or donate an expired piece and cannot post the expire-desk buy. Only an owner posts that buy, and only after the piece has expired.
 
@@ -35,7 +35,7 @@ An owner opens People → Staff (`/{slug}/staff`), or a staff member or owner si
 - **Vendor** — portal Check / Sales / Inventory / Deals. Sign-in is set on that vendor’s page, not on Staff.
 - Staff: one Add person form; roster sections with Suspend/Restore, Change role (cashier/manager/books), and password reset. Suspended people cannot sign in.
 - Staff is store logins and owners. Party identity (a person or an organization, and the vendor, customer, and wait-list roles) is `/{slug}/parties`, not this screen.
-- Platform operators are not managed on Staff. The platform door is `STALL_ADMIN_PATH`, not `/admin`.
+- Platform operators are not managed on Staff. The platform door is `PC2_ADMIN_PATH`, not `/admin`.
 
 ## What is refused
 

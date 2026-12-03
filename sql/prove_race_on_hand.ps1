@@ -11,7 +11,7 @@ if ($script:schema -notmatch '^tenant_[0-9a-f]{32}$') {
 
 function Invoke-Exec([string]$Command) {
     $sql = "SET search_path TO $script:schema, pg_catalog, extensions; $Command"
-    docker exec perfect-consign-postgres psql -U stall -d consign -v ON_ERROR_STOP=1 -c $sql | Out-Null
+    docker exec perfect-consign-postgres psql -U pc2 -d consign -v ON_ERROR_STOP=1 -c $sql | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "setup failed"
     }
@@ -24,7 +24,7 @@ Invoke-Exec "INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, st
 $run = {
     param($Path, $Schema)
     $sql = "SET search_path TO $Schema, pg_catalog, extensions;`n" + (Get-Content -Raw $Path)
-    $sql | docker exec -i perfect-consign-postgres psql -U stall -d consign -v ON_ERROR_STOP=1
+    $sql | docker exec -i perfect-consign-postgres psql -U pc2 -d consign -v ON_ERROR_STOP=1
 }
 
 $job = Start-Job -ScriptBlock $run -ArgumentList (Join-Path $root 'prove_race_on_hand_a.sql'), $script:schema

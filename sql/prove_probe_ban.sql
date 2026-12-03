@@ -344,8 +344,8 @@ EXCEPTION
 END $$;
 
 -- The worker reads the summary and files its letter. It cannot change the rules or a ban.
--- It signs in as stall_worker; platform mail refuses a session that only SET ROLE to it.
-SET LOCAL SESSION AUTHORIZATION stall_worker;
+-- It signs in as pc2_worker; platform mail refuses a session that only SET ROLE to it.
+SET LOCAL SESSION AUTHORIZATION pc2_worker;
 
 DO $$
 DECLARE
@@ -387,7 +387,7 @@ END $$;
 RESET SESSION AUTHORIZATION;
 
 -- The web role bans only through the rules. It can still read and lift.
-SET LOCAL ROLE stall_app;
+SET LOCAL ROLE pc2_app;
 
 DO $$
 BEGIN

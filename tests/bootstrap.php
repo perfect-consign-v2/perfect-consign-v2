@@ -5,20 +5,20 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/bin/load-env.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 PerfectConsign\Tests\Support\AdminDoor::ensure();
 PerfectConsign\Tests\Support\TestMailEnv::clear();
 installTestAdminMfaKey();
-putenv('STALL_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'stall-alerts-' . getmypid());
+putenv('PC2_ALERT_DIR=' . sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc2-alerts-' . getmypid());
 
 function installTestAdminMfaKey(): void
 {
-    $key = getenv('STALL_ADMIN_MFA_KEY');
+    $key = getenv('PC2_ADMIN_MFA_KEY');
     if (is_string($key) && $key !== '') {
         return;
     }
     putenv(
-        'STALL_ADMIN_MFA_KEY=' . sodium_bin2base64(
+        'PC2_ADMIN_MFA_KEY=' . sodium_bin2base64(
             str_repeat('m', SODIUM_CRYPTO_SECRETBOX_KEYBYTES),
             SODIUM_BASE64_VARIANT_ORIGINAL
         )

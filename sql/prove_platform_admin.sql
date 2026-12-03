@@ -237,17 +237,17 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         SET LOCAL session_replication_role = replica;
-        RAISE EXCEPTION 'stall_app replica mode was accepted';
+        RAISE EXCEPTION 'pc2_app replica mode was accepted';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         SET LOCAL event_triggers = false;
-        RAISE EXCEPTION 'stall_app turned event triggers off';
+        RAISE EXCEPTION 'pc2_app turned event triggers off';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

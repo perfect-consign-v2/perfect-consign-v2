@@ -21,7 +21,7 @@ BEGIN
 END;
 $fn$;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000f701', 'floor', 'Flo', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000f701', 'floor', 'Flo', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES
@@ -46,15 +46,15 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_trigger
         WHERE tgname = 'ticket_lines_price_floor_sealed' AND tgrelid = 'ticket_lines'::regclass AND tgenabled = 'A'
-    ) OR NOT platform.guarded_function(to_regprocedure('stall_refuse_price_below_floor()')) THEN
+    ) OR NOT platform.guarded_function(to_regprocedure('refuse_price_below_floor()')) THEN
         RAISE EXCEPTION 'the price floor guard is missing, not ENABLE ALWAYS, or not sealed';
     END IF;
     PERFORM pg_temp.refused('ALTER TABLE ticket_lines DISABLE TRIGGER ticket_lines_price_floor_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('ALTER TABLE ticket_lines ENABLE REPLICA TRIGGER ticket_lines_price_floor_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('DROP TRIGGER ticket_lines_price_floor_sealed ON ticket_lines', '25006', 'append-only triggers cannot be dropped');
-    PERFORM pg_temp.refused('DROP FUNCTION stall_refuse_price_below_floor() CASCADE', '25006', '');
+    PERFORM pg_temp.refused('DROP FUNCTION refuse_price_below_floor() CASCADE', '25006', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_refuse_price_below_floor() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NEW; END; $body$',
+        'CREATE OR REPLACE FUNCTION refuse_price_below_floor() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NEW; END; $body$',
         '25006', 'a guard function cannot be replaced');
 END $$;
 
@@ -65,7 +65,7 @@ BEGIN
     PERFORM pg_temp.refused(
         'UPDATE ticket_lines SET price_minor = 7999 WHERE ticket_id = ''01900000-0000-7000-8000-00000000f731'' AND line_no = 1',
         '23514', 'that price is below the item floor');
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     PERFORM pg_temp.refused(
         'UPDATE ticket_lines SET price_minor = 1 WHERE ticket_id = ''01900000-0000-7000-8000-00000000f731'' AND line_no = 1',
         '23514', 'that price is below the item floor');

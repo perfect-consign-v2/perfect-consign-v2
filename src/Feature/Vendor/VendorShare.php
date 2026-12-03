@@ -33,7 +33,7 @@ final class VendorShare
         );
         $expired = $this->statements->bound(
             'SELECT count(*)::int AS total
-             FROM stall_expired_items
+             FROM expired_items
              WHERE vendor_id = ?::uuid',
             [$vendorId]
         );

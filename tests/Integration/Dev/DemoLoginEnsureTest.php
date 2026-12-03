@@ -14,9 +14,9 @@ final class DemoLoginEnsureTest extends TestCase
 {
     public function testWipedShopIsRestoredWithEnvPassword(): void
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            self::markTestSkipped('STALL_OWNER_PASSWORD is required');
+            self::markTestSkipped('PC2_OWNER_PASSWORD is required');
         }
         $pdo = LocalAdmin::open()->pdo();
         $root = dirname(__DIR__, 3);
@@ -39,9 +39,9 @@ final class DemoLoginEnsureTest extends TestCase
 
     public function testEnsureIsIdempotentWhenShopAlreadyExists(): void
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            self::markTestSkipped('STALL_OWNER_PASSWORD is required');
+            self::markTestSkipped('PC2_OWNER_PASSWORD is required');
         }
         $pdo = LocalAdmin::open()->pdo();
         (new DemoLoginEnsure())->ensureAfterWipe($pdo, DemoLoginEnsure::SHOP_SLUG);
@@ -53,10 +53,10 @@ final class DemoLoginEnsureTest extends TestCase
 
     public function testWipedMallIsRestoredAsBoothMallWithEnvPassword(): void
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
-        $email = getenv('STALL_OWNER_EMAIL');
+        $password = getenv('PC2_OWNER_PASSWORD');
+        $email = getenv('PC2_OWNER_EMAIL');
         if (!is_string($password) || $password === '' || !is_string($email) || trim($email) === '') {
-            self::markTestSkipped('STALL_OWNER_PASSWORD and STALL_OWNER_EMAIL are required');
+            self::markTestSkipped('PC2_OWNER_PASSWORD and PC2_OWNER_EMAIL are required');
         }
         $pdo = LocalAdmin::open()->pdo();
         $root = dirname(__DIR__, 3);
@@ -142,7 +142,7 @@ final class DemoLoginEnsureTest extends TestCase
 
     private function expectedShopEmail(): string
     {
-        $configured = getenv('STALL_SHOP_OWNER_EMAIL');
+        $configured = getenv('PC2_SHOP_OWNER_EMAIL');
         if (is_string($configured) && trim($configured) !== '') {
             return strtolower(trim($configured));
         }

@@ -71,7 +71,7 @@ final class SnapAuthorizeTest extends TestCase
         $statements->expects(self::once())
             ->method('bound')
             ->with(
-                'SELECT stall_mint_register_snaps(?::uuid, ?::uuid) AS posting_key',
+                'SELECT mint_register_snaps(?::uuid, ?::uuid) AS posting_key',
                 [$session, $ticket]
             )
             ->willReturn($rows);

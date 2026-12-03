@@ -170,7 +170,7 @@ EXCEPTION
 END $$;
 
 -- A store's poster checks mail and records a bounce, and nothing more.
-SET ROLE stall_poster;
+SET ROLE pc2_poster;
 
 DO $$
 BEGIN
@@ -263,7 +263,7 @@ END $$;
 
 -- The web role checks and records bounces through the functions, reads the
 -- rules, and writes no list.
-SET ROLE stall_app;
+SET ROLE pc2_app;
 
 DO $$
 BEGIN

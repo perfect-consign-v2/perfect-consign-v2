@@ -74,7 +74,7 @@ final class VoidSecondSignatureTest extends TestCase
                 [$itemId, $code, $vendorId, 'Void coat', 'BC-' . $code, $date]
             );
             $take = $statements->bound(
-                'SELECT stall_half_up(1000, stall_commission_for(?::uuid, 1000, ?::date)) AS commission',
+                'SELECT half_up(1000, commission_for(?::uuid, 1000, ?::date)) AS commission',
                 [$itemId, $date]
             );
             $commissionMinor = (int) ($take[0]['commission'] ?? 0);

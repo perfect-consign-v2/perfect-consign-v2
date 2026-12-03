@@ -8,7 +8,7 @@ use PDO;
 use PerfectConsign\Shared\Database\Statements;
 
 /**
- * An active vendor's payable and rent from the payout quote the database owns (stall_payout_quote), the
+ * An active vendor's payable and rent from the payout quote the database owns (payout_quote), the
  * same figures the vendor's check page and the staff vendor page show. The quote packs every active vendor.
  */
 final class VendorQuote

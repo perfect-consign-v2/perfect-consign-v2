@@ -51,13 +51,13 @@ final class PayoutStore
         if ($runId === null) {
             $rows = $this->statements->bound(
                 'SELECT payable, rent, "check" AS check_amount, owes AS owe_amount, settled_minor, rent_from_sales
-                 FROM stall_payout_quote(?::uuid, ?::date, ?::date, ?::date, ?::date)',
+                 FROM payout_quote(?::uuid, ?::date, ?::date, ?::date, ?::date)',
                 [$vendorId, $window['from'], $window['to'], $window['rent'], $today]
             );
         } else {
             $rows = $this->statements->bound(
                 'SELECT payable, rent, "check" AS check_amount, owes AS owe_amount, settled_minor, rent_from_sales
-                 FROM stall_payout_run_quote(?::uuid, ?::uuid)',
+                 FROM payout_run_quote(?::uuid, ?::uuid)',
                 [$runId, $vendorId]
             );
         }
@@ -139,7 +139,7 @@ final class PayoutStore
             $this->statements->bound(
                 "SELECT missing.booth_id::text AS booth_id, booth.code,
                     vendor.name AS vendor_name,
-                    stall_rent_charge_suffix(missing.month_start) AS month, missing.amount
+                    rent_charge_suffix(missing.month_start) AS month, missing.amount
              FROM payout_missing_rent AS missing
              JOIN booths AS booth ON booth.id = missing.booth_id
              JOIN vendors AS vendor ON vendor.id = missing.vendor_id
@@ -177,7 +177,7 @@ final class PayoutStore
         $sql = $runId === null
             ? "SELECT pack.vendor_id::text AS vendor_id, pack.code, pack.name, pack.booth, pack.owes,
                       pack.booth_id::text AS booth_id
-               FROM stall_payout_pack(NULL::uuid, ?::date, ?::date, ?::date, ?::date) AS pack
+               FROM payout_pack_rows(NULL::uuid, ?::date, ?::date, ?::date, ?::date) AS pack
                WHERE pack.owes > 0
                ORDER BY pack.code"
             : "SELECT pack.vendor_id::text AS vendor_id, pack.code, pack.name, pack.booth, pack.owes,
@@ -222,7 +222,7 @@ final class PayoutStore
         $shares = [];
         foreach (
             $this->statements->bound(
-                'SELECT assignment_id::text AS assignment_id, amount_minor FROM stall_rent_payment_split(?::uuid, ?)',
+                'SELECT assignment_id::text AS assignment_id, amount_minor FROM rent_payment_split(?::uuid, ?)',
                 [$vendorId, $amount]
             ) as $row
         ) {

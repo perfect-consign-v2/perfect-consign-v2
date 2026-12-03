@@ -9,7 +9,7 @@ as_of: 2026-12-01
 
 ## As of
 
-2026-12-01 — stores no longer set up mail: every reset and email change mail goes out through the platform's mail and shows the store's name and replies go to the store. A reset that fails is not kept to try later; the person asks again. The notice to the old address waits and is tried again when the mail server is down. 2026-11-30 — a store that has not set up mail still gets password reset and sign-in email change emails: they come from the platform mailbox. 2026-11-28 — a new sign-in email is confirmed by a link mailed to it while signed in; the old address is told. 2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `STALL_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
+2026-12-01 — stores no longer set up mail: every reset and email change mail goes out through the platform's mail and shows the store's name and replies go to the store. A reset that fails is not kept to try later; the person asks again. The notice to the old address waits and is tried again when the mail server is down. 2026-11-30 — a store that has not set up mail still gets password reset and sign-in email change emails: they come from the platform mailbox. 2026-11-28 — a new sign-in email is confirmed by a link mailed to it while signed in; the old address is told. 2026-11-19 — a form whose session check fails shows Try again, Sign in, and Open your store when the session already belongs to a store. 2026-11-12 — local demo owners on `dev` / `mall` / `shop` can Reset Test Data (type `RESET`) when `PC2_ALLOW_TENANT_RESET=1`; forgot-password success flash when reset mail fails still notifies operators.
 
 ## In one sentence
 
@@ -41,7 +41,7 @@ An owner, manager, cashier, books login, or vendor opens the site root, or uses 
 
 ## How to check
 
-Plant an owner with `STALL_OWNER_EMAIL`, open `/`, sign in with that email. Open `/{slug}/login` and confirm it redirects to `/`. Try the same email on another mall’s staff — refused. Run `sql/prove_sign_in_directory.sql`. After wiping local `mall` or `shop`, confirm `php bin/ensure-demo-logins.php` restores sign-in for `STALL_OWNER_EMAIL` and `desk@cedar-consign.test` (or `STALL_SHOP_OWNER_EMAIL`) with `STALL_OWNER_PASSWORD`. With `STALL_ALLOW_TENANT_RESET=1`, confirm Reset Test Data appears for the owner on `/shop` (and `/mall` / `/dev`) and reseeds that store’s sample books.
+Plant an owner with `PC2_OWNER_EMAIL`, open `/`, sign in with that email. Open `/{slug}/login` and confirm it redirects to `/`. Try the same email on another mall’s staff — refused. Run `sql/prove_sign_in_directory.sql`. After wiping local `mall` or `shop`, confirm `php bin/ensure-demo-logins.php` restores sign-in for `PC2_OWNER_EMAIL` and `desk@cedar-consign.test` (or `PC2_SHOP_OWNER_EMAIL`) with `PC2_OWNER_PASSWORD`. With `PC2_ALLOW_TENANT_RESET=1`, confirm Reset Test Data appears for the owner on `/shop` (and `/mall` / `/dev`) and reseeds that store’s sample books.
 
 ## Source
 

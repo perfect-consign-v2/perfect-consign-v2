@@ -7,12 +7,12 @@ namespace PerfectConsign\Feature\Admin\Mfa;
 use RuntimeException;
 
 /**
- * Writes STALL_ADMIN_MFA_KEY into an env file when it is missing.
+ * Writes PC2_ADMIN_MFA_KEY into an env file when it is missing.
  * Refuses to invent a key after an authenticator is already sealed.
  */
 final class AdminMfaKeyFile
 {
-    private const NAME = 'STALL_ADMIN_MFA_KEY';
+    private const NAME = 'PC2_ADMIN_MFA_KEY';
 
     public static function stored(string $path): ?string
     {
@@ -44,7 +44,7 @@ final class AdminMfaKeyFile
             return;
         }
         if ($enrolledAdmins > 0) {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is missing and an admin authenticator is already sealed');
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is missing and an admin authenticator is already sealed');
         }
         $key = sodium_bin2base64(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES), SODIUM_BASE64_VARIANT_ORIGINAL);
         $lines = self::lines($path);
@@ -69,10 +69,10 @@ final class AdminMfaKeyFile
         try {
             $key = sodium_base642bin($encoded, SODIUM_BASE64_VARIANT_ORIGINAL);
         } catch (\SodiumException $error) {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is not a secret-box key', 0, $error);
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is not a secret-box key', 0, $error);
         }
         if (strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
-            throw new RuntimeException('STALL_ADMIN_MFA_KEY is not a secret-box key');
+            throw new RuntimeException('PC2_ADMIN_MFA_KEY is not a secret-box key');
         }
     }
 

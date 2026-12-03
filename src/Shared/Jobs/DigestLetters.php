@@ -66,11 +66,11 @@ final class DigestLetters
     private function vendors(Statements $statements): array
     {
         return $statements->rows(
-            "SELECT vendor.id, stall_party_primary_email(vendor.party_id) AS email, vendor.name
+            "SELECT vendor.id, party_primary_email(vendor.party_id) AS email, vendor.name
              FROM vendors AS vendor
              WHERE vendor.active = true
-               AND stall_party_primary_email(vendor.party_id) IS NOT NULL
-               AND stall_party_primary_email(vendor.party_id) <> ''
+               AND party_primary_email(vendor.party_id) IS NOT NULL
+               AND party_primary_email(vendor.party_id) <> ''
                AND NOT vendor.email_bounced"
         );
     }

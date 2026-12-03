@@ -24,7 +24,7 @@ final class MissedSaleTest extends TestCase
     {
         $statements = $this->createMock(Statements::class);
         $statements->expects(self::once())->method('bound')->with(
-            'SELECT vendor_name, description, share_minor FROM stall_missed_sale_quote(?, ?)',
+            'SELECT vendor_name, description, share_minor FROM missed_sale_quote(?, ?)',
             ['Ada-1', 10000],
         )->willReturn([['vendor_name' => 'Ada Lane', 'description' => 'Wool coat', 'share_minor' => '6000']]);
 
@@ -94,7 +94,7 @@ final class MissedSaleTest extends TestCase
                 ?callable $beforeCommit = null,
             ): string {
                 self::assertSame('2026-06-15', $date);
-                self::assertSame('stall_post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)', $call);
+                self::assertSame('post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)', $call);
                 self::assertSame(['Ada-1', 1000, '2026-06-15', 'paid cash', self::TOKEN, '01900000-0000-7000-8000-0000000000aa', 'ada'], $values);
                 self::assertNull($session);
                 self::assertNotNull($beforeCommit);

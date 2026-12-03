@@ -9,15 +9,15 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath((string) $argv[0]) !== re
 require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 foreach (
     [
-        'STALL_DB_HOST' => '127.0.0.1',
-        'STALL_DB_PORT' => '5436',
-        'STALL_DB_NAME' => 'consign',
-        'STALL_DB_USER' => 'stall',
-        'STALL_DB_PASSWORD' => 'stall',
+        'PC2_DB_HOST' => '127.0.0.1',
+        'PC2_DB_PORT' => '5436',
+        'PC2_DB_NAME' => 'consign',
+        'PC2_DB_USER' => 'pc2',
+        'PC2_DB_PASSWORD' => 'pc2',
     ] as $key => $default
 ) {
     $value = getenv($key);

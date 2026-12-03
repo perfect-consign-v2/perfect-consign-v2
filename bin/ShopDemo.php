@@ -419,7 +419,7 @@ final class ShopDemo
     {
         // Three on hand: a count change goes through the database, with who made it.
         $this->statements->bound(
-            "SELECT stall_change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
+            "SELECT change_item_quantity(item.id, 3, NULL, 'staff', 'Store owner', NULL)
              FROM items AS item WHERE item.vendor_id = ?::uuid AND item.code = ?",
             [$this->vendors['ADA'], 'ADA-011']
         );
@@ -547,7 +547,7 @@ final class ShopDemo
     private function leave(string $vendor): void
     {
         $this->statements->bound(
-            "SELECT stall_change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
+            "SELECT change_item_quantity(item.id, 0, reason.id, 'staff', 'Store owner', NULL)
              FROM items AS item
              CROSS JOIN quantity_reasons AS reason
              WHERE item.vendor_id = ?::uuid
@@ -633,7 +633,7 @@ final class ShopDemo
     private function closeDrawer(string $sessionId, string $month): void
     {
         $end = (new DateTimeImmutable($month . '-01'))->modify('last day of this month')->format('Y-m-d');
-        $rows = $this->statements->bound('SELECT stall_register_expected_cash(?::uuid) AS cash', [$sessionId]);
+        $rows = $this->statements->bound('SELECT register_expected_cash(?::uuid) AS cash', [$sessionId]);
         $expected = RowValue::integer($rows[0]['cash'] ?? null);
         $updated = $this->statements->affected(
             'UPDATE register_sessions

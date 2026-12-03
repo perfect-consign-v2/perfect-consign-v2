@@ -128,10 +128,10 @@ final class ScriptedStatements extends Statements
      */
     public function bound(string $sql, array $params): array
     {
-        if (str_contains($sql, 'stall_sign_off_needed(')) {
+        if (str_contains($sql, 'sign_off_needed(')) {
             return [['needed' => 'false']];
         }
-        if (str_contains($sql, 'stall_party_display_name')) {
+        if (str_contains($sql, 'party_display_name')) {
             $id = $params[0] ?? '';
 
             return [[
@@ -143,7 +143,7 @@ final class ScriptedStatements extends Statements
         if (str_contains($sql, 'AS check_void')) {
             return [['check_void' => $this->voidedChecks ? 'voided' : '']];
         }
-        if (str_contains($sql, 'stall_reverse_payout_run')) {
+        if (str_contains($sql, 'reverse_payout_run')) {
             return [['id' => MallDoor::JOURNAL]];
         }
         if (str_contains($sql, 'accounting_periods')) {

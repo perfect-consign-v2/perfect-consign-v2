@@ -40,7 +40,7 @@ final class BoothBooking
         $rows = $this->statements->bound(
             "SELECT due_minor, to_char(first_period, 'YYYY-MM-DD') AS first_period,
                     to_char(period_end, 'YYYY-MM-DD') AS period_end, paid_ahead
-             FROM stall_booth_due(?::uuid, ?::date, NULLIF(?, '')::date, ?, ?::date)",
+             FROM booth_due(?::uuid, ?::date, NULLIF(?, '')::date, ?, ?::date)",
             [$boothId, $startsOn, $endsOn, $rentMinor, $today],
         );
         $row = $rows[0] ?? null;
@@ -73,7 +73,7 @@ final class BoothBooking
 
         return $this->postings->post(
             $today,
-            'stall_assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, ?, ?, ?, ?::date)',
+            'assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, ?, ?, ?, ?::date)',
             [
                 $stay['booth'],
                 $stay['vendor'],
@@ -97,7 +97,7 @@ final class BoothBooking
     public function end(string $assignmentId, string $endsOn): void
     {
         $this->audit->within(function () use ($assignmentId, $endsOn): void {
-            $this->statements->bound('SELECT stall_end_booth(?::uuid, NULLIF(?, \'\')::date)', [$assignmentId, $endsOn]);
+            $this->statements->bound('SELECT end_booth(?::uuid, NULLIF(?, \'\')::date)', [$assignmentId, $endsOn]);
             $this->audit->record('assignment.end', 'assignment', $assignmentId);
         });
     }
@@ -107,7 +107,7 @@ final class BoothBooking
      */
     public function paidAhead(string $assignmentId): int
     {
-        $rows = $this->statements->bound('SELECT stall_rent_paid_ahead(?::uuid) AS held', [$assignmentId]);
+        $rows = $this->statements->bound('SELECT rent_paid_ahead(?::uuid) AS held', [$assignmentId]);
 
         return RowValue::integer($rows[0]['held'] ?? null);
     }
@@ -122,7 +122,7 @@ final class BoothBooking
 
         return $this->postings->post(
             $today,
-            'stall_cancel_reservation(?::uuid, ?, ?, ?, ?, ?::date, ?)',
+            'cancel_reservation(?::uuid, ?, ?, ?, ?, ?::date, ?)',
             [$assignmentId, $outcome, $cash, $card, $checks, $today, $reason],
             $outcome === 'refund' ? $payment['session'] : null,
             $outcome === 'refund' && $payment['way'] === 'check' ? $payment['check'] : null,

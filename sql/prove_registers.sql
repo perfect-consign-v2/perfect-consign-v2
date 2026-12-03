@@ -1,5 +1,5 @@
 -- Proof for registers. One transaction, then ROLLBACK.
--- Run with search_path set to the mall schema. The poster role is stall_poster.
+-- Run with search_path set to the mall schema. The poster role is pc2_poster.
 -- Postgres does not deliver ALTER EVENT TRIGGER or DROP EVENT TRIGGER to this guard.
 -- A superuser can set event_triggers=false and then replace a guard function. That is the way the guard comes off.
 
@@ -209,7 +209,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_reject_last_register()
+    CREATE OR REPLACE FUNCTION reject_last_register()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -291,7 +291,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     INSERT INTO registers (id, name)
     VALUES ('01900000-0000-7000-8000-000000000d13', 'Poster');
     DELETE FROM registers WHERE id = '01900000-0000-7000-8000-000000000d13';
@@ -312,7 +312,7 @@ BEGIN
             NULL;
     END;
     BEGIN
-        CREATE OR REPLACE FUNCTION stall_reject_last_register()
+        CREATE OR REPLACE FUNCTION reject_last_register()
         RETURNS trigger
         LANGUAGE plpgsql
         AS $body$

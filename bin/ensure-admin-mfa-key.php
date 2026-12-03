@@ -23,7 +23,7 @@ try {
         AdminMfaKeyFile::present($path, 0);
         exit(0);
     }
-    loadStallEnv($path);
+    loadDotEnv($path);
     AdminMfaKeyFile::present($path, enrolledAdminCount());
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
@@ -58,11 +58,11 @@ function enrolledAdminCount(): int
 
 function adminMfaPdo(): PDO
 {
-    $host = getenv('STALL_DB_HOST');
-    $port = getenv('STALL_DB_PORT');
-    $name = getenv('STALL_DB_NAME');
-    $user = getenv('STALL_DB_USER');
-    $password = getenv('STALL_DB_PASSWORD');
+    $host = getenv('PC2_DB_HOST');
+    $port = getenv('PC2_DB_PORT');
+    $name = getenv('PC2_DB_NAME');
+    $user = getenv('PC2_DB_USER');
+    $password = getenv('PC2_DB_PASSWORD');
     if (!is_string($host) || $host === '') {
         $host = '127.0.0.1';
     }
@@ -73,16 +73,16 @@ function adminMfaPdo(): PDO
         $name = 'consign';
     }
     if (!is_string($user) || $user === '') {
-        $user = 'stall';
+        $user = 'pc2';
     }
     if (!is_string($password) || $password === '') {
-        throw new RuntimeException('STALL_DB_PASSWORD is required');
+        throw new RuntimeException('PC2_DB_PASSWORD is required');
     }
     if (str_contains($host, ';') || str_contains($name, ';')) {
-        throw new RuntimeException('STALL_DB_HOST or STALL_DB_NAME is invalid');
+        throw new RuntimeException('PC2_DB_HOST or PC2_DB_NAME is invalid');
     }
     if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
-        throw new RuntimeException('STALL_DB_PORT is invalid');
+        throw new RuntimeException('PC2_DB_PORT is invalid');
     }
 
     return new PDO(

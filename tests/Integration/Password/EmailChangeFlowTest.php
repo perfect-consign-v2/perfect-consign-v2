@@ -29,8 +29,8 @@ final class EmailChangeFlowTest extends TestCase
     public function testALinkOpensOnlyForItsAccountAndIsSpentOnceConfirmed(): void
     {
         ProbeMall::ensure(dirname(__DIR__, 3));
-        $admin = $this->connect($this->env('STALL_DB_USER'), $this->env('STALL_DB_PASSWORD'));
-        $app = $this->connect('stall_app', $this->env('STALL_APP_PASSWORD'));
+        $admin = $this->connect($this->env('PC2_DB_USER'), $this->env('PC2_DB_PASSWORD'));
+        $app = $this->connect('pc2_app', $this->env('PC2_APP_PASSWORD'));
         $tenant = $this->tenant($admin);
         $ownerId = $this->ownerId($admin, $tenant);
         $next = 'move-' . bin2hex(random_bytes(4)) . '@example.test';
@@ -38,8 +38,8 @@ final class EmailChangeFlowTest extends TestCase
         if ($mail === false) {
             self::fail('the mail file could not be created');
         }
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $mail);
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $mail);
         $roles = new DatabaseRole($app);
         $passwords = new OwnPassword($app, $roles, new PasswordChoice(), new CurrentPasswordCheck(SignInTestKit::gate($app)));
         $request = EmailChangeKit::request($app, $roles, new Statements($app), $passwords);
@@ -83,9 +83,9 @@ final class EmailChangeFlowTest extends TestCase
             $restore = $admin->prepare('UPDATE platform.owners SET email = ? WHERE id = ?::uuid');
             $restore->execute([ProbeMall::EMAIL, $ownerId]);
             if (is_string($previous) && $previous !== '') {
-                putenv('STALL_MAIL_FILE=' . $previous);
+                putenv('PC2_MAIL_FILE=' . $previous);
             } else {
-                putenv('STALL_MAIL_FILE');
+                putenv('PC2_MAIL_FILE');
             }
             if (is_file($mail)) {
                 unlink($mail);
@@ -155,7 +155,7 @@ final class EmailChangeFlowTest extends TestCase
     private function connect(string $user, string $password): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
             $user,
             $password,
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]

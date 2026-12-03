@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000c101',
     'lettera',
     'Ada',
@@ -13,7 +13,7 @@ SELECT stall_seed_vendor(
     active => true,
     email_bounced => false
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000c102',
     'letterb',
     'Bea',
@@ -22,7 +22,7 @@ SELECT stall_seed_vendor(
     active => true,
     email_bounced => true
 );
-SELECT stall_seed_vendor(
+SELECT seed_vendor(
     '01900000-0000-7000-8000-00000000c103',
     'letterc',
     'Cara',
@@ -272,7 +272,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_reject_vendor_letter()
+    CREATE OR REPLACE FUNCTION reject_vendor_letter()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NEW;
@@ -288,7 +288,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_guard_vendor_letter_copy()
+    CREATE OR REPLACE FUNCTION guard_vendor_letter_copy()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NEW;
@@ -330,17 +330,17 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         SET LOCAL session_replication_role = replica;
-        RAISE EXCEPTION 'stall_app replica mode was accepted';
+        RAISE EXCEPTION 'pc2_app replica mode was accepted';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         SET LOCAL event_triggers = false;
-        RAISE EXCEPTION 'stall_app turned event triggers off';
+        RAISE EXCEPTION 'pc2_app turned event triggers off';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;

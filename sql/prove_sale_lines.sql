@@ -4,8 +4,8 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 8000, commission_bps = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2500, false, NULL);
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane', NULL, true, 'EX-1');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane', 2500, false, NULL);
+SELECT seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane', NULL, true, 'EX-1');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -158,7 +158,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_change_item_quantity('01900000-0000-7000-8000-0000000005b1', 1, NULL, 'staff', 'Proof desk', NULL);
+    PERFORM change_item_quantity('01900000-0000-7000-8000-0000000005b1', 1, NULL, 'staff', 'Proof desk', NULL);
     INSERT INTO sale_lines (journal_id, line_no, item_id, price_minor, commission_minor, tax_minor)
     VALUES ('01900000-0000-7000-8000-0000000005c1', 3, '01900000-0000-7000-8000-0000000005b1', 10000, 2500, 800);
     RAISE EXCEPTION 'a second line for the same item was accepted';
@@ -434,7 +434,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+    CREATE OR REPLACE FUNCTION assert_sale_shape()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -487,7 +487,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         TRUNCATE sale_lines;
         RAISE EXCEPTION 'poster truncate was accepted';
@@ -496,7 +496,7 @@ BEGIN
             NULL;
     END;
     BEGIN
-        CREATE OR REPLACE FUNCTION stall_assert_sale_shape()
+        CREATE OR REPLACE FUNCTION assert_sale_shape()
         RETURNS trigger
         LANGUAGE plpgsql
         AS $body$

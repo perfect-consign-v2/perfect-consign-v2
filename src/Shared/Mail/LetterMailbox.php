@@ -21,7 +21,7 @@ class LetterMailbox implements LetterSender
     }
 
     /**
-     * False only when the platform's mail is not set up (STALL_MAIL_TRANSPORT).
+     * False only when the platform's mail is not set up (PC2_MAIL_TRANSPORT).
      */
     public function ready(): bool
     {

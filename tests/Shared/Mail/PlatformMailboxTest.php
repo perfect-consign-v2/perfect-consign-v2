@@ -34,7 +34,7 @@ final class PlatformMailboxTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $this->setEnv('STALL_MAIL_FILE', $path);
+        $this->setEnv('PC2_MAIL_FILE', $path);
         try {
             $log = $this->silentLog();
             $mailbox = new PlatformMailbox(
@@ -55,7 +55,7 @@ final class PlatformMailboxTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $this->setEnv('STALL_MAIL_FILE', $path);
+        $this->setEnv('PC2_MAIL_FILE', $path);
         try {
             $log = $this->silentLog();
             $mailbox = new PlatformMailbox(
@@ -79,8 +79,8 @@ final class PlatformMailboxTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $this->setEnv('STALL_MAIL_FILE', $path);
-        $this->setEnv('STALL_MAIL_FROM', 'notifications@mail.example.test');
+        $this->setEnv('PC2_MAIL_FILE', $path);
+        $this->setEnv('PC2_MAIL_FROM', 'notifications@mail.example.test');
         try {
             $log = $this->silentLog();
             $mailbox = new PlatformMailbox(
@@ -114,7 +114,7 @@ final class PlatformMailboxTest extends TestCase
         if ($path === false) {
             self::fail('the mail file could not be created');
         }
-        $this->setEnv('STALL_MAIL_FILE', $path);
+        $this->setEnv('PC2_MAIL_FILE', $path);
         $log = $this->silentLog();
         $mailbox = new PlatformMailbox(
             new OutboundMail($log, new \PerfectConsign\Tests\Support\OpenMailGate()),

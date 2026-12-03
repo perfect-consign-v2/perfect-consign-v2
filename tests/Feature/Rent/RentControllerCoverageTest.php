@@ -599,10 +599,10 @@ final class RentControllerCoverageTest extends TestCase
             return [];
         });
         $statements->method('bound')->willReturnCallback(function (string $sql): array {
-            if (str_contains($sql, 'stall_sign_off_needed(')) {
+            if (str_contains($sql, 'sign_off_needed(')) {
                 return [['needed' => 'false']];
             }
-            if (str_contains($sql, 'stall_vendor_open_rent')) {
+            if (str_contains($sql, 'vendor_open_rent')) {
                 if ($this->figuresLeft < 1) {
                     return [];
                 }
@@ -613,7 +613,7 @@ final class RentControllerCoverageTest extends TestCase
             if (str_contains($sql, 'vendor_name FROM vendors')) {
                 return [['vendor_name' => 'Ada']];
             }
-            if (str_contains($sql, 'stall_assignment_open_rent(stay.id) > 0')) {
+            if (str_contains($sql, 'assignment_open_rent(stay.id) > 0')) {
                 return [['id' => self::BOOTH, 'code' => 'A1']];
             }
             if (str_contains($sql, 'AS late_minor')) {
@@ -632,7 +632,7 @@ final class RentControllerCoverageTest extends TestCase
                     'credit_minor' => 0,
                 ]];
             }
-            if (str_contains($sql, 'stall_rent_charge_date')) {
+            if (str_contains($sql, 'rent_charge_date')) {
                 return $this->cover ? [['on_date' => '2026-06-15']] : [];
             }
             if (str_contains($sql, "source_type = 'rent_payment'") && $this->slip) {

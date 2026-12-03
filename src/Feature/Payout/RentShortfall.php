@@ -190,7 +190,7 @@ final class RentShortfall
         return $this->statements->bound(
             "SELECT vendor.id AS vendor_id, booth.code AS booth,
                     to_char(journal.posting_date, 'YYYY-MM-DD') AS posted,
-                    stall_rent_move_in_days(assignment.id, charge.period_start) AS move_in_days,
+                    rent_move_in_days(assignment.id, charge.period_start) AS move_in_days,
                     line.debit_minor AS charged
              FROM journals AS journal
              JOIN journal_lines AS line ON line.journal_id = journal.id
@@ -201,7 +201,7 @@ final class RentShortfall
              JOIN booths AS booth ON booth.id = assignment.booth_id
              JOIN vendors AS vendor ON vendor.id = assignment.vendor_id
              CROSS JOIN LATERAL (
-                 SELECT stall_rent_period_of(substring(journal.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$')) AS period_start
+                 SELECT rent_period_of(substring(journal.posting_key FROM '^rent-charge:[0-9a-f-]{36}:(.+)$')) AS period_start
              ) AS charge
              WHERE journal.source_type = 'rent_charge'
                AND NOT journal.is_reversal

@@ -18,12 +18,12 @@ final class DigestJobCoverageTest extends TestCase
 {
     public function testDigestSkipsBlankSentAndUnearnedLettersThenSendsTheRest(): void
     {
-        $previous = getenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
         $file = tempnam(sys_get_temp_dir(), 'pc-digest-');
         if ($file === false) {
             self::fail('the mail file could not be created');
         }
-        putenv('STALL_MAIL_FILE=' . $file);
+        putenv('PC2_MAIL_FILE=' . $file);
         $pdo = $this->vendors([
             ['id' => 'v-blank', 'email' => null, 'name' => 'Blank'],
             ['id' => 'v-sent', 'email' => 'sent@example.test', 'name' => 'Sent'],
@@ -32,9 +32,9 @@ final class DigestJobCoverageTest extends TestCase
         ]);
         $pdo->pushPrepare('SELECT 1 AS sent', [['sent' => '1']]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, -5)]);
+        $pdo->pushPrepare('payout_quote', [$this->quote(0, -5)]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('stall_payout_quote', [$this->quote(2500, 10)]);
+        $pdo->pushPrepare('payout_quote', [$this->quote(2500, 10)]);
         try {
             $this->job($pdo)->digest('mall', '2026-11-08');
             $body = file_get_contents($file);
@@ -51,16 +51,16 @@ final class DigestJobCoverageTest extends TestCase
 
     public function testAFailedReminderLeavesTheLetterWaiting(): void
     {
-        $previous = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE');
         $pdo = $this->vendors([
             ['id' => 'v-zero', 'email' => 'zero@example.test', 'name' => 'Zero'],
             ['id' => 'v-due', 'email' => 'due@example.test', 'name' => 'Due'],
         ]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, 0)]);
+        $pdo->pushPrepare('payout_quote', [$this->quote(0, 0)]);
         $pdo->pushPrepare('SELECT 1 AS sent', []);
-        $pdo->pushPrepare('stall_payout_quote', [$this->quote(0, 1500)]);
+        $pdo->pushPrepare('payout_quote', [$this->quote(0, 1500)]);
         try {
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('a letter is still waiting to be sent');
@@ -72,12 +72,12 @@ final class DigestJobCoverageTest extends TestCase
 
     public function testDigestSendsNothingWhenTheSundayLetterIsOff(): void
     {
-        $previous = getenv('STALL_MAIL_FILE');
+        $previous = getenv('PC2_MAIL_FILE');
         $file = tempnam(sys_get_temp_dir(), 'pc-digest-');
         if ($file === false) {
             self::fail('the mail file could not be created');
         }
-        putenv('STALL_MAIL_FILE=' . $file);
+        putenv('PC2_MAIL_FILE=' . $file);
         $pdo = new ScriptPdo();
         $pdo->onQuery('vendor_weekly_mail_enabled', [['vendor_weekly_mail_enabled' => false]]);
         $pdo->onQuery('FROM vendors', [[
@@ -120,7 +120,7 @@ final class DigestJobCoverageTest extends TestCase
     }
 
     /**
-     * One stall_payout_quote row: the database owns the letter's payable and rent.
+     * One payout_quote row: the database owns the letter's payable and rent.
      *
      * @return array<string, int|bool>
      */
@@ -152,10 +152,10 @@ final class DigestJobCoverageTest extends TestCase
     private function restoreMail(mixed $previous): void
     {
         if (is_string($previous) && $previous !== '') {
-            putenv('STALL_MAIL_FILE=' . $previous);
+            putenv('PC2_MAIL_FILE=' . $previous);
 
             return;
         }
-        putenv('STALL_MAIL_FILE');
+        putenv('PC2_MAIL_FILE');
     }
 }

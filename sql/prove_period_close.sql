@@ -12,7 +12,7 @@ VALUES (
     0
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps)
 VALUES
@@ -77,7 +77,7 @@ VALUES
 
 DO $$
 BEGIN
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000021');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000021');
     RAISE EXCEPTION 'close of 2026 while 2023 is open was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -156,7 +156,7 @@ VALUES
 
 DO $$
 BEGIN
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000033');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000033');
     RAISE EXCEPTION 'quiet close of a break-even year was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -229,8 +229,8 @@ DO $$
 DECLARE
     period_status text;
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000031');
+    SET LOCAL ROLE pc2_poster;
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000031');
     RESET ROLE;
     SELECT status INTO period_status
     FROM accounting_periods
@@ -242,7 +242,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000031');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000031');
     RAISE EXCEPTION 'second quiet close was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -318,7 +318,7 @@ BEGIN
     VALUES
         ('01900000-0000-7000-8000-000000000e19', '01900000-0000-7000-8000-000000000001', 1, '01900000-0000-7000-8000-000000000012', 800, 0),
         ('01900000-0000-7000-8000-000000000e19', '01900000-0000-7000-8000-000000000001', 2, '01900000-0000-7000-8000-000000000011', 0, 800);
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000032');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000032');
     RAISE EXCEPTION 'quiet close after an adjustment wiped commission was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -400,7 +400,7 @@ WHERE journal.source_type IN (
 SET CONSTRAINTS ALL IMMEDIATE;
 SET CONSTRAINTS ALL DEFERRED;
 
-SELECT stall_close_quiet_period('01900000-0000-7000-8000-000000000032');
+SELECT close_quiet_period('01900000-0000-7000-8000-000000000032');
 
 DO $$
 DECLARE
@@ -587,7 +587,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_close_quiet_period('01900000-0000-7000-8000-000000000021');
+    PERFORM close_quiet_period('01900000-0000-7000-8000-000000000021');
     RAISE EXCEPTION 'quiet close of a year with income was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN

@@ -15,26 +15,26 @@ final class SignInAlertTest extends TestCase
 {
     public function testTheAdminDoorMailsNobodyForAnAddressThatIsNoAdmin(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         try {
             [$pdo, $filed] = $this->pdo(false);
             (new SignInAlert($pdo, new MailOutbox($pdo)))->send(SignInAccount::admin('victim@example.test'));
             self::assertSame([], $filed->addresses);
         } finally {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL');
         }
     }
 
     public function testTheAdminDoorAlertsAnAdminThatExistsAndThePlatformAdmin(): void
     {
-        putenv('STALL_PLATFORM_ADMIN_EMAIL=ops@example.test');
+        putenv('PC2_PLATFORM_ADMIN_EMAIL=ops@example.test');
         try {
             [$pdo, $filed] = $this->pdo(true);
             (new SignInAlert($pdo, new MailOutbox($pdo)))->send(SignInAccount::admin('Boss@Example.test'));
             self::assertSame(['boss@example.test', 'ops@example.test'], $filed->addresses);
             self::assertSame(['boss@example.test'], $filed->adminLookups);
         } finally {
-            putenv('STALL_PLATFORM_ADMIN_EMAIL');
+            putenv('PC2_PLATFORM_ADMIN_EMAIL');
         }
     }
 

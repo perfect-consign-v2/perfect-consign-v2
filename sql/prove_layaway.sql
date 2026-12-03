@@ -5,7 +5,7 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 0, commission_bps = 0, cash_round_minor = 0;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000f92', 'layproof', 'Bea', 'Lay', 0);
+SELECT seed_vendor('01900000-0000-7000-8000-000000000f92', 'layproof', 'Bea', 'Lay', 0);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES
@@ -337,7 +337,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_layaway()
+    CREATE OR REPLACE FUNCTION assert_layaway()
     RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog
@@ -371,7 +371,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';

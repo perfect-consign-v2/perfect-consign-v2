@@ -184,7 +184,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_require_audit_subject()
+    CREATE OR REPLACE FUNCTION require_audit_subject()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NEW;
@@ -215,7 +215,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';
@@ -235,7 +235,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM stall_refuse_report_drift(1, 2);
+    PERFORM refuse_report_drift(1, 2);
     RAISE EXCEPTION 'a one-cent drift was accepted';
 EXCEPTION
     WHEN SQLSTATE '23514' THEN
@@ -244,6 +244,6 @@ EXCEPTION
         END IF;
 END $$;
 
-SELECT stall_refuse_report_drift(5, 5);
+SELECT refuse_report_drift(5, 5);
 
 ROLLBACK;

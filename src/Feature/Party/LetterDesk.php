@@ -64,7 +64,7 @@ final class LetterDesk
     {
         $rows = $this->statements->rows(
             'SELECT vendor.id::text AS id, vendor.name,
-                    COALESCE(stall_party_primary_email(vendor.party_id), \'\') AS email,
+                    COALESCE(party_primary_email(vendor.party_id), \'\') AS email,
                     vendor.email_bounced
              FROM vendors AS vendor
              WHERE vendor.active = true
@@ -172,11 +172,11 @@ final class LetterDesk
     private function eligible(): array
     {
         $rows = $this->statements->rows(
-            "SELECT vendor.id::text AS id, stall_party_primary_email(vendor.party_id) AS email
+            "SELECT vendor.id::text AS id, party_primary_email(vendor.party_id) AS email
              FROM vendors AS vendor
              WHERE vendor.active = true
-               AND stall_party_primary_email(vendor.party_id) IS NOT NULL
-               AND stall_party_primary_email(vendor.party_id) <> ''
+               AND party_primary_email(vendor.party_id) IS NOT NULL
+               AND party_primary_email(vendor.party_id) <> ''
                AND NOT vendor.email_bounced
              ORDER BY vendor.name, vendor.code"
         );
@@ -209,11 +209,11 @@ final class LetterDesk
         }
         $marks = implode(', ', array_fill(0, count($ids), '?::uuid'));
         $rows = $this->statements->bound(
-            "SELECT vendor.id::text AS id, stall_party_primary_email(vendor.party_id) AS email
+            "SELECT vendor.id::text AS id, party_primary_email(vendor.party_id) AS email
              FROM vendors AS vendor
              WHERE vendor.active = true
-               AND stall_party_primary_email(vendor.party_id) IS NOT NULL
-               AND stall_party_primary_email(vendor.party_id) <> ''
+               AND party_primary_email(vendor.party_id) IS NOT NULL
+               AND party_primary_email(vendor.party_id) <> ''
                AND NOT vendor.email_bounced
                AND vendor.id IN ($marks)
              ORDER BY vendor.name, vendor.code",

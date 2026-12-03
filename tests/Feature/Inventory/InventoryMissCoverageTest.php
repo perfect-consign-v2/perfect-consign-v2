@@ -707,7 +707,7 @@ final class InventoryMissCoverageTest extends TestCase
         $statements->boundRoutes[] = ['match' => 'SELECT id FROM vendors', 'rows' => [['id' => self::VENDOR]]];
         $statements->affectedCount = 0;
         if ($row !== null) {
-            $statements->boundRoutes[] = ['match' => 'stall_sticker_deal', 'rows' => [$row]];
+            $statements->boundRoutes[] = ['match' => 'sticker_deal', 'rows' => [$row]];
         }
         $store = new InventoryStore($statements, new CatalogLinks($statements), $this->mall($statements), QuietAudit::make($statements));
         try {

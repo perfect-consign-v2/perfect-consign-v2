@@ -6,7 +6,7 @@ require_once __DIR__ . '/load-env.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 PerfectConsign\Shared\Http\ErrorHandling::keepArgumentsOutOfTraces();
-loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
 use PerfectConsign\Shared\Log\PrivateLog;
 use PerfectConsign\Shared\Jobs\DigestJob;
@@ -36,18 +36,18 @@ use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
 use PerfectConsign\Shared\Mail\PlatformOperatorNotice;
 
-$host = getenv('STALL_DB_HOST');
-$port = getenv('STALL_DB_PORT');
-$name = getenv('STALL_DB_NAME');
-$password = getenv('STALL_WORKER_PASSWORD');
+$host = getenv('PC2_DB_HOST');
+$port = getenv('PC2_DB_PORT');
+$name = getenv('PC2_DB_NAME');
+$password = getenv('PC2_WORKER_PASSWORD');
 if (!is_string($host) || $host === '' || !is_string($port) || $port === '' || !is_string($name) || $name === '' || !is_string($password) || $password === '') {
-    fwrite(STDERR, "STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, and STALL_WORKER_PASSWORD are required\n");
+    fwrite(STDERR, "PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, and PC2_WORKER_PASSWORD are required\n");
     exit(1);
 }
 
 $pdo = new PDO(
     'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $name,
-    'stall_worker',
+    'pc2_worker',
     $password,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
@@ -88,7 +88,7 @@ $runner = new JobRunner(
                 $pdo,
                 new MailOutbox($pdo),
                 dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql',
-                (string) getenv('STALL_PUBLIC_ORIGIN'),
+                (string) getenv('PC2_PUBLIC_ORIGIN'),
             ),
         ),
     ),

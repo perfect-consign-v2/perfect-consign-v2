@@ -37,7 +37,7 @@ final class RentHistory
                 "SELECT to_char(period_start, 'YYYY-MM-DD') AS period_start, booth_code, kind, what,
                         to_char(posted_on, 'YYYY-MM-DD') AS posted_on, journal_id::text AS journal_id,
                         charged_minor, waived, paid_minor, owed_minor, payments::text AS payments
-                 FROM stall_vendor_rent_history(?::uuid)",
+                 FROM vendor_rent_history(?::uuid)",
                 [$vendorId],
             ) as $row
         ) {

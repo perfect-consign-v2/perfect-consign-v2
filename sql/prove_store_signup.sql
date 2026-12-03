@@ -425,7 +425,7 @@ BEGIN
 END $$;
 
 -- Who may touch what.
-SET LOCAL ROLE stall_app;
+SET LOCAL ROLE pc2_app;
 
 DO $$
 DECLARE
@@ -457,7 +457,7 @@ BEGIN
 END $$;
 
 RESET ROLE;
-SET LOCAL ROLE stall_worker;
+SET LOCAL ROLE pc2_worker;
 
 DO $$
 DECLARE
@@ -480,8 +480,8 @@ BEGIN
     END LOOP;
 END $$;
 
--- The worker builds stores only after it becomes stall_provisioner.
-SET LOCAL ROLE stall_provisioner;
+-- The worker builds stores only after it becomes pc2_provisioner.
+SET LOCAL ROLE pc2_provisioner;
 
 DO $$
 BEGIN
@@ -511,19 +511,19 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_roles
-        WHERE rolname = 'stall_provisioner'
+        WHERE rolname = 'pc2_provisioner'
           AND NOT rolcreaterole AND NOT rolsuper AND NOT rolcanlogin AND NOT rolcreatedb AND NOT rolinherit
     ) THEN
-        RAISE EXCEPTION 'stall_provisioner must be a plain role that cannot sign in or create roles';
+        RAISE EXCEPTION 'pc2_provisioner must be a plain role that cannot sign in or create roles';
     END IF;
-    IF has_table_privilege('stall_provisioner', 'platform.owners', 'INSERT') THEN
+    IF has_table_privilege('pc2_provisioner', 'platform.owners', 'INSERT') THEN
         RAISE EXCEPTION 'the builder can write owners directly';
     END IF;
-    IF NOT pg_has_role('stall_worker', 'stall_provisioner', 'SET')
-        OR pg_has_role('stall_worker', 'stall_provisioner', 'USAGE') THEN
+    IF NOT pg_has_role('pc2_worker', 'pc2_provisioner', 'SET')
+        OR pg_has_role('pc2_worker', 'pc2_provisioner', 'USAGE') THEN
         RAISE EXCEPTION 'the worker must switch to the builder, not inherit it';
     END IF;
-    IF pg_has_role('stall_app', 'stall_provisioner', 'SET') THEN
+    IF pg_has_role('pc2_app', 'pc2_provisioner', 'SET') THEN
         RAISE EXCEPTION 'the web role can become the builder';
     END IF;
 END $$;
@@ -532,7 +532,7 @@ END $$;
 -- transaction; an existing store cannot take one.
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_provisioner;
+    SET LOCAL ROLE pc2_provisioner;
     PERFORM platform.add_signup_owner(
         (SELECT id FROM platform.tenants WHERE schema_name = current_schema()),
         'planted', 'hash', 'planted@example.test'

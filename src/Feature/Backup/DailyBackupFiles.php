@@ -21,14 +21,14 @@ final class DailyBackupFiles
     public function __construct(string $root)
     {
         if ($root === '' || str_contains($root, 'perfect_consign_pg')) {
-            throw new BackupException('STALL_BACKUP_DIR must be outside the database volume');
+            throw new BackupException('PC2_BACKUP_DIR must be outside the database volume');
         }
         if (!is_dir($root)) {
-            throw new BackupException('STALL_BACKUP_DIR is not a directory');
+            throw new BackupException('PC2_BACKUP_DIR is not a directory');
         }
         $real = realpath($root);
         if ($real === false || str_contains($real, 'perfect_consign_pg')) {
-            throw new BackupException('STALL_BACKUP_DIR must be outside the database volume');
+            throw new BackupException('PC2_BACKUP_DIR must be outside the database volume');
         }
         $this->refuseWebTree($real);
         $this->root = $real;
@@ -56,10 +56,10 @@ final class DailyBackupFiles
         $repo = dirname(__DIR__, 3);
         $public = realpath($repo . DIRECTORY_SEPARATOR . 'public');
         if ($public !== false && ($real === $public || str_starts_with($real, $public . DIRECTORY_SEPARATOR))) {
-            throw new BackupException('STALL_BACKUP_DIR must be outside the web tree');
+            throw new BackupException('PC2_BACKUP_DIR must be outside the web tree');
         }
         if ($real === $repo || str_starts_with($real, $repo . DIRECTORY_SEPARATOR . 'public')) {
-            throw new BackupException('STALL_BACKUP_DIR must be outside the web tree');
+            throw new BackupException('PC2_BACKUP_DIR must be outside the web tree');
         }
     }
 

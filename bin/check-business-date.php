@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Fail if anything works out the store's "today" on its own.
  *
- * The store has one business date: public.stall_business_date() in
+ * The store has one business date: public.business_date() in
  * sql/001_tenant.sql. Every rule, report, screen, job, proof and test asks that
  * function (PHP asks it through MallDay::today()). A second copy of the
  * calculation can drift from the first, and nothing can then run the store as
@@ -35,7 +35,7 @@ const ALLOWED_PHP = [
     'src/Shared/Web/NavClock.php' => 'the ticking clock shown in the menu bar; display only',
     'src/Feature/Dashboard/DashboardController.php' => 'the hour of the day for the greeting; display only',
     'tests/Feature/Coverage/GapLineCoverageTest.php' => 'checks the greeting against the hour on the store clock; display only',
-    'tests/Support/StoreToday.php' => 'what a test double answers in place of stall_business_date()',
+    'tests/Support/StoreToday.php' => 'what a test double answers in place of business_date()',
 ];
 
 /**
@@ -107,10 +107,10 @@ function businessDateFiles(): array
  */
 function withoutDefinition(string $text): string
 {
-    $pattern = '/CREATE FUNCTION public\.stall_business_date\(\) RETURNS date\R.*?\R\$\$;\R/s';
+    $pattern = '/CREATE FUNCTION public\.business_date\(\) RETURNS date\R.*?\R\$\$;\R/s';
     $count = preg_match_all($pattern, $text);
     if ($count !== 1) {
-        fwrite(STDERR, DEFINITION_FILE . " must define public.stall_business_date() exactly once; found {$count}.\n");
+        fwrite(STDERR, DEFINITION_FILE . " must define public.business_date() exactly once; found {$count}.\n");
         exit(1);
     }
 
@@ -131,10 +131,10 @@ function businessDateFindings(string $file, string $text): array
     foreach ($lines as $index => $line) {
         $where = $file . ':' . ($index + 1);
         if (preg_match(CLOCK_TO_STORE_ZONE, $line) === 1) {
-            $found[] = $where . ': works out the store\'s date from a clock; call stall_business_date()';
+            $found[] = $where . ': works out the store\'s date from a clock; call business_date()';
         }
         if (preg_match(SESSION_DATE, $line) === 1) {
-            $found[] = $where . ': CURRENT_DATE is the session\'s date, not the store\'s; call stall_business_date()';
+            $found[] = $where . ': CURRENT_DATE is the session\'s date, not the store\'s; call business_date()';
         }
         if ($isPhp && !isset(ALLOWED_PHP[$file]) && preg_match(PHP_SERVER_TODAY, $line) === 1) {
             $found[] = $where . ': reads the web server\'s clock for a date; use MallDay::today()';
@@ -164,11 +164,11 @@ foreach ([...array_keys(ALLOWED_PHP), ...array_keys(ALLOWED_SQL)] as $file) {
 }
 
 if ($findings !== []) {
-    fwrite(STDERR, "The store's date is worked out outside stall_business_date():\n");
+    fwrite(STDERR, "The store's date is worked out outside business_date():\n");
     foreach ($findings as $finding) {
         fwrite(STDERR, '  ' . $finding . "\n");
     }
     exit(1);
 }
 
-echo "check-business-date: every store date comes from stall_business_date().\n";
+echo "check-business-date: every store date comes from business_date().\n";

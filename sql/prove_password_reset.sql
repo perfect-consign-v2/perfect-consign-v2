@@ -125,10 +125,10 @@ BEGIN
     );
     kept := (SELECT token_hash FROM platform.password_resets WHERE id = second_id);
 
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         UPDATE platform.password_resets SET token_hash = repeat('11', 32) WHERE id = second_id;
-        RAISE EXCEPTION 'stall_app rewrote a password reset';
+        RAISE EXCEPTION 'pc2_app rewrote a password reset';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
@@ -136,7 +136,7 @@ BEGIN
     UPDATE platform.password_resets SET used_at = clock_timestamp() WHERE id = second_id;
     BEGIN
         UPDATE platform.password_resets SET used_at = clock_timestamp() WHERE id = second_id;
-        RAISE EXCEPTION 'stall_app reused a password reset';
+        RAISE EXCEPTION 'pc2_app reused a password reset';
     EXCEPTION
         WHEN SQLSTATE '25006' THEN
             IF SQLERRM NOT LIKE '%a password reset was already used%' THEN
@@ -251,17 +251,17 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_app;
+    SET LOCAL ROLE pc2_app;
     BEGIN
         SET LOCAL session_replication_role = replica;
-        RAISE EXCEPTION 'stall_app replica mode was accepted';
+        RAISE EXCEPTION 'pc2_app replica mode was accepted';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
     END;
     BEGIN
         SET LOCAL event_triggers = false;
-        RAISE EXCEPTION 'stall_app turned event triggers off';
+        RAISE EXCEPTION 'pc2_app turned event triggers off';
     EXCEPTION
         WHEN insufficient_privilege THEN
             NULL;
@@ -333,7 +333,7 @@ BEGIN
             NULL;
     END;
 
-    EXECUTE 'SET LOCAL ROLE stall_app';
+    EXECUTE 'SET LOCAL ROLE pc2_app';
     PERFORM platform.wipe_tenant(mall_slug);
 
     IF EXISTS (SELECT 1 FROM platform.tenants WHERE id = mall_id) THEN

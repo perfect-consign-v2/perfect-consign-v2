@@ -78,11 +78,11 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
     $outputPath = $argv[4] ?? '';
     $taxRate = $argv[5] ?? 'Tax Exempt';
 
-    $host = getenv('STALL_DB_HOST');
-    $port = getenv('STALL_DB_PORT');
-    $name = getenv('STALL_DB_NAME');
-    $user = getenv('STALL_DB_USER');
-    $password = getenv('STALL_DB_PASSWORD');
+    $host = getenv('PC2_DB_HOST');
+    $port = getenv('PC2_DB_PORT');
+    $name = getenv('PC2_DB_NAME');
+    $user = getenv('PC2_DB_USER');
+    $password = getenv('PC2_DB_PASSWORD');
     if (
         !is_string($host) || $host === ''
         || !is_string($port) || $port === ''
@@ -90,7 +90,7 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         || !is_string($user) || $user === ''
         || !is_string($password) || $password === ''
     ) {
-        fwrite(STDERR, "STALL_DB_HOST, STALL_DB_PORT, STALL_DB_NAME, STALL_DB_USER, and STALL_DB_PASSWORD are required\n");
+        fwrite(STDERR, "PC2_DB_HOST, PC2_DB_PORT, PC2_DB_NAME, PC2_DB_USER, and PC2_DB_PASSWORD are required\n");
         exit(1);
     }
 

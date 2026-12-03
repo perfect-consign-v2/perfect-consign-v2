@@ -10,7 +10,7 @@ namespace PerfectConsign\Feature\Backup;
  * An owner download goes to one owner's computer, so it never carries any owner's password hash:
  * every owner row is kept (email, username, sign-in switch, verification time) with the password
  * locked, and each owner restored from it chooses a new password through Forgot password. A
- * platform copy (the nightly STALL_BACKUP_DIR file, `bin/pull-tenant.php`, the backup proof) stays
+ * platform copy (the nightly PC2_BACKUP_DIR file, `bin/pull-tenant.php`, the backup proof) stays
  * on operator storage and keeps the full rows, so a restore signs in as before.
  */
 enum OwnerSecrets: string

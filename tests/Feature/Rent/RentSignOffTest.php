@@ -36,7 +36,7 @@ final class RentSignOffTest extends TestCase
         $receipt->signOff(self::VENDOR, '', '');
 
         self::assertSame([['rent.waive', 'journal', self::VENDOR, null]], $statements->audits);
-        self::assertSame(['stall_sign_off'], $statements->calls);
+        self::assertSame(['sign_off'], $statements->calls);
     }
 
     public function testAWaiveWithoutASignedInAccountIsRefused(): void
@@ -61,7 +61,7 @@ final class RentSignOffTest extends TestCase
         $receipt->signOff(self::VENDOR, ' Bea ', 'right-pass');
 
         self::assertSame([['rent.waive', 'journal', self::VENDOR, 'bea']], $statements->audits);
-        self::assertSame(['stall_override_attempts', 'stall_override_clear', 'stall_sign_off'], $statements->calls);
+        self::assertSame(['override_attempts', 'override_clear', 'sign_off'], $statements->calls);
     }
 
     public function testAWrongSecondPasswordIsCountedAndNothingIsRecorded(): void
@@ -76,7 +76,7 @@ final class RentSignOffTest extends TestCase
             self::assertSame('a second person has to sign this', $error->getMessage());
         }
         self::assertSame([], $statements->audits);
-        self::assertSame(['stall_override_attempts', 'stall_override_record'], $statements->calls);
+        self::assertSame(['override_attempts', 'override_record'], $statements->calls);
     }
 
     public function testNoOneCanBeTheirOwnSecondSignature(): void

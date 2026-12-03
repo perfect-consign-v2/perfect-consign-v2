@@ -9,7 +9,7 @@ as_of: 2026-11-27
 
 ## As of
 
-2026-11-27 — The quote is per stay and comes from the database (`stall_rent_quote`). 2026-10-25.
+2026-11-27 — The quote is per stay and comes from the database (`rent_quote`). 2026-10-25.
 
 ## In one sentence
 

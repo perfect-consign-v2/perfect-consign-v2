@@ -24,7 +24,7 @@ use RuntimeException;
 
 /**
  * A public signup from the form to a built store: the web role asks and
- * confirms, the worker builds the store as stall_provisioner, and the store
+ * confirms, the worker builds the store as pc2_provisioner, and the store
  * it builds has the same grants as one a superuser builds.
  */
 final class StoreSignupFlowTest extends TestCase
@@ -46,8 +46,8 @@ final class StoreSignupFlowTest extends TestCase
         $this->pdo = LocalAdmin::open()->pdo();
         $this->run = bin2hex(random_bytes(4));
         $this->mailFile = dirname(__DIR__, 3) . '/var/test-signup-mail-' . $this->run . '.txt';
-        $this->previousMail = getenv('STALL_MAIL_FILE');
-        putenv('STALL_MAIL_FILE=' . $this->mailFile);
+        $this->previousMail = getenv('PC2_MAIL_FILE');
+        putenv('PC2_MAIL_FILE=' . $this->mailFile);
         $switch = $this->pdo->query("SELECT value::text FROM platform.settings WHERE key = 'store_signup_enabled'");
         $this->previousSwitch = $switch === false ? false : $switch->fetchColumn();
         $this->pdo->exec("UPDATE platform.settings SET value = 'true'::jsonb WHERE key = 'store_signup_enabled'");
@@ -65,9 +65,9 @@ final class StoreSignupFlowTest extends TestCase
         }
         $this->clear();
         if (is_string($this->previousMail) && $this->previousMail !== '') {
-            putenv('STALL_MAIL_FILE=' . $this->previousMail);
+            putenv('PC2_MAIL_FILE=' . $this->previousMail);
         } else {
-            putenv('STALL_MAIL_FILE');
+            putenv('PC2_MAIL_FILE');
         }
         if (is_file($this->mailFile)) {
             unlink($this->mailFile);
@@ -100,7 +100,7 @@ final class StoreSignupFlowTest extends TestCase
         $build = new StoreProvisionJob($this->pdo, new MailOutbox($this->pdo), dirname(__DIR__, 3) . '/sql', self::ORIGIN);
         $build->build($job);
         $build->build($job);
-        self::assertSame('stall_worker', $this->value('SELECT current_user'));
+        self::assertSame('pc2_worker', $this->value('SELECT current_user'));
         $this->pdo->exec('RESET SESSION AUTHORIZATION');
 
         $row = $this->row(
@@ -230,7 +230,7 @@ final class StoreSignupFlowTest extends TestCase
         } catch (RuntimeException $error) {
             self::assertNotSame('', $error->getMessage());
         }
-        self::assertSame('stall_worker', $this->value('SELECT current_user'));
+        self::assertSame('pc2_worker', $this->value('SELECT current_user'));
         $this->pdo->exec('RESET SESSION AUTHORIZATION');
         self::assertSame('failed', $this->value("SELECT status FROM platform.store_signups WHERE email = '" . $broken . "'"));
         self::assertSame(0, $this->rowsIn("SELECT count(*) FROM platform.tenants WHERE slug = 'broken-" . $this->run . "'"));
@@ -272,7 +272,7 @@ final class StoreSignupFlowTest extends TestCase
             $statement->execute([$slug]);
 
             return array_map(
-                static fn (string $acl): string => (string) preg_replace('/(?<=[{,\/])(?:stall_provisioner|stall)(?=[=,}\/])/', 'OWNER', $acl),
+                static fn (string $acl): string => (string) preg_replace('/(?<=[{,\/])(?:pc2_provisioner|stall)(?=[=,}\/])/', 'OWNER', $acl),
                 $statement->fetchAll(PDO::FETCH_COLUMN)
             );
         };
@@ -356,12 +356,12 @@ final class StoreSignupFlowTest extends TestCase
 
     private function asWeb(): void
     {
-        $this->pdo->exec('SET ROLE stall_app');
+        $this->pdo->exec('SET ROLE pc2_app');
     }
 
     private function asWorker(): void
     {
-        $this->pdo->exec('SET SESSION AUTHORIZATION stall_worker');
+        $this->pdo->exec('SET SESSION AUTHORIZATION pc2_worker');
     }
 
     private function rowsIn(string $sql): int

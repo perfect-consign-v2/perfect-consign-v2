@@ -258,7 +258,7 @@ final class PayoutRunSheets
                        COALESCE(sale.quantity, 0) AS quantity,
                        COALESCE(sale.commission_minor, 0) AS commission_minor,
                        pack.settled_minor, pack.check_minor, pack.owes_minor, '' AS check_number
-                FROM stall_payout_pack(NULL::uuid, ?::date, ?::date, ?::date, ?::date) AS pack
+                FROM payout_pack_rows(NULL::uuid, ?::date, ?::date, ?::date, ?::date) AS pack
                 LEFT JOIN LATERAL (
                     SELECT journal.posting_date AS sold_on, item.code AS item_code, item.description,
                            sale.price_minor, sale.quantity, sale.commission_minor, sale.line_no

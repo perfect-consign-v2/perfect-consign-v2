@@ -2,9 +2,9 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e101', 'miss', 'Mina', 'Lane', 4000);
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e102', 'other', 'Otto', 'Lane', 4000);
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e104', 'full', 'Faye', 'Lane', 10000);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e101', 'miss', 'Mina', 'Lane', 4000);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e102', 'other', 'Otto', 'Lane', 4000);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e104', 'full', 'Faye', 'Lane', 10000);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES
@@ -484,7 +484,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_missed_sale()
+    CREATE OR REPLACE FUNCTION assert_missed_sale()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NULL;
@@ -515,7 +515,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';
@@ -555,7 +555,7 @@ END $$;
 
 -- The vendor counts the vase out as lost or stolen: their loss.
 SET CONSTRAINTS ALL DEFERRED;
-SELECT stall_change_item_quantity(
+SELECT change_item_quantity(
     '01900000-0000-7000-8000-00000000e2f2', 0,
     (SELECT id FROM quantity_reasons WHERE code = 'lost'),
     'vendor', 'Ada', '01900000-0000-7000-8000-00000000e101'
@@ -572,23 +572,23 @@ DECLARE
     i integer;
 BEGIN
     attempts := ARRAY[
-        ['SELECT stall_post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ''01900000-0000-7000-8000-00000000e2a2'', ''owner'')', 'Only the owner can do that.'],
-        ['SELECT stall_post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', NULL, NULL)', 'Only the owner can do that.'],
-        ['SELECT stall_post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', '' '', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'Say what happened.'],
-        ['SELECT stall_post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''short'', ' || owner_args || ')', 'this form has expired'],
-        ['SELECT stall_post_missed_sale('' '', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'Type the tag of the piece that was sold.'],
-        ['SELECT stall_post_missed_sale(''NoSuchTag'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'No piece has that tag.'],
-        ['SELECT stall_post_missed_sale(''Shelf'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'That piece is the store''s own, so no vendor is owed.'],
-        ['SELECT stall_post_missed_sale(''Stolen'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'That piece is no longer counted, so it cannot be paid as sold.'],
-        ['SELECT stall_post_missed_sale(''FnCoat'', 0, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'a missed sale owes the vendor'],
-        ['SELECT stall_post_missed_sale(''FullTake'', 1000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'a missed sale owes the vendor'],
+        ['SELECT post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ''01900000-0000-7000-8000-00000000e2a2'', ''owner'')', 'Only the owner can do that.'],
+        ['SELECT post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', NULL, NULL)', 'Only the owner can do that.'],
+        ['SELECT post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', '' '', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'Say what happened.'],
+        ['SELECT post_missed_sale(''FnCoat'', 10000, DATE ''2041-03-05'', ''paid cash'', ''short'', ' || owner_args || ')', 'this form has expired'],
+        ['SELECT post_missed_sale('' '', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'Type the tag of the piece that was sold.'],
+        ['SELECT post_missed_sale(''NoSuchTag'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'No piece has that tag.'],
+        ['SELECT post_missed_sale(''Shelf'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'That piece is the store''s own, so no vendor is owed.'],
+        ['SELECT post_missed_sale(''Stolen'', 10000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'That piece is no longer counted, so it cannot be paid as sold.'],
+        ['SELECT post_missed_sale(''FnCoat'', 0, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'a missed sale owes the vendor'],
+        ['SELECT post_missed_sale(''FullTake'', 1000, DATE ''2041-03-05'', ''paid cash'', ''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'', ' || owner_args || ')', 'a missed sale owes the vendor'],
         ['INSERT INTO missed_sales (journal_id, vendor_id, item_id, price_minor, description, memo) VALUES (''01900000-0000-7000-8000-00000000e2f9'', ''01900000-0000-7000-8000-00000000e101'', ''01900000-0000-7000-8000-00000000e2f1'', 1000, ''Lamp'', ''gone'')', 'permission denied'],
-        ['CREATE OR REPLACE FUNCTION stall_missed_sale_quote(text, bigint) RETURNS TABLE (item_id uuid) LANGUAGE sql AS ''SELECT NULL::uuid''', 'permission denied'],
-        ['ALTER FUNCTION stall_post_missed_sale(text, bigint, date, text, text, uuid, text) SECURITY INVOKER', 'must be owner'],
-        ['DROP FUNCTION stall_post_missed_sale(text, bigint, date, text, text, uuid, text)', 'must be owner']
+        ['CREATE OR REPLACE FUNCTION missed_sale_quote(text, bigint) RETURNS TABLE (item_id uuid) LANGUAGE sql AS ''SELECT NULL::uuid''', 'permission denied'],
+        ['ALTER FUNCTION post_missed_sale(text, bigint, date, text, text, uuid, text) SECURITY INVOKER', 'must be owner'],
+        ['DROP FUNCTION post_missed_sale(text, bigint, date, text, text, uuid, text)', 'must be owner']
     ];
-    SET LOCAL ROLE stall_poster;
-    IF (SELECT share_minor || '/' || vendor_name || '/' || description FROM stall_missed_sale_quote(' fncoat ', 10000))
+    SET LOCAL ROLE pc2_poster;
+    IF (SELECT share_minor || '/' || vendor_name || '/' || description FROM missed_sale_quote(' fncoat ', 10000))
            <> '6000/' || (SELECT name FROM vendors WHERE id = '01900000-0000-7000-8000-00000000e101') || '/Rain coat' THEN
         RAISE EXCEPTION 'the quote is not the piece and its vendor share';
     END IF;
@@ -606,10 +606,10 @@ BEGIN
         END;
     END LOOP;
 
-    posted := stall_post_missed_sale(' FnCoat ', 10000, DATE '2041-03-05', ' paid cash, not scanned ', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '01900000-0000-7000-8000-00000000e2a1', 'owner');
+    posted := post_missed_sale(' FnCoat ', 10000, DATE '2041-03-05', ' paid cash, not scanned ', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '01900000-0000-7000-8000-00000000e2a1', 'owner');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    again := stall_post_missed_sale('FnCoat', 10000, DATE '2041-03-05', 'paid cash, not scanned', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '01900000-0000-7000-8000-00000000e2a1', 'owner');
+    again := post_missed_sale('FnCoat', 10000, DATE '2041-03-05', 'paid cash, not scanned', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '01900000-0000-7000-8000-00000000e2a1', 'owner');
     RESET ROLE;
     IF again IS DISTINCT FROM posted
        OR (SELECT count(*) FROM journals WHERE posting_key = 'missed-sale:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb') <> 1 THEN
@@ -637,9 +637,9 @@ BEGIN
         RAISE EXCEPTION 'the piece is still counted';
     END IF;
     -- The piece is gone now, so a second payment for it is refused.
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
-        PERFORM stall_post_missed_sale('FnCoat', 10000, DATE '2041-03-05', 'again', 'cccccccccccccccccccccccccccccccc', '01900000-0000-7000-8000-00000000e2a1', 'owner');
+        PERFORM post_missed_sale('FnCoat', 10000, DATE '2041-03-05', 'again', 'cccccccccccccccccccccccccccccccc', '01900000-0000-7000-8000-00000000e2a1', 'owner');
         RAISE EXCEPTION 'a second missed sale for one piece was accepted';
     EXCEPTION
         WHEN check_violation THEN

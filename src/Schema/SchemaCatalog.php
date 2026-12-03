@@ -125,7 +125,7 @@ final class SchemaCatalog
         }
 
         return str_replace(
-            ["'public'", 'public.', 'SCHEMA public', 'stall_poster'],
+            ["'public'", 'public.', 'SCHEMA public', 'pc2_poster'],
             ["'" . $schema . "'", $schema . '.', 'SCHEMA ' . $schema, $role],
             $sql
         );

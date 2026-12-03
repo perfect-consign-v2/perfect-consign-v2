@@ -126,7 +126,7 @@ final class LedgerPeriods
     {
         $joined = $this->pdo->inTransaction();
         if ($joined) {
-            $this->pdo->exec('SAVEPOINT stall_period');
+            $this->pdo->exec('SAVEPOINT period');
         }
         try {
             $insert = $this->pdo->prepare(
@@ -134,11 +134,11 @@ final class LedgerPeriods
             );
             $insert->execute([$bookId, $start, $end, 'open']);
             if ($joined) {
-                $this->pdo->exec('RELEASE SAVEPOINT stall_period');
+                $this->pdo->exec('RELEASE SAVEPOINT period');
             }
         } catch (\PDOException $error) {
             if ($joined && $this->pdo->inTransaction()) {
-                $this->pdo->exec('ROLLBACK TO SAVEPOINT stall_period');
+                $this->pdo->exec('ROLLBACK TO SAVEPOINT period');
             }
             throw $error;
         }

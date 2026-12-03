@@ -18,7 +18,7 @@ final class LetterMailboxTest extends TestCase
     public function testAStoreIsReadyWheneverThePlatformMailIsSetUp(): void
     {
         self::assertTrue(TestEnv::with(
-            ['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-letter-ready.txt'],
+            ['PC2_MAIL_TRANSPORT' => 'file', 'PC2_MAIL_FILE' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pc-letter-ready.txt'],
             fn (): bool => $this->mailbox()->ready(),
         ));
     }
@@ -26,7 +26,7 @@ final class LetterMailboxTest extends TestCase
     public function testNoStoreCanSendWhenThePlatformMailIsNotSetUp(): void
     {
         self::assertFalse(TestEnv::with(
-            ['STALL_MAIL_TRANSPORT' => null, 'STALL_MAIL_FILE' => null],
+            ['PC2_MAIL_TRANSPORT' => null, 'PC2_MAIL_FILE' => null],
             fn (): bool => $this->mailbox()->ready(),
         ));
     }
@@ -39,7 +39,7 @@ final class LetterMailboxTest extends TestCase
         }
         try {
             $held = TestEnv::with(
-                ['STALL_MAIL_TRANSPORT' => 'file', 'STALL_MAIL_FILE' => $path],
+                ['PC2_MAIL_TRANSPORT' => 'file', 'PC2_MAIL_FILE' => $path],
                 fn (): ?string => $this->mailbox()->send('ada@shop.example', 'Pickup', 'Your items are ready.'),
             );
             $text = file_get_contents($path);

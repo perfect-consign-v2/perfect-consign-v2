@@ -1,6 +1,6 @@
 -- Session B waits for the same open wait-list email, then rolls back.
 BEGIN;
-SELECT stall_seed_wait_person(
+SELECT seed_wait_person(
     'Race',
     'Wait',
     'race-wait@example.test',

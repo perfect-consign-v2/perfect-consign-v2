@@ -69,7 +69,7 @@ final class VendorEntry
         $this->asEntry($tenant);
         try {
             $rows = $this->statements->bound(
-                'SELECT stall_vendor_open(?) AS vendor_id',
+                'SELECT vendor_open(?) AS vendor_id',
                 [$hash]
             );
         } finally {
@@ -126,7 +126,7 @@ final class VendorEntry
             $rows = $this->statements->bound(
                 "SELECT vendor.id
                  FROM vendors AS vendor
-                 WHERE lower(stall_party_primary_email(vendor.party_id)) = ?
+                 WHERE lower(party_primary_email(vendor.party_id)) = ?
                    AND vendor.active IS DISTINCT FROM false
                  LIMIT 1",
                 [$email]
@@ -202,7 +202,7 @@ final class VendorEntry
     private function asEntry(TenantRecord $tenant): void
     {
         $this->prepare($tenant);
-        $this->roles->assume('stall_vendor_entry');
+        $this->roles->assume('pc2_vendor_entry');
     }
 
     private function asPoster(TenantRecord $tenant): void

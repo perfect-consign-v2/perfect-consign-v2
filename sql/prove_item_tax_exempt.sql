@@ -6,8 +6,8 @@ BEGIN;
 
 UPDATE mall SET tax_bps = 8000, commission_bps = 0, store_stock_enabled = true;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane', NULL, true, 'EX-ITEM');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000102', 'bea', 'Bea', 'Lane', NULL, true, 'EX-ITEM');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -85,16 +85,16 @@ INSERT INTO items (
 
 DO $$
 BEGIN
-    IF stall_item_tax_exempt('01900000-0000-7000-8000-000000000ea2') IS DISTINCT FROM true THEN
+    IF item_tax_exempt('01900000-0000-7000-8000-000000000ea2') IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'the hat was not item tax exempt';
     END IF;
-    IF stall_item_tax_exempt('01900000-0000-7000-8000-000000000ea1') IS DISTINCT FROM false THEN
+    IF item_tax_exempt('01900000-0000-7000-8000-000000000ea1') IS DISTINCT FROM false THEN
         RAISE EXCEPTION 'the coat was treated as tax exempt';
     END IF;
-    IF stall_item_tax_exempt('01900000-0000-7000-8000-000000000ea3') IS DISTINCT FROM true THEN
+    IF item_tax_exempt('01900000-0000-7000-8000-000000000ea3') IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'a tax-exempt vendor did not exempt the lamp';
     END IF;
-    IF stall_item_tax_exempt('01900000-0000-7000-8000-000000000ea4') IS DISTINCT FROM true THEN
+    IF item_tax_exempt('01900000-0000-7000-8000-000000000ea4') IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'a store item did not keep its tax exempt flag';
     END IF;
 END $$;
@@ -275,19 +275,19 @@ DECLARE
     exempt_subtotal bigint;
 BEGIN
     SELECT label, subtotal_minor INTO exempt_label, exempt_subtotal
-    FROM stall_sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
+    FROM sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
     WHERE section = 'exempt' AND label = 'item exempt';
     IF exempt_label IS DISTINCT FROM 'item exempt' OR exempt_subtotal <> 20000 THEN
         RAISE EXCEPTION 'the sheet did not keep item exempt sales';
     END IF;
     SELECT COALESCE(sum(tax_minor), 0) INTO taxable_tax
-    FROM stall_sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
+    FROM sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
     WHERE section = 'taxable';
     IF taxable_tax <> 800 THEN
         RAISE EXCEPTION 'the sheet did not keep taxable tax';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
+        SELECT 1 FROM sales_tax_sheet(DATE '2097-03-01', DATE '2097-03-31')
         WHERE section = 'exempt' AND label = 'vendor resale' AND subtotal_minor = 4000
     ) THEN
         RAISE EXCEPTION 'the sheet did not keep vendor resale';
@@ -326,7 +326,7 @@ DO $$
 DECLARE
     minted text;
 BEGIN
-    SELECT public.stall_mint_register_snaps(
+    SELECT public.mint_register_snaps(
         '01900000-0000-7000-8000-000000000d22',
         '01900000-0000-7000-8000-000000000ec1'
     ) INTO minted;

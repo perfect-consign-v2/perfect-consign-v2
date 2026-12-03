@@ -98,9 +98,9 @@ final class VendorCheckMutationTest extends TestCase
                     return [];
                 }
                 if (
-                    str_contains($sql, 'stall_payout_pack')
-                    || str_contains($sql, 'stall_payout_quote')
-                    || str_contains($sql, 'stall_payout_run_quote')
+                    str_contains($sql, 'payout_pack_rows')
+                    || str_contains($sql, 'payout_quote')
+                    || str_contains($sql, 'payout_run_quote')
                 ) {
                     if ($this->scene !== 'owed') {
                         return [];

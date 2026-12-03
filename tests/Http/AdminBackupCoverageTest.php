@@ -38,13 +38,13 @@ final class AdminBackupCoverageTest extends WebTestCase
     public function testBackupReturnPathsAndAFailedDownload(): void
     {
         $root = dirname(__DIR__, 2);
-        $saved = getenv('STALL_BACKUP_PASSWORD');
-        putenv('STALL_BACKUP_PASSWORD=wrong-backup-password');
+        $saved = getenv('PC2_BACKUP_PASSWORD');
+        putenv('PC2_BACKUP_PASSWORD=wrong-backup-password');
         try {
             $broken = ProbeServer::startOn($root, 8104);
         } finally {
             if (is_string($saved) && $saved !== '') {
-                putenv('STALL_BACKUP_PASSWORD=' . $saved);
+                putenv('PC2_BACKUP_PASSWORD=' . $saved);
             }
         }
         try {
@@ -157,11 +157,11 @@ final class AdminBackupCoverageTest extends WebTestCase
 
     private function adminPdo(): PDO
     {
-        $host = getenv('STALL_DB_HOST');
-        $port = getenv('STALL_DB_PORT');
-        $name = getenv('STALL_DB_NAME');
-        $user = getenv('STALL_DB_USER');
-        $password = getenv('STALL_DB_PASSWORD');
+        $host = getenv('PC2_DB_HOST');
+        $port = getenv('PC2_DB_PORT');
+        $name = getenv('PC2_DB_NAME');
+        $user = getenv('PC2_DB_USER');
+        $password = getenv('PC2_DB_PASSWORD');
         if (!is_string($host) || $host === '') {
             $host = '127.0.0.1';
         }
@@ -172,10 +172,10 @@ final class AdminBackupCoverageTest extends WebTestCase
             $name = 'consign';
         }
         if (!is_string($user) || $user === '') {
-            $user = 'stall';
+            $user = 'pc2';
         }
         if (!is_string($password) || $password === '') {
-            $password = 'stall';
+            $password = 'pc2';
         }
 
         return new PDO(

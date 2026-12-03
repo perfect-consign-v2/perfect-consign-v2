@@ -24,7 +24,7 @@ final class TenantResetBranchCoverageTest extends TestCase
     {
         $this->requireOwnerPassword();
         $mall = new MallTenantReset();
-        $this->withEnv('STALL_OWNER_EMAIL', 'zcov-owner@example.test', function () use ($mall): void {
+        $this->withEnv('PC2_OWNER_EMAIL', 'zcov-owner@example.test', function () use ($mall): void {
             $owners = $this->invoke($mall, 'withOwner', $this->columnPdo(false), []);
             self::assertIsArray($owners);
             $owner = $owners[0] ?? null;
@@ -158,8 +158,8 @@ final class TenantResetBranchCoverageTest extends TestCase
 
     public function testLocalOpenIsRefusedBeforeAnyMallIsTouched(): void
     {
-        $this->withEnv('STALL_DB_PORT', '1', function (): void {
-            if (getenv('STALL_DB_PORT') !== '1') {
+        $this->withEnv('PC2_DB_PORT', '1', function (): void {
+            if (getenv('PC2_DB_PORT') !== '1') {
                 self::fail('refusing to reset while the database port is still 5436');
             }
             foreach ([new MallTenantReset(), new DevTenantReset(), new ShopTenantReset()] as $reset) {
@@ -185,19 +185,19 @@ final class TenantResetBranchCoverageTest extends TestCase
         self::assertIsResource($stream);
         fclose($stream);
 
-        $this->withEnv('STALL_OWNER_PASSWORD', null, function () use ($mall): void {
+        $this->withEnv('PC2_OWNER_PASSWORD', null, function () use ($mall): void {
             try {
                 $this->invoke($mall, 'replacementOwner', $this->columnPdo(false));
                 self::fail('a replacement owner was built without a password');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_PASSWORD is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_PASSWORD is required', $error->getMessage());
             }
         });
         $this->requireOwnerPassword();
-        $this->withEnv('STALL_OWNER_EMAIL', null, function () use ($mall): void {
+        $this->withEnv('PC2_OWNER_EMAIL', null, function () use ($mall): void {
             self::assertNull($this->invoke($mall, 'ownerEmailFromEnv', null));
         });
-        $this->withEnv('STALL_OWNER_EMAIL', '  Zcov-Owner@Example.TEST ', function () use ($mall): void {
+        $this->withEnv('PC2_OWNER_EMAIL', '  Zcov-Owner@Example.TEST ', function () use ($mall): void {
             self::assertSame('zcov-owner@example.test', $this->invoke($mall, 'ownerEmailFromEnv', null));
             self::assertNull($this->invoke($mall, 'ownerEmailFromEnv', $this->columnPdo('1')));
             self::assertSame('zcov-owner@example.test', $this->invoke($mall, 'ownerEmailFromEnv', $this->columnPdo(false)));
@@ -315,7 +315,7 @@ final class TenantResetBranchCoverageTest extends TestCase
             $shop->rebuild($this->wipeStub());
             self::fail('a stubbed shop rebuild continued past provisioning');
         } catch (RuntimeException $error) {
-            self::assertSame('stall_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
+            self::assertSame('pc2_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
         }
 
         $this->invoke($shop, 'requireTools');
@@ -346,27 +346,27 @@ final class TenantResetBranchCoverageTest extends TestCase
         }
         $this->invoke($shop, 'loadSql', $this->execPdo('none'), $provisioner, self::SCHEMA);
 
-        $this->withEnv('STALL_OWNER_PASSWORD', null, function () use ($shop): void {
+        $this->withEnv('PC2_OWNER_PASSWORD', null, function () use ($shop): void {
             try {
                 $this->invoke($shop, 'owner', $this->columnPdo(false));
                 self::fail('a shop owner was built without a password');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_PASSWORD is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_PASSWORD is required', $error->getMessage());
             }
         });
         $this->requireOwnerPassword();
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', null, function () use ($shop): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', null, function () use ($shop): void {
             self::assertSame(ShopTenantReset::OWNER_EMAIL, $this->invoke($shop, 'ownerEmail', $this->columnPdo(false)));
         });
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($shop): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($shop): void {
             try {
                 $this->invoke($shop, 'ownerEmail', $this->columnPdo(false));
                 self::fail('a bad shop email was accepted');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', '  Zcov-Shop@Example.TEST ', function () use ($shop): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', '  Zcov-Shop@Example.TEST ', function () use ($shop): void {
             self::assertSame('zcov-shop@example.test', $this->invoke($shop, 'ownerEmail', $this->columnPdo(false)));
             try {
                 $this->invoke($shop, 'ownerEmail', $this->columnPdo('1'));
@@ -421,12 +421,12 @@ final class TenantResetBranchCoverageTest extends TestCase
         $demo = new DemoLoginEnsure();
         self::assertSame([], $demo->ensureAfterWipe($this->columnPdo(false), 'zcov'));
 
-        $this->withEnv('STALL_OWNER_PASSWORD', null, function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_PASSWORD', null, function () use ($demo): void {
             try {
                 $this->invoke($demo, 'ownerPassword');
                 self::fail('an empty owner password was accepted');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_PASSWORD is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_PASSWORD is required', $error->getMessage());
             }
         });
         $this->requireOwnerPassword();
@@ -434,40 +434,40 @@ final class TenantResetBranchCoverageTest extends TestCase
         self::assertIsString($loaded);
         self::assertTrue($loaded !== '');
 
-        $this->withEnv('STALL_OWNER_EMAIL', null, function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', null, function () use ($demo): void {
             try {
                 $this->invoke($demo, 'mallOwnerEmail');
                 self::fail('an empty mall email was accepted');
             } catch (RuntimeException $error) {
-                self::assertSame('STALL_OWNER_EMAIL is required', $error->getMessage());
+                self::assertSame('PC2_OWNER_EMAIL is required', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'mallOwnerEmail');
                 self::fail('a bad mall email was accepted');
             } catch (\InvalidArgumentException $error) {
-                self::assertSame('STALL_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_OWNER_EMAIL', str_repeat('a', 190) . '@example.test', function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', str_repeat('a', 190) . '@example.test', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'mallOwnerEmail');
                 self::fail('a long mall email was accepted');
             } catch (\InvalidArgumentException $error) {
-                self::assertSame('STALL_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
 
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', 'not-an-email', function () use ($demo): void {
             try {
                 $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo(false));
                 self::fail('a bad shop email was accepted');
             } catch (\InvalidArgumentException $error) {
-                self::assertSame('STALL_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
+                self::assertSame('PC2_SHOP_OWNER_EMAIL is not an email address', $error->getMessage());
             }
         });
-        $this->withEnv('STALL_SHOP_OWNER_EMAIL', null, function () use ($demo): void {
+        $this->withEnv('PC2_SHOP_OWNER_EMAIL', null, function () use ($demo): void {
             self::assertSame(ShopTenantReset::OWNER_EMAIL, $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo(false)));
             try {
                 $this->invoke($demo, 'shopOwnerEmail', $this->columnPdo('1'));
@@ -523,13 +523,13 @@ final class TenantResetBranchCoverageTest extends TestCase
         $this->invoke($demo, 'loadMallSql', $this->execPdo('none'), $provisioner, self::SCHEMA);
         $this->invoke($demo, 'loadShopSql', $this->execPdo('none'), $provisioner, self::SCHEMA);
 
-        $this->withEnv('STALL_OWNER_EMAIL', 'zcov-mall@example.test', function () use ($demo): void {
-            $this->withEnv('STALL_SHOP_OWNER_EMAIL', 'zcov-shop@example.test', function () use ($demo): void {
+        $this->withEnv('PC2_OWNER_EMAIL', 'zcov-mall@example.test', function () use ($demo): void {
+            $this->withEnv('PC2_SHOP_OWNER_EMAIL', 'zcov-shop@example.test', function () use ($demo): void {
                 try {
                     $demo->ensureAfterWipe($this->columnPdo(false), DemoLoginEnsure::MALL_SLUG);
                     self::fail('a missing mall was provisioned on a stub');
                 } catch (RuntimeException $error) {
-                    self::assertSame('stall_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
+                    self::assertSame('pc2_backup is missing. Apply sql/000_platform.sql first.', $error->getMessage());
                 }
                 $notes = $demo->ensure($this->plantablePdo(true));
                 self::assertContains('mall owner saved', $notes);
@@ -547,9 +547,9 @@ final class TenantResetBranchCoverageTest extends TestCase
 
     private function requireOwnerPassword(): void
     {
-        $password = getenv('STALL_OWNER_PASSWORD');
+        $password = getenv('PC2_OWNER_PASSWORD');
         if (!is_string($password) || $password === '') {
-            self::fail('STALL_OWNER_PASSWORD is required');
+            self::fail('PC2_OWNER_PASSWORD is required');
         }
     }
 

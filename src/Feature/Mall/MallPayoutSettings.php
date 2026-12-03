@@ -177,7 +177,7 @@ final class MallPayoutSettings
             'UPDATE mall
              SET late_fees_enabled = ?::boolean, late_fee_grace_days = ?,
                  late_fee_first_minor = ?, late_fee_next_minor = ?,
-                 late_fee_effective_on = CASE WHEN ?::boolean THEN COALESCE(?::date, stall_business_date()) END',
+                 late_fee_effective_on = CASE WHEN ?::boolean THEN COALESCE(?::date, business_date()) END',
             [
                 PgBool::literal($write->enabled), $write->grace, $write->first, $write->next,
                 PgBool::literal($write->enabled), $kept,

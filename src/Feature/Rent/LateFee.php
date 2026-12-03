@@ -28,7 +28,7 @@ final class LateFee
 
         return $this->postings->post(
             $date,
-            'stall_waive_late_fee(?::uuid, ?::date, ?)',
+            'waive_late_fee(?::uuid, ?::date, ?)',
             [$journalId, $date, trim($note)],
         );
     }

@@ -17,18 +17,18 @@ function wipeTenant(PDO $pdo, string $slug, string $expectedSlug): void
 
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath((string) $argv[0]) === realpath(__FILE__)) {
     require_once __DIR__ . '/load-env.php';
-    loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+    loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
     $slug = $argv[1] ?? '';
     if ($slug === '' || isset($argv[2])) {
         fwrite(STDERR, "usage: php bin/wipe-tenant.php <slug>\n");
         exit(1);
     }
 
-    $host = getenv('STALL_DB_HOST');
-    $port = getenv('STALL_DB_PORT');
-    $name = getenv('STALL_DB_NAME');
-    $user = getenv('STALL_DB_USER');
-    $password = getenv('STALL_DB_PASSWORD');
+    $host = getenv('PC2_DB_HOST');
+    $port = getenv('PC2_DB_PORT');
+    $name = getenv('PC2_DB_NAME');
+    $user = getenv('PC2_DB_USER');
+    $password = getenv('PC2_DB_PASSWORD');
     if (!is_string($host) || $host === '') {
         $host = '127.0.0.1';
     }
@@ -39,10 +39,10 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath((string) $argv[0]) === rea
         $name = 'consign';
     }
     if (!is_string($user) || $user === '') {
-        $user = 'stall';
+        $user = 'pc2';
     }
     if (!is_string($password) || $password === '') {
-        $password = 'stall';
+        $password = 'pc2';
     }
 
     $pdo = new PDO(

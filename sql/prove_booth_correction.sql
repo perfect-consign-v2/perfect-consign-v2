@@ -16,8 +16,8 @@ VALUES (
     'open'
 );
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e822', 'e822', 'Wrong', 'Booth');
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e823', 'e823', 'Right', 'Booth');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e822', 'e822', 'Wrong', 'Booth');
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e823', 'e823', 'Right', 'Booth');
 
 DO $$
 BEGIN
@@ -129,15 +129,15 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_trigger
         WHERE tgname = 'journals_wrong_booth_sealed' AND tgrelid = 'journals'::regclass AND tgenabled = 'A'
-    ) OR NOT platform.guarded_function(to_regprocedure('stall_assert_booth_correction()')) THEN
+    ) OR NOT platform.guarded_function(to_regprocedure('assert_booth_correction()')) THEN
         RAISE EXCEPTION 'the wrong-booth guard is missing, not ENABLE ALWAYS, or not sealed';
     END IF;
     PERFORM pg_temp.refused('ALTER TABLE journals DISABLE TRIGGER journals_wrong_booth_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('ALTER TABLE journals ENABLE REPLICA TRIGGER journals_wrong_booth_sealed', '25006', 'append-only triggers cannot be disabled');
     PERFORM pg_temp.refused('DROP TRIGGER journals_wrong_booth_sealed ON journals', '25006', 'append-only triggers cannot be dropped');
-    PERFORM pg_temp.refused('DROP FUNCTION stall_assert_booth_correction() CASCADE', '25006', '');
+    PERFORM pg_temp.refused('DROP FUNCTION assert_booth_correction() CASCADE', '25006', '');
     PERFORM pg_temp.refused(
-        'CREATE OR REPLACE FUNCTION stall_assert_booth_correction() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
+        'CREATE OR REPLACE FUNCTION assert_booth_correction() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN RETURN NULL; END; $body$',
         '25006', 'a guard function cannot be replaced');
 END $$;
 
@@ -146,24 +146,24 @@ DO $$
 DECLARE
     posted uuid;
 BEGIN
-    SET LOCAL ROLE stall_poster;
-    PERFORM pg_temp.refused('SELECT stall_booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e822'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
-    PERFORM pg_temp.refused('SELECT stall_booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e8ff'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
-    PERFORM pg_temp.refused('SELECT stall_booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e833'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'that item is not on the ticket');
-    PERFORM pg_temp.refused('SELECT stall_booth_correction(''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'that sale is not posted');
-    PERFORM pg_temp.refused('CREATE OR REPLACE FUNCTION stall_booth_correction(uuid, uuid, uuid, date) RETURNS uuid LANGUAGE sql AS ''SELECT NULL::uuid''', '42501', '');
-    PERFORM pg_temp.refused('DROP FUNCTION stall_booth_correction(uuid, uuid, uuid, date)', '42501', '');
+    SET LOCAL ROLE pc2_poster;
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e822'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e8ff'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e833'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'that item is not on the ticket');
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'that sale is not posted');
+    PERFORM pg_temp.refused('CREATE OR REPLACE FUNCTION booth_correction(uuid, uuid, uuid, date) RETURNS uuid LANGUAGE sql AS ''SELECT NULL::uuid''', '42501', '');
+    PERFORM pg_temp.refused('DROP FUNCTION booth_correction(uuid, uuid, uuid, date)', '42501', '');
 
-    posted := stall_booth_correction('01900000-0000-7000-8000-00000000e840', '01900000-0000-7000-8000-00000000e831', '01900000-0000-7000-8000-00000000e823', DATE '2096-03-03');
+    posted := booth_correction('01900000-0000-7000-8000-00000000e840', '01900000-0000-7000-8000-00000000e831', '01900000-0000-7000-8000-00000000e823', DATE '2096-03-03');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
-    PERFORM pg_temp.refused('SELECT stall_booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'That item was already moved to another booth.');
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'That item was already moved to another booth.');
     RESET ROLE;
 
     -- The mirror's share is $60.00 ($100.00 less the store's $40.00), not the
     -- store's $40.00.
-    IF stall_vendor_open_payable('01900000-0000-7000-8000-00000000e822') <> 3000
-       OR stall_vendor_open_payable('01900000-0000-7000-8000-00000000e823') <> 6000
+    IF vendor_open_payable('01900000-0000-7000-8000-00000000e822') <> 3000
+       OR vendor_open_payable('01900000-0000-7000-8000-00000000e823') <> 6000
        OR (SELECT posting_key || '/' || posting_date FROM journals WHERE id = posted)
           <> 'booth-correction:01900000-0000-7000-8000-00000000e840:01900000-0000-7000-8000-00000000e831/2096-03-03' THEN
         RAISE EXCEPTION 'the correction did not move the mirror''s vendor share';

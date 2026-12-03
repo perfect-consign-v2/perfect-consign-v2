@@ -435,11 +435,11 @@ final class GapLineCoverageTest extends TestCase
         $statements = new GapStatements($pdo);
         $portal = new VendorPortal($pdo, new DatabaseRole($pdo), $statements);
         $portal->prefer(
-            new TenantRecord(self::ID, 'demo', MallDoor::SCHEMA, 'stall_vendor', 'Demo'),
+            new TenantRecord(self::ID, 'demo', MallDoor::SCHEMA, 'pc2_vendor', 'Demo'),
             self::OTHER,
             'hold',
         );
-        self::assertStringContainsString('stall_vendor_prefer', $statements->lastChange);
+        self::assertStringContainsString('vendor_prefer', $statements->lastChange);
     }
 
     public function testAVendorCannotChooseStoreCreditOrAnUnknownPayout(): void
@@ -450,7 +450,7 @@ final class GapLineCoverageTest extends TestCase
         foreach (['credit_only', 'nope', ''] as $mode) {
             try {
                 $portal->prefer(
-                    new TenantRecord(self::ID, 'demo', MallDoor::SCHEMA, 'stall_vendor', 'Demo'),
+                    new TenantRecord(self::ID, 'demo', MallDoor::SCHEMA, 'pc2_vendor', 'Demo'),
                     self::OTHER,
                     $mode,
                 );
@@ -459,7 +459,7 @@ final class GapLineCoverageTest extends TestCase
                 self::assertSame('Choose check or hold.', $error->getMessage());
             }
         }
-        self::assertStringNotContainsString('stall_vendor_prefer', $statements->lastChange);
+        self::assertStringNotContainsString('vendor_prefer', $statements->lastChange);
     }
 
     public function testAStorePieceNamesNoVendorAndAVendorPieceNamesOne(): void

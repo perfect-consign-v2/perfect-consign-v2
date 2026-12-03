@@ -41,7 +41,7 @@ Expired consigned → owner buy, including an amount above or below the tag: now
 
 ## Source
 
-`docs/business-rules.md` — Vendors (expire / buy). `stall_apply_disposition` in `sql/001_tenant.sql`, `src/Feature/Inventory/ExpireDesk.php`.
+`docs/business-rules.md` — Vendors (expire / buy). `apply_disposition` in `sql/001_tenant.sql`, `src/Feature/Inventory/ExpireDesk.php`.
 
 ## Related
 

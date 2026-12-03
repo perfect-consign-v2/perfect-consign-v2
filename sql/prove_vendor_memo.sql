@@ -2,8 +2,8 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e301', 'memo', 'Mina', 'Memo', 0);
-SELECT stall_seed_vendor('01900000-0000-7000-8000-00000000e302', 'zero', 'Otto', 'Zero', 0);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e301', 'memo', 'Mina', 'Memo', 0);
+SELECT seed_vendor('01900000-0000-7000-8000-00000000e302', 'zero', 'Otto', 'Zero', 0);
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity, commission_bps)
 VALUES (
@@ -553,7 +553,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_assert_subledger_non_negative()
+    CREATE OR REPLACE FUNCTION assert_subledger_non_negative()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NULL;
@@ -569,7 +569,7 @@ END $$;
 
 DO $$
 BEGIN
-    CREATE OR REPLACE FUNCTION stall_apply_vendor_memo()
+    CREATE OR REPLACE FUNCTION apply_vendor_memo()
     RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
         RETURN NEW;
@@ -609,7 +609,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     BEGIN
         SET LOCAL session_replication_role = replica;
         RAISE EXCEPTION 'poster replica mode was accepted';

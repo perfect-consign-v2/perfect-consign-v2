@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
+SELECT seed_vendor('01900000-0000-7000-8000-000000000101', 'ada', 'Ada', 'Lane');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -120,7 +120,7 @@ END $$;
 
 DO $$
 BEGIN
-    SET LOCAL ROLE stall_poster;
+    SET LOCAL ROLE pc2_poster;
     INSERT INTO journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
@@ -290,7 +290,7 @@ END $$;
 
 SET CONSTRAINTS ALL DEFERRED;
 
-SET LOCAL ROLE stall_poster;
+SET LOCAL ROLE pc2_poster;
 
 INSERT INTO journals (
     id, book_id, posting_key, posting_date, occurred_at, period_id,

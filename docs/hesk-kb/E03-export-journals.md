@@ -24,7 +24,7 @@ Owner runs `bin/export-journals.php` (or the mall’s export path) to import int
 - One row per posted line plus `export_accounts` mapping for QBO and Xero.
 - QBO description starts with the posting key; account column is the company account name.
 - Xero date is `YYYY-MM-DD`; tax rate must match that organisation; account column is the account code.
-- Seeded values are Stall’s codes until a real company is mapped.
+- Seeded values are PC2’s codes until a real company is mapped.
 - Export does not rewrite fields that start with `=` (formula-safe for the owner’s file).
 - Oversized amounts print as `#` (not a normal consignment size).
 
@@ -44,4 +44,4 @@ Post a known sale; export; confirm posting key in QBO description and mapped acc
 
 - What is a journal and a posting key
 - Chart roles in plain English
-- What Stall / perfect-consign is today vs full mall screens
+- What PC2 is today vs full mall screens

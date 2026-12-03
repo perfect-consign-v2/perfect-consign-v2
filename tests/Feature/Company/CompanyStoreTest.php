@@ -66,7 +66,7 @@ final class CompanyStoreTest extends TestCase
             '01900000-0000-7000-8000-0000000000c1',
             'mall',
             'tenant_00000000000000000000000000000000',
-            'stall_poster',
+            'pc2_poster',
             'Probe Mercantile',
         );
     }

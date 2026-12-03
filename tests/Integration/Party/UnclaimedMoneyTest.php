@@ -44,7 +44,7 @@ final class UnclaimedMoneyTest extends TestCase
         $moveOut = new VendorMoveOut($statements);
         $pdo->beginTransaction();
         try {
-            $today = RowValue::string($statements->rows('SELECT stall_business_date()::text AS today')[0]['today'] ?? null);
+            $today = RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null);
             $tag = bin2hex(random_bytes(3));
             $vendor = RowValue::string($statements->rows('SELECT uuidv7()::text AS id')[0]['id'] ?? null);
             SeedVendor::withId($statements, $vendor, 'u' . $tag, 'Una', 'Gone' . $tag);
@@ -81,7 +81,7 @@ final class UnclaimedMoneyTest extends TestCase
     {
         $book = $periods->defaultBookId();
         $period = $periods->idFor($book, $day);
-        $periods->idFor($book, RowValue::string($statements->rows('SELECT stall_business_date()::text AS today')[0]['today'] ?? null));
+        $periods->idFor($book, RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null));
         $item = RowValue::string($statements->bound(
             'INSERT INTO items (code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
              VALUES (?, ?::uuid, ?, ?, ?, ?::date, 0, 1) RETURNING id::text AS id',
@@ -152,9 +152,9 @@ final class UnclaimedMoneyTest extends TestCase
     private function connection(): PDO
     {
         return new PDO(
-            'pgsql:host=' . $this->env('STALL_DB_HOST') . ';port=' . $this->env('STALL_DB_PORT') . ';dbname=' . $this->env('STALL_DB_NAME'),
-            $this->env('STALL_DB_USER'),
-            $this->env('STALL_DB_PASSWORD'),
+            'pgsql:host=' . $this->env('PC2_DB_HOST') . ';port=' . $this->env('PC2_DB_PORT') . ';dbname=' . $this->env('PC2_DB_NAME'),
+            $this->env('PC2_DB_USER'),
+            $this->env('PC2_DB_PASSWORD'),
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
         );
     }

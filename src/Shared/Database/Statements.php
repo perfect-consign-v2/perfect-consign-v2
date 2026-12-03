@@ -58,10 +58,10 @@ class Statements
 
             return;
         }
-        $this->pdo->exec('SAVEPOINT stall_retry');
+        $this->pdo->exec('SAVEPOINT retry');
         try {
             $work();
-            $this->pdo->exec('RELEASE SAVEPOINT stall_retry');
+            $this->pdo->exec('RELEASE SAVEPOINT retry');
         } catch (\Throwable $error) {
             $this->rollbackRetry();
             throw $error;
@@ -73,7 +73,7 @@ class Statements
         if (!$this->pdo->inTransaction()) {
             return;
         }
-        $this->pdo->exec('ROLLBACK TO SAVEPOINT stall_retry');
+        $this->pdo->exec('ROLLBACK TO SAVEPOINT retry');
     }
 
     /**

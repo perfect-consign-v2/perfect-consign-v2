@@ -2,7 +2,7 @@
     // One queue per store, so a terminal shared by two stores never sends one
     // store's held sale to the other.
     const storeRoot = window.location.pathname.split('/').slice(0, 2).join('/');
-    const storageKey = 'stall-snaps:' + storeRoot;
+    const storageKey = 'pc2-snaps:' + storeRoot;
 
     function read() {
         try {
