@@ -120,7 +120,7 @@ final class JobDispatchTest extends TestCase
         $listed->method('fetch')->willReturnCallback(static function () use (&$fetches): array|false {
             $fetches++;
             if ($fetches === 1) {
-                return ['slug' => 'mall', 'schema_name' => 'not-a-schema'];
+                return ['slug' => 'mall', 'schema_name' => 'tenant_' . str_repeat('d', 32)];
             }
 
             return false;

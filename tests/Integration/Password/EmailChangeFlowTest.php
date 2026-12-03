@@ -149,7 +149,7 @@ final class EmailChangeFlowTest extends TestCase
             self::fail('webprobe is missing');
         }
 
-        return new TenantRecord($id, $slug, $schema, TenantRecord::roleFor($slug, $schema), $name);
+        return new TenantRecord($id, $slug, $schema, TenantRecord::roleFor($schema), $name);
     }
 
     private function connect(string $user, string $password): PDO

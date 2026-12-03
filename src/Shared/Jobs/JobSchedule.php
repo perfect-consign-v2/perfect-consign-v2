@@ -104,16 +104,15 @@ final class JobSchedule
      */
     private function mallClock(string $slug, string $schema): ?array
     {
-        $role = TenantRecord::roleFor($slug, $schema);
-        if (preg_match('/^[a-z_][a-z0-9_]{0,62}$/', $role) !== 1) {
-            $this->logger->warning('job schedule skipped tenant with invalid role', [
+        if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
+            $this->logger->warning('job schedule skipped a tenant whose schema is not a store schema', [
                 'slug' => $slug,
                 'schema' => $schema,
-                'role' => $role,
             ]);
 
             return null;
         }
+        $role = TenantRecord::roleFor($schema);
         if ($this->pdo->exec('SET ROLE ' . $role) === false) {
             $this->logger->error('job schedule set role failed', [
                 'slug' => $slug,

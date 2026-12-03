@@ -104,9 +104,6 @@ final class StoreSignupTest extends TestCase
         self::assertSame('s', SignupSlug::fromName('---'));
         self::assertSame(str_repeat('a', 63), SignupSlug::fromName(str_repeat('a', 80)));
         self::assertSame(str_repeat('a', 62), SignupSlug::fromName(str_repeat('a', 62) . '-' . str_repeat('b', 20)));
-        self::assertTrue(SignupSlug::reserved('admin'));
-        self::assertTrue(SignupSlug::reserved('signup'));
-        self::assertFalse(SignupSlug::reserved('harbor'));
         self::assertSame('ada-lovelace', SignupSlug::username('Ada.Lovelace@example.test'));
         self::assertSame('u7', SignupSlug::username('7@example.test'));
         self::assertSame(str_repeat('a', 63), SignupSlug::username(str_repeat('a', 70) . '@example.test'));

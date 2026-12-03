@@ -2,142 +2,17 @@
 
 declare(strict_types=1);
 
+/**
+ * Removes one store through platform.wipe_tenant. The caller names the slug
+ * twice so a variable cannot point it at the wrong store.
+ */
 function wipeTenant(PDO $pdo, string $slug, string $expectedSlug): void
 {
-    if ($slug !== $expectedSlug) {
+    if ($slug !== $expectedSlug || preg_match('/^[a-z][a-z0-9-]{0,62}$/', $slug) !== 1) {
         throw new RuntimeException('refusing to remove ' . $slug);
     }
-    if (preg_match('/^[a-z][a-z0-9-]{0,62}$/', $slug) !== 1) {
-        throw new RuntimeException('refusing to remove ' . $slug);
-    }
-    $present = $pdo->query("SELECT to_regprocedure('platform.wipe_tenant(text)')");
-    if ($present !== false && $present->fetchColumn() !== null) {
-        $statement = $pdo->prepare('SELECT platform.wipe_tenant(?)');
-        $statement->execute([$slug]);
-
-        return;
-    }
-    wipeTenantLegacy($pdo, $slug);
-}
-
-function wipeTenantLegacy(PDO $pdo, string $slug): void
-{
-    $statement = $pdo->prepare('SELECT schema_name FROM platform.tenants WHERE slug = ?');
+    $statement = $pdo->prepare('SELECT platform.wipe_tenant(?)');
     $statement->execute([$slug]);
-    $schema = $statement->fetchColumn();
-    if (!is_string($schema) || $schema === '') {
-        return;
-    }
-    if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
-        throw new RuntimeException('refusing to remove ' . $schema);
-    }
-    $role = $slug === 'mall' ? 'stall_poster' : 'poster_' . substr($schema, strlen('tenant_'));
-    $quotedSlug = $pdo->quote($slug);
-    $own = !$pdo->inTransaction();
-    if ($own) {
-        $pdo->beginTransaction();
-    }
-    try {
-        keepPasswordResetKey($pdo, $quotedSlug);
-        $jobs = $pdo->query("SELECT to_regclass('platform.jobs')");
-        if ($jobs !== false && $jobs->fetchColumn() !== null) {
-            $pdo->exec('DELETE FROM platform.jobs WHERE tenant = ' . $quotedSlug);
-        }
-        $pdo->exec(
-            'DELETE FROM platform.sign_in_devices WHERE tenant_id = (SELECT id FROM platform.tenants WHERE slug = ' . $quotedSlug . ')'
-        );
-        $pdo->exec(
-            'DELETE FROM platform.password_reset_requests WHERE tenant_id = (SELECT id FROM platform.tenants WHERE slug = ' . $quotedSlug . ')'
-        );
-        $pdo->exec(
-            'DELETE FROM platform.owners WHERE tenant_id = (SELECT id FROM platform.tenants WHERE slug = ' . $quotedSlug . ')'
-        );
-        $pdo->exec('DELETE FROM platform.tenants WHERE slug = ' . $quotedSlug);
-        $pdo->exec('DROP SCHEMA ' . $schema . ' CASCADE');
-        $present = $pdo->prepare('SELECT 1 FROM pg_roles WHERE rolname = ?');
-        $present->execute([$role]);
-        if ($present->fetchColumn() === false) {
-            if ($own) {
-                $pdo->commit();
-            }
-
-            return;
-        }
-        $member = $pdo->prepare(
-            'SELECT 1
-             FROM pg_auth_members AS membership
-             JOIN pg_roles AS granted ON granted.oid = membership.roleid
-             JOIN pg_roles AS login ON login.oid = membership.member
-             WHERE granted.rolname = ? AND login.rolname = \'stall_app\''
-        );
-        $member->execute([$role]);
-        if ($member->fetchColumn() !== false) {
-            $pdo->exec('REVOKE ' . $role . ' FROM stall_app');
-        }
-        $pdo->exec('GRANT ' . $role . ' TO CURRENT_USER');
-        $pdo->exec('DROP OWNED BY ' . $role);
-        $pdo->exec('DROP ROLE ' . $role);
-        if ($own) {
-            $pdo->commit();
-        }
-    } catch (Throwable $error) {
-        if ($own && $pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $error;
-    }
-}
-
-function keepPasswordResetKey(PDO $pdo, string $quotedSlug): void
-{
-    $present = $pdo->query("SELECT to_regclass('platform.password_resets')");
-    if ($present === false || $present->fetchColumn() === null) {
-        return;
-    }
-    $constraint = $pdo->query(
-        "SELECT con.conname
-         FROM pg_constraint AS con
-         WHERE con.conrelid = 'platform.password_resets'::regclass
-           AND con.contype = 'f'
-           AND con.confrelid = 'platform.tenants'::regclass"
-    );
-    if ($constraint === false) {
-        throw new RuntimeException('could not read password reset constraints');
-    }
-    $name = $constraint->fetchColumn();
-    if (!is_string($name) || $name === '') {
-        $orphans = $pdo->query(
-            'SELECT 1
-             FROM platform.password_resets AS reset
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM platform.tenants AS tenant WHERE tenant.id = reset.tenant_id
-             )
-             LIMIT 1'
-        );
-        if ($orphans === false) {
-            throw new RuntimeException('could not read password resets');
-        }
-        if ($orphans->fetchColumn() !== false) {
-            throw new RuntimeException('the password reset foreign key is missing');
-        }
-        $pdo->exec(
-            'ALTER TABLE platform.password_resets
-             ADD CONSTRAINT password_resets_tenant_id_fkey
-             FOREIGN KEY (tenant_id) REFERENCES platform.tenants (id)'
-        );
-    }
-    $found = $pdo->query(
-        'SELECT 1
-         FROM platform.password_resets
-         WHERE tenant_id = (SELECT id FROM platform.tenants WHERE slug = ' . $quotedSlug . ')
-         LIMIT 1'
-    );
-    if ($found === false) {
-        throw new RuntimeException('could not read password resets');
-    }
-    if ($found->fetchColumn() !== false) {
-        throw new RuntimeException('a password reset still names this mall');
-    }
 }
 
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath((string) $argv[0]) === realpath(__FILE__)) {
@@ -177,6 +52,14 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath((string) $argv[0]) === rea
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
     try {
+        $demo = $pdo->prepare("SELECT 1 FROM platform.reserved_slugs WHERE slug = ? AND kind = 'demo'");
+        $demo->execute([$slug]);
+        if ($demo->fetchColumn() === false) {
+            throw new RuntimeException(
+                $slug . ' is not a demo store. A customer\'s store is deleted from Admin, Tenants, '
+                . 'with a second admin and a recent backup.'
+            );
+        }
         wipeTenant($pdo, $slug, $slug);
         if ($slug === 'mall' || $slug === 'shop') {
             require_once dirname(__DIR__) . '/vendor/autoload.php';

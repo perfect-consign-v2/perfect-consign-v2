@@ -251,7 +251,7 @@ final class AdminPortalTest extends TestCase
                 SET password_hash = EXCLUDED.password_hash'
         );
         $owner->execute(['owner', $hash, 'owner@example.test', $slug]);
-        $role = \PerfectConsign\Shared\Tenant\TenantRecord::roleFor($slug, $schema);
+        $role = \PerfectConsign\Shared\Tenant\TenantRecord::roleFor($schema);
         $pdo->exec('SET ROLE ' . $role);
         try {
             $cashier = $pdo->prepare(

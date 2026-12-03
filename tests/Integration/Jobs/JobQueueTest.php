@@ -42,7 +42,7 @@ final class JobQueueTest extends TestCase
         $schemaStatement->execute([ProbeMall::SLUG]);
         $schema = $schemaStatement->fetchColumn();
         self::assertIsString($schema);
-        $role = TenantRecord::roleFor(ProbeMall::SLUG, $schema);
+        $role = TenantRecord::roleFor($schema);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $pdo->exec('SET ROLE ' . $role);
         $queue = new JobQueue();

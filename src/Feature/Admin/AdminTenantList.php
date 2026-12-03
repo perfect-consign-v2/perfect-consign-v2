@@ -41,7 +41,7 @@ final class AdminTenantList
             if (!is_string($id) || !is_string($slug) || !is_string($schema) || !is_string($name)) {
                 continue;
             }
-            $mode = $this->operatingMode($slug, $schema);
+            $mode = $this->operatingMode($schema);
             $rows[] = [
                 'id' => $id,
                 'slug' => $slug,
@@ -107,17 +107,17 @@ final class AdminTenantList
             $id,
             $foundSlug,
             $schema,
-            TenantRecord::roleFor($foundSlug, $schema),
+            TenantRecord::roleFor($schema),
             $name,
         );
     }
 
-    private function operatingMode(string $slug, string $schema): string
+    private function operatingMode(string $schema): string
     {
         if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
             throw new \RuntimeException('the mall schema is not usable');
         }
-        $role = TenantRecord::roleFor($slug, $schema);
+        $role = TenantRecord::roleFor($schema);
         $this->roles->assume($role);
         try {
             $statement = $this->pdo->query('SELECT operating_mode FROM ' . $schema . '.mall');

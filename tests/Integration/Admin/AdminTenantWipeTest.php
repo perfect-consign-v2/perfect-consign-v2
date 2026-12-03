@@ -129,7 +129,7 @@ final class AdminTenantWipeTest extends TestCase
             $this->tenantId($pdo, $slug),
             $slug,
             $schema,
-            TenantRecord::roleFor($slug, $schema),
+            TenantRecord::roleFor($schema),
             'Wipe Backup Probe',
         );
     }

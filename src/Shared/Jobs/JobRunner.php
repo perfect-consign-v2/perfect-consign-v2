@@ -109,7 +109,7 @@ final class JobRunner
             throw new RuntimeException('a platform job does not run under a store');
         }
         $schema = $this->schema($job['tenant']);
-        $role = TenantRecord::roleFor($job['tenant'], $schema);
+        $role = TenantRecord::roleFor($schema);
         if ($this->pdo->exec('SET ROLE ' . $role) === false) {
             throw new RuntimeException('the worker could not assume the mall role');
         }

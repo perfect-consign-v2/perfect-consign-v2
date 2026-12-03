@@ -166,7 +166,7 @@ final class MigrationBoundaryTest extends TestCase
         $this->readyRecord($rows, $catalog)->verify('platform');
     }
 
-    public function testAMallTenantGrantsThePosterRole(): void
+    public function testTheMallTenantPostsAsItsOwnRole(): void
     {
         $catalog = $this->catalog();
         $applied = [];
@@ -177,8 +177,8 @@ final class MigrationBoundaryTest extends TestCase
         (new SchemaMigrator($pdo, $catalog))->migrateTenant('mall');
 
         $joined = implode("\n", $sql);
-        self::assertStringContainsString('stall_poster', $joined);
-        self::assertStringNotContainsString('poster_0123456789abcdef0123456789abcdef', $joined);
+        self::assertStringContainsString('poster_0123456789abcdef0123456789abcdef', $joined);
+        self::assertStringNotContainsString('stall_poster', $joined);
     }
 
     public function testASchemaThatIsNotATenantIsNotProvisioned(): void

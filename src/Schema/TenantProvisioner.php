@@ -6,13 +6,13 @@ namespace PerfectConsign\Schema;
 
 use InvalidArgumentException;
 use PDO;
+use PerfectConsign\Shared\Tenant\TenantRecord;
 use RuntimeException;
 use Throwable;
 
 final class TenantProvisioner
 {
     /** Store addresses the platform keeps for its own pages. */
-    public const RESERVED = ['admin', 'forgot', 'signup', 'assets'];
 
     /**
      * @return list<string>
@@ -172,20 +172,13 @@ final class TenantProvisioner
     {
         $this->assertSlug($slug);
         $this->assertSchema($schema);
-        if ($slug === 'mall') {
-            return 'stall_poster';
-        }
-
-        return 'poster_' . substr($schema, strlen('tenant_'));
+        return TenantRecord::roleFor($schema);
     }
 
     private function assertSlug(string $slug): void
     {
         if (preg_match('/^[a-z][a-z0-9-]{0,62}$/', $slug) !== 1) {
             throw new InvalidArgumentException('a tenant slug must be a short lowercase name');
-        }
-        if (in_array($slug, self::RESERVED, true)) {
-            throw new InvalidArgumentException($slug . ' is reserved for the platform');
         }
     }
 

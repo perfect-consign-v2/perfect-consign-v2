@@ -34,7 +34,7 @@ final class LetterDeskTest extends TestCase
         putenv('STALL_MAIL_FILE=' . $file);
         $pdo = LocalAdmin::open()->pdo();
         $schema = $this->schema($pdo);
-        $role = TenantRecord::roleFor('webprobe', $schema);
+        $role = TenantRecord::roleFor($schema);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $logger = $this->createStub(LoggerInterface::class);

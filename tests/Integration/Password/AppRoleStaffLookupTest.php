@@ -314,7 +314,7 @@ final class AppRoleStaffLookupTest extends TestCase
             self::fail('webprobe is missing');
         }
 
-        return new TenantRecord($id, $slug, $schema, TenantRecord::roleFor($slug, $schema), $name);
+        return new TenantRecord($id, $slug, $schema, TenantRecord::roleFor($schema), $name);
     }
 
     private function currentUser(PDO $pdo): string

@@ -48,7 +48,7 @@ final class TenantLookup
         if (!is_string($id) || !is_string($rowSlug) || !is_string($displayName)) {
             return null;
         }
-        $role = TenantRecord::roleFor($rowSlug, $schema);
+        $role = TenantRecord::roleFor($schema);
 
         return new TenantRecord($id, $rowSlug, $schema, $role, $displayName);
     }

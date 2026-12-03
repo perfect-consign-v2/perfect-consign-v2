@@ -1,4 +1,4 @@
--- stall_app does not inherit poster rights. Roled as the mall poster, it cannot read another schema.
+-- stall_app does not inherit poster rights. Roled as the mall's own poster, it cannot read another schema.
 -- The script rolls back.
 
 BEGIN;
@@ -24,7 +24,8 @@ BEGIN
             NULL;
     END;
 
-    EXECUTE 'SET LOCAL ROLE stall_poster';
+    -- Every store posts as the role named for its schema: tenant_<hex> is poster_<hex>.
+    EXECUTE format('SET LOCAL ROLE %I', 'poster_' || substr(mall_schema, length('tenant_') + 1));
     EXECUTE format('SELECT count(*) FROM %I.journals', mall_schema);
 
     BEGIN

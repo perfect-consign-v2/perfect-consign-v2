@@ -260,7 +260,7 @@ final class ShopDemo
             RowValue::string($row['id'] ?? null),
             $slug,
             $schema,
-            TenantRecord::roleFor($slug, $schema),
+            TenantRecord::roleFor($schema),
             RowValue::string($row['display_name'] ?? null),
         );
     }

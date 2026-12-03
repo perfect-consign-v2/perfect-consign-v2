@@ -382,7 +382,7 @@ final class TenantBoundaryTest extends TestCase
 
     private function role(PDO $pdo, string $slug, string $schema): string
     {
-        return \PerfectConsign\Shared\Tenant\TenantRecord::roleFor($slug, $schema);
+        return \PerfectConsign\Shared\Tenant\TenantRecord::roleFor($schema);
     }
 
     private function tenantId(PDO $pdo, string $slug): string

@@ -845,7 +845,7 @@ final class MissedReportLinesTest extends TestCase
         }
 
         $schema = 'tenant_' . str_repeat('ab', 16);
-        $tenant = new TenantRecord(MallDoor::TENANT, MallDoor::SLUG, $schema, TenantRecord::roleFor(MallDoor::SLUG, $schema), 'Gap');
+        $tenant = new TenantRecord(MallDoor::TENANT, MallDoor::SLUG, $schema, TenantRecord::roleFor($schema), 'Gap');
         $owners = new MallOwners($this->ownerPdo(false, 0, 0, 0, 'nope'), new DatabaseRole($this->ownerPdo(false, 0, 0, 0, 'nope')), new RecoveryAddress(), new PasswordChoice());
         try {
             $owners->add($tenant, 'ada', 'password1', 'ada@example.test');

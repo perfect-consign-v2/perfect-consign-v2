@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Schema;
 
 use PDO;
+use PerfectConsign\Shared\Tenant\TenantRecord;
 use RuntimeException;
 use Throwable;
 
@@ -133,11 +134,7 @@ final class TenantMigrator
         if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
             throw new RuntimeException('schema name is not a tenant schema');
         }
-        if ($slug === 'mall') {
-            return 'stall_poster';
-        }
-
-        return 'poster_' . substr($schema, strlen('tenant_'));
+        return TenantRecord::roleFor($schema);
     }
 
     private function grantRead(string $role): void

@@ -132,14 +132,15 @@ final class StoreProvisionJob
     private function freeSlug(string $name): string
     {
         $base = SignupSlug::fromName($name);
-        $taken = $this->pdo->prepare('SELECT 1 FROM platform.tenants WHERE slug = ?');
+        $taken = $this->pdo->prepare(
+            'SELECT 1 FROM platform.tenants WHERE slug = ?
+             UNION ALL
+             SELECT 1 FROM platform.reserved_slugs WHERE slug = ?'
+        );
         for ($number = 1; $number <= 99; $number++) {
             $suffix = $number === 1 ? '' : '-' . $number;
             $slug = rtrim(substr($base, 0, 63 - strlen($suffix)), '-') . $suffix;
-            if (SignupSlug::reserved($slug)) {
-                continue;
-            }
-            $taken->execute([$slug]);
+            $taken->execute([$slug, $slug]);
             if ($taken->fetchColumn() === false) {
                 return $slug;
             }

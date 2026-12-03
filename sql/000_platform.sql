@@ -190,7 +190,7 @@ DECLARE
     poster text;
 BEGIN
     poster := nullif(current_setting('role', true), 'none');
-    IF poster IS NULL OR poster = '' OR poster !~ '^(stall_poster|poster_[0-9a-f]{32})$' THEN
+    IF poster IS NULL OR poster = '' OR poster !~ '^poster_[0-9a-f]{32}$' THEN
         RETURN;
     END IF;
     IF p_tenant IS NULL OR p_tenant IS DISTINCT FROM platform.poster_tenant() THEN
@@ -318,7 +318,7 @@ CREATE FUNCTION platform.create_poster(poster text) RETURNS void
     SET search_path TO 'pg_catalog'
     AS $_$
 BEGIN
-    IF poster IS NULL OR poster !~ '^(stall_poster|poster_[0-9a-f]{32})$' THEN
+    IF poster IS NULL OR poster !~ '^poster_[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'a poster role name is required'
             USING ERRCODE = '23514';
     END IF;
@@ -353,12 +353,8 @@ BEGIN
         RAISE EXCEPTION 'a poster role must enqueue the letter'
             USING ERRCODE = '42501';
     END IF;
-    IF poster = 'stall_poster' THEN
-        tenant_slug := 'mall';
-    ELSIF poster ~ '^poster_[0-9a-f]{32}$' THEN
-        SELECT slug INTO tenant_slug
-        FROM platform.tenants
-        WHERE schema_name = 'tenant_' || substr(poster, 8);
+    IF poster ~ '^poster_[0-9a-f]{32}$' THEN
+        SELECT slug INTO tenant_slug FROM platform.tenants WHERE id = platform.poster_tenant();
     ELSE
         RAISE EXCEPTION 'a poster role must enqueue the letter'
             USING ERRCODE = '42501';
@@ -434,16 +430,8 @@ BEGIN
         tenant_slug := 'platform';
     ELSIF poster IS NULL OR poster = '' THEN
         tenant_slug := p_tenant;
-    ELSIF poster = 'stall_poster' THEN
-        tenant_slug := 'mall';
-        IF p_tenant <> tenant_slug THEN
-            RAISE EXCEPTION 'a poster may only file mail for its own mall'
-                USING ERRCODE = '42501';
-        END IF;
     ELSIF poster ~ '^poster_[0-9a-f]{32}$' THEN
-        SELECT slug INTO tenant_slug
-        FROM platform.tenants
-        WHERE schema_name = 'tenant_' || substr(poster, 8);
+        SELECT slug INTO tenant_slug FROM platform.tenants WHERE id = platform.poster_tenant();
         IF tenant_slug IS NULL OR tenant_slug <> p_tenant THEN
             RAISE EXCEPTION 'a poster may only file mail for its own mall'
                 USING ERRCODE = '42501';
@@ -501,7 +489,7 @@ CREATE FUNCTION platform.grant_poster_platform(poster text) RETURNS void
     SET search_path TO 'pg_catalog'
     AS $_$
 BEGIN
-    IF poster IS NULL OR poster !~ '^(stall_poster|poster_[0-9a-f]{32})$' THEN
+    IF poster IS NULL OR poster !~ '^poster_[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'a poster role name is required'
             USING ERRCODE = '23514';
     END IF;
@@ -765,12 +753,8 @@ DECLARE
     found text;
 BEGIN
     poster := nullif(current_setting('role', true), 'none');
-    IF poster = 'stall_poster' THEN
-        RETURN 'mall';
-    ELSIF poster ~ '^poster_[0-9a-f]{32}$' THEN
-        SELECT tenants.slug INTO found
-        FROM platform.tenants AS tenants
-        WHERE tenants.schema_name = 'tenant_' || substr(poster, length('poster_') + 1);
+    IF poster ~ '^poster_[0-9a-f]{32}$' THEN
+        SELECT tenants.slug INTO found FROM platform.tenants AS tenants WHERE tenants.id = platform.poster_tenant();
         IF found IS NULL THEN
             RAISE EXCEPTION 'a poster role must name its store'
                 USING ERRCODE = '42501';
@@ -992,9 +976,7 @@ DECLARE
     found uuid;
 BEGIN
     poster := nullif(current_setting('role', true), 'none');
-    IF poster = 'stall_poster' THEN
-        SELECT tenants.id INTO found FROM platform.tenants AS tenants WHERE tenants.slug = 'mall';
-    ELSIF poster ~ '^poster_[0-9a-f]{32}$' THEN
+    IF poster ~ '^poster_[0-9a-f]{32}$' THEN
         SELECT tenants.id INTO found
         FROM platform.tenants AS tenants
         WHERE tenants.schema_name = 'tenant_' || substr(poster, length('poster_') + 1);
@@ -2119,10 +2101,7 @@ BEGIN
             USING ERRCODE = '42704';
     END IF;
     keeper := 'tenant_owner_' || substr(p_schema, length('tenant_') + 1);
-    poster := CASE
-        WHEN tenant_slug = 'mall' THEN 'stall_poster'
-        ELSE 'poster_' || substr(p_schema, length('tenant_') + 1)
-    END;
+    poster := 'poster_' || substr(p_schema, length('tenant_') + 1);
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = poster) THEN
         RAISE EXCEPTION 'poster role % is missing', poster
             USING ERRCODE = '42704';
@@ -2931,7 +2910,7 @@ DECLARE
     poster text;
 BEGIN
     poster := nullif(current_setting('role', true), 'none');
-    IF poster ~ '^(stall_poster|poster_[0-9a-f]{32})$' AND p_reason IS DISTINCT FROM 'bounce' THEN
+    IF poster ~ '^poster_[0-9a-f]{32}$' AND p_reason IS DISTINCT FROM 'bounce' THEN
         RAISE EXCEPTION 'a store may only record a bounce'
             USING ERRCODE = '42501';
     END IF;
@@ -2966,10 +2945,7 @@ BEGIN
     IF schema_name !~ '^tenant_[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'refusing to remove %', schema_name;
     END IF;
-    poster := CASE
-        WHEN target_slug = 'mall' THEN 'stall_poster'
-        ELSE 'poster_' || substr(schema_name, length('tenant_') + 1)
-    END;
+    poster := 'poster_' || substr(schema_name, length('tenant_') + 1);
     DELETE FROM platform.jobs WHERE tenant = target_slug;
     DELETE FROM platform.mail_outbox WHERE tenant = target_slug;
     DELETE FROM platform.sign_in_directory WHERE tenant_id = mall_id;
@@ -3492,6 +3468,40 @@ CREATE TABLE platform.store_time_zones (
     CONSTRAINT store_time_zones_label_chk CHECK (((label = btrim(label)) AND (label <> ''::text) AND (char_length(label) <= 60)))
 );
 
+-- A store may not take a reserved address. A platform word is a path the site
+-- itself answers. A demo address belongs to a store that scripts and tests
+-- wipe and rebuild without the two-person rule, so only the installer's own
+-- scripts may build one; the worker that builds a customer's store (as
+-- stall_provisioner) is refused, and signup skips these addresses.
+CREATE FUNCTION platform.tenants_refuse_reserved_slug() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    reserved_kind text;
+BEGIN
+    SELECT kind INTO reserved_kind FROM platform.reserved_slugs WHERE slug = NEW.slug;
+    IF reserved_kind = 'platform' THEN
+        RAISE EXCEPTION '% is reserved for the platform', NEW.slug
+            USING ERRCODE = '23514';
+    END IF;
+    IF reserved_kind = 'demo' AND current_user = 'stall_provisioner' THEN
+        RAISE EXCEPTION '% is kept for a demo store', NEW.slug
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TABLE platform.reserved_slugs (
+    slug text NOT NULL,
+    kind text NOT NULL,
+    purpose text NOT NULL,
+    CONSTRAINT reserved_slugs_kind_chk CHECK ((kind = ANY (ARRAY['platform'::text, 'demo'::text]))),
+    CONSTRAINT reserved_slugs_slug_chk CHECK ((slug ~ '^[a-z][a-z0-9-]{0,62}$'::text)),
+    CONSTRAINT reserved_slugs_purpose_chk CHECK (((purpose = btrim(purpose)) AND (purpose <> ''::text) AND (char_length(purpose) <= 200)))
+);
+
 CREATE TABLE platform.tenants (
     id uuid NOT NULL,
     slug text NOT NULL,
@@ -3528,22 +3538,6 @@ CREATE TABLE platform.worker_runs (
     CONSTRAINT worker_runs_worker_chk CHECK (((worker = btrim(worker)) AND (char_length(worker) >= 1) AND (char_length(worker) <= 64)))
 );
 
-SELECT platform.create_poster('stall_poster');
-
-DO $$
-DECLARE
-    poster text;
-BEGIN
-    FOR poster IN
-        SELECT rolname
-        FROM pg_roles
-        WHERE rolname = 'stall_poster' OR rolname ~ '^poster_[0-9a-f]{32}$'
-    LOOP
-        PERFORM platform.grant_poster_jobs(poster);
-    END LOOP;
-END;
-$$;
-
 -- A zone listed here must be one Postgres knows.
 DO $$
 BEGIN
@@ -3569,16 +3563,13 @@ REVOKE ALL ON FUNCTION platform.assert_own_tenant(p_tenant uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.clear_sign_in_directory(p_kind text, p_account_id uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) TO stall_worker;
-GRANT ALL ON FUNCTION platform.close_outbound_mail(p_id uuid, p_reason text) TO stall_poster;
 GRANT ALL ON FUNCTION platform.create_poster(poster text) TO stall_provisioner;
 REVOKE ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) TO stall_app;
-GRANT ALL ON FUNCTION platform.enqueue_vendor_letter(letter_date date, letter_id uuid) TO stall_poster;
 REVOKE ALL ON FUNCTION platform.expire_password_resets(p_tenant uuid, p_kind text, p_account uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.expire_password_resets(p_tenant uuid, p_kind text, p_account uuid) TO stall_app;
 REVOKE ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO stall_app;
-GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO stall_poster;
 GRANT ALL ON FUNCTION platform.file_outbound_mail(p_tenant text, p_mailbox text, p_purpose text, p_address text, p_subject text, p_body text) TO stall_worker;
 REVOKE ALL ON FUNCTION platform.grant_poster_platform(poster text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.grant_poster_platform(poster text) TO stall_provisioner;
@@ -3596,7 +3587,6 @@ REVOKE ALL ON FUNCTION platform.mail_caller_slug() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO stall_app;
 GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO stall_worker;
-GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO stall_poster;
 REVOKE ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) TO stall_worker;
 REVOKE ALL ON FUNCTION platform.migrate_tenant(p_schema text, p_sql text, p_file text, p_checksum text) FROM PUBLIC;
@@ -3641,7 +3631,6 @@ GRANT ALL ON FUNCTION platform.remove_mall_owner(mall_id uuid, owner_id uuid) TO
 REVOKE ALL ON FUNCTION platform.replace_guarded_function(p_name text, p_definition text, p_reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) TO stall_worker;
-GRANT ALL ON FUNCTION platform.retry_outbound_mail(p_id uuid, p_error text) TO stall_poster;
 REVOKE ALL ON FUNCTION platform.seal_tenant(p_schema text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.seal_tenant(p_schema text) TO stall_provisioner;
 REVOKE ALL ON FUNCTION platform.sign_in_account(p_door text, p_email text, p_tenant uuid, p_username text) FROM PUBLIC;
@@ -3677,11 +3666,9 @@ GRANT ALL ON FUNCTION platform.signup_verify(p_token_hash text) TO stall_app;
 REVOKE ALL ON FUNCTION platform.store_mail_name(p_schema text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO stall_app;
 GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO stall_worker;
-GRANT ALL ON FUNCTION platform.store_mail_name(p_schema text) TO stall_poster;
 REVOKE ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO stall_app;
 GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO stall_worker;
-GRANT ALL ON FUNCTION platform.suppress_mail_address(p_address text, p_reason text, p_source text) TO stall_poster;
 REVOKE ALL ON FUNCTION platform.wipe_tenant(target_slug text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.wipe_tenant(target_slug text) TO stall_app;
 GRANT SELECT,INSERT ON TABLE platform.admin_audit TO stall_app;
@@ -3765,6 +3752,20 @@ GRANT SELECT,DELETE ON TABLE platform.worker_runs TO stall_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE platform.worker_runs TO stall_worker;
 
 -- Seed rows.
+
+INSERT INTO platform.reserved_slugs (slug, kind, purpose) VALUES
+    ('admin', 'platform', 'the empty 404 that counts as a probe'),
+    ('assets', 'platform', 'the style sheets, scripts and pictures'),
+    ('forgot', 'platform', 'the forgot-password page'),
+    ('signup', 'platform', 'the create-your-store page'),
+    ('mall', 'demo', 'the vendor-mall demo store, rebuilt by seed-mall and Reset Test Data'),
+    ('shop', 'demo', 'the consignment demo store, rebuilt by seed-mall and Reset Test Data'),
+    ('dev', 'demo', 'the developer store, rebuilt by seed-dev-tenant and Reset Test Data'),
+    ('webprobe', 'demo', 'the store the HTTP, Codeception and browser tests rebuild'),
+    ('race', 'demo', 'the store the race proofs rebuild'),
+    ('proofsuite', 'demo', 'the store the SQL proofs build and remove'),
+    ('wipeproof', 'demo', 'the store the wipe proof builds and removes'),
+    ('proof-backup', 'demo', 'the store the backup proof builds and removes');
 INSERT INTO platform.mail_reserved_domains (domain, note) VALUES ('test', 'Kept for testing (RFC 2606).');
 
 INSERT INTO platform.mail_reserved_domains (domain, note) VALUES ('example', 'Kept for examples (RFC 2606).');
@@ -3893,6 +3894,15 @@ ALTER TABLE ONLY platform.tenants
     ADD CONSTRAINT tenants_schema_key UNIQUE (schema_name);
 ALTER TABLE ONLY platform.tenants
     ADD CONSTRAINT tenants_slug_key UNIQUE (slug);
+
+ALTER TABLE ONLY platform.reserved_slugs
+    ADD CONSTRAINT reserved_slugs_pkey PRIMARY KEY (slug);
+
+CREATE TRIGGER tenants_reserved_slug BEFORE INSERT OR UPDATE OF slug ON platform.tenants FOR EACH ROW EXECUTE FUNCTION platform.tenants_refuse_reserved_slug();
+
+REVOKE ALL ON FUNCTION platform.tenants_refuse_reserved_slug() FROM PUBLIC;
+REVOKE ALL ON TABLE platform.reserved_slugs FROM PUBLIC;
+GRANT SELECT ON TABLE platform.reserved_slugs TO stall_provisioner;
 ALTER TABLE ONLY platform.worker_heartbeat
     ADD CONSTRAINT worker_heartbeat_pkey PRIMARY KEY (worker);
 ALTER TABLE ONLY platform.worker_runs

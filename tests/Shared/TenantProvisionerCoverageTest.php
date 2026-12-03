@@ -92,7 +92,7 @@ final class TenantProvisionerCoverageTest extends TestCase
         $provisioner = new TenantProvisioner($pdo, $this->sql());
         $files = TenantProvisioner::ledgerFiles();
         self::assertContains('001_tenant.sql', $files);
-        self::assertSame('stall_poster', $provisioner->roleName('mall', 'tenant_' . str_repeat('a', 32)));
+        self::assertSame('poster_' . str_repeat('a', 32), $provisioner->roleName('mall', 'tenant_' . str_repeat('a', 32)));
         self::assertSame(
             'poster_' . str_repeat('b', 32),
             $provisioner->roleName('zcov-role', 'tenant_' . str_repeat('b', 32))
@@ -105,12 +105,6 @@ final class TenantProvisionerCoverageTest extends TestCase
             self::fail('an uppercase slug was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('a tenant slug must be a short lowercase name', $error->getMessage());
-        }
-        try {
-            $provisioner->provision('admin', 'Admin', 'America/Los_Angeles');
-            self::fail('a reserved slug was accepted');
-        } catch (InvalidArgumentException $error) {
-            self::assertSame('admin is reserved for the platform', $error->getMessage());
         }
         try {
             $provisioner->provision('zcov-name', '  Mall', 'America/Los_Angeles');
