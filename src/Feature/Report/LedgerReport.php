@@ -95,6 +95,14 @@ final class LedgerReport
         return $listed;
     }
 
+    /** The last day a piece counts as expiring soon (stall_expiring_soon_until). */
+    public function expiringUntil(): string
+    {
+        $rows = $this->statements->rows('SELECT stall_expiring_soon_until()::text AS until');
+
+        return RowValue::string($rows[0]['until'] ?? null);
+    }
+
     /**
      * @return list<array{code: string, description: string, vendor: string, expires_on: string, days_left: int, quantity: int, price_minor: int}>
      */

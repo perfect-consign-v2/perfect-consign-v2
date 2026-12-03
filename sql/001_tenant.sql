@@ -549,16 +549,14 @@ CREATE FUNCTION public.stall_apply_disposition() RETURNS trigger
     AS $$
 DECLARE
     today date;
-    piece_placement text;
     piece_vendor uuid;
     piece_quantity integer;
     piece_code text;
     piece_description text;
-    piece_expires date;
     piece_vendor_name text;
 BEGIN
-    SELECT item.placement, item.vendor_id, item.quantity, item.code, item.description, item.expires_on, vendor.name
-    INTO piece_placement, piece_vendor, piece_quantity, piece_code, piece_description, piece_expires, piece_vendor_name
+    SELECT item.vendor_id, item.quantity, item.code, item.description, vendor.name
+    INTO piece_vendor, piece_quantity, piece_code, piece_description, piece_vendor_name
     FROM public.items AS item
     LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
     WHERE item.id = NEW.item_id;
@@ -576,9 +574,7 @@ BEGIN
     today := public.stall_business_date();
     IF NEW.kind = 'abandoned' THEN
         PERFORM public.stall_refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
-    ELSIF piece_placement IS DISTINCT FROM 'consigned'
-       OR piece_expires IS NULL
-       OR piece_expires >= today THEN
+    ELSIF NOT EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
         RAISE EXCEPTION 'only an expired consigned piece can leave the floor'
             USING ERRCODE = '23514';
     END IF;
@@ -647,14 +643,7 @@ BEGIN
         RAISE EXCEPTION 'a sold piece cannot be bought'
             USING ERRCODE = '23514';
     END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM public.items
-        WHERE id = NEW.item_id
-          AND placement = 'consigned'
-          AND quantity > 0
-          AND expires_on IS NOT NULL
-          AND expires_on < public.stall_business_date()
-    ) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
         RAISE EXCEPTION 'only an expired consigned piece can be bought'
             USING ERRCODE = '23514';
     END IF;
@@ -2457,22 +2446,7 @@ BEGIN
         END IF;
 
         IF placement = 'consigned'
-            AND EXISTS (
-                SELECT 1
-                FROM public.items AS aged
-                WHERE aged.id = NEW.item_id
-                  AND aged.expires_on IS NOT NULL
-                  AND aged.expires_on < public.stall_business_date()
-                  AND aged.quantity > 0
-                  AND NOT EXISTS (
-                      SELECT 1 FROM public.item_dispositions AS disposition
-                      WHERE disposition.item_id = aged.id
-                  )
-                  AND NOT EXISTS (
-                      SELECT 1 FROM public.item_buys AS bought
-                      WHERE bought.item_id = aged.id
-                  )
-            ) THEN
+            AND EXISTS (SELECT 1 FROM public.stall_expired_items WHERE id = NEW.item_id) THEN
             RAISE EXCEPTION 'an expired piece needs a disposition'
                 USING ERRCODE = '23514';
         END IF;
@@ -9921,13 +9895,60 @@ CREATE VIEW public.stall_vendor_agreement WITH (security_barrier='true') AS
    FROM public.vendors vendor
   WHERE (id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
 
-CREATE VIEW public.stall_vendor_expiring WITH (security_barrier='true') AS
+-- A consigned piece still on the floor: counted, not returned, donated or
+-- bought. Its expire date decides the two lists below.
+CREATE VIEW public.stall_consigned_on_floor AS
  SELECT item.id,
+    item.vendor_id,
     item.code,
     item.description,
-    item.expires_on
+    item.expires_on,
+    item.quantity,
+    item.price_minor
    FROM public.items item
-  WHERE ((item.vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid) AND (item.quantity > 0) AND (item.expires_on IS NOT NULL) AND (item.expires_on <= public.stall_expiring_soon_until()));
+  WHERE ((item.placement = 'consigned'::text) AND (item.quantity > 0) AND (item.expires_on IS NOT NULL) AND (NOT (EXISTS ( SELECT 1
+           FROM public.item_dispositions disposition
+          WHERE (disposition.item_id = item.id)))) AND (NOT (EXISTS ( SELECT 1
+           FROM public.item_buys bought
+          WHERE (bought.item_id = item.id)))));
+
+-- The one definition of expired: on the floor with its expire date before the
+-- store's business date. A piece that expires today is still on the floor.
+-- The expire desk, the register, the store's buy, a return or donation, and
+-- the vendor's share all read this.
+CREATE VIEW public.stall_expired_items AS
+ SELECT id,
+    vendor_id,
+    code,
+    description,
+    expires_on,
+    quantity,
+    price_minor
+   FROM public.stall_consigned_on_floor
+  WHERE (expires_on < public.stall_business_date());
+
+-- The one definition of expiring soon: on the floor and expiring through
+-- stall_expiring_soon_until(), expired pieces included. The owner's report
+-- and the vendor's page both read this.
+CREATE VIEW public.stall_expiring_items AS
+ SELECT id,
+    vendor_id,
+    code,
+    description,
+    expires_on,
+    quantity,
+    price_minor,
+    (expires_on - public.stall_business_date()) AS days_left
+   FROM public.stall_consigned_on_floor
+  WHERE (expires_on <= public.stall_expiring_soon_until());
+
+CREATE VIEW public.stall_vendor_expiring WITH (security_barrier='true') AS
+ SELECT id,
+    code,
+    description,
+    expires_on
+   FROM public.stall_expiring_items
+  WHERE (vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid);
 
 CREATE VIEW public.stall_vendor_items WITH (security_barrier='true') AS
  SELECT id,
@@ -11831,6 +11852,9 @@ GRANT SELECT ON public.stall_vendor_sales TO stall_vendor;
 GRANT SELECT ON public.stall_vendor_payable TO stall_vendor;
 
 GRANT SELECT ON public.stall_vendor_expiring TO stall_vendor;
+GRANT SELECT ON public.stall_consigned_on_floor TO stall_poster;
+GRANT SELECT ON public.stall_expired_items TO stall_poster;
+GRANT SELECT ON public.stall_expiring_items TO stall_poster;
 
 GRANT SELECT ON public.stall_vendor_agreement TO stall_vendor;
 
@@ -14751,17 +14775,11 @@ RETURNS TABLE(code text, description text, vendor text, expires_on date, days_le
            item.description,
            COALESCE(vendor.name, vendor.code, ''),
            item.expires_on,
-           (item.expires_on - public.stall_business_date())::integer,
+           item.days_left::integer,
            item.quantity::bigint,
            item.price_minor
-    FROM public.items AS item
+    FROM public.stall_expiring_items AS item
     LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    WHERE item.placement = 'consigned'
-      AND item.quantity > 0
-      AND item.expires_on IS NOT NULL
-      AND item.expires_on <= public.stall_expiring_soon_until()
-      AND NOT EXISTS (SELECT 1 FROM public.item_dispositions AS disposition WHERE disposition.item_id = item.id)
-      AND NOT EXISTS (SELECT 1 FROM public.item_buys AS buy WHERE buy.item_id = item.id)
     ORDER BY item.expires_on, lower(item.code), item.code;
 $$;
 

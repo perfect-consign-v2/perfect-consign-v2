@@ -1,8 +1,8 @@
 ---
 title: Expire + markdown schedule
 category: Inventory
-hesk: published 2026-11-20
-as_of: 2026-10-25
+hesk: pending
+as_of: 2026-12-03
 ---
 
 # Expire + markdown schedule
@@ -35,7 +35,7 @@ Intake of consigned goods, settings for days on floor, applying a markdown step.
 
 ## How to check
 
-Consigned item past expire: sale refused until return/donate/buy. Apply markdown on its day: asking price updates; history of prior price kept.
+Consigned item past expire: sale refused until return/donate/buy. A consigned piece has expired only when it is still on the floor and its expire date is before today; a piece that expires today is still on the floor. One rule decides the expire desk, the register, the store's buy, return or donate, and the vendor's count. Expiring items (the owner's report and the vendor's page) lists the same pieces: on the floor and expired or expiring within fourteen days, and the report names the last day. Apply markdown on its day: asking price updates; history of prior price kept.
 
 ## Source
 

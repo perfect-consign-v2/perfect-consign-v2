@@ -30,7 +30,7 @@ $base = '/' . $slug . '/reports';
 </ul>
 <h2>Floor</h2>
 <ul>
-    <li><a href="<?= View::text($base) ?>/expiring">Expiring items</a> — Consigned pieces that expire in the next 14 days.</li>
+    <li><a href="<?= View::text($base) ?>/expiring">Expiring items</a> — Consigned pieces that have expired or expire soon.</li>
     <li><a href="<?= View::text($base) ?>/donated">Donated items</a> — Pieces given to the store.</li>
     <li><a href="<?= View::text($base) ?>/sell-through">Category sell-through</a> — Sold in the range, and what is still here today.</li>
 </ul>

@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Report;
 
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Http\Request;
+use PerfectConsign\Shared\Http\View;
 
 final class ReportFetch
 {
@@ -118,12 +119,14 @@ final class ReportFetch
 
     public function expiring(Request $request, string $today): ReportPage
     {
+        $until = View::date($this->ledger->expiringUntil());
+
         return $this->pinned(
             $request,
             $today,
             'Expiring items',
-            'Consigned pieces that expire in the next 14 days.',
-            'Nothing expires in the next 14 days.',
+            'Consigned pieces that have expired or expire by ' . $until . '.',
+            'Nothing has expired or expires by ' . $until . '.',
             'expiring.csv',
             fn (): ReportGrid => $this->rows->expiring($this->ledger->expiring()),
         );

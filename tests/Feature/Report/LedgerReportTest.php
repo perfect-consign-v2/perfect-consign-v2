@@ -36,6 +36,9 @@ final class LedgerReportTest extends TestCase
             if (str_contains($sql, 'stall_report_stored_value')) {
                 return [['kind' => 'gift_card', 'balance_minor' => 1500]];
             }
+            if (str_contains($sql, 'stall_expiring_soon_until()')) {
+                return [['until' => '2026-07-04']];
+            }
             if (str_contains($sql, 'stall_report_expiring')) {
                 return [[
                     'code' => 't1',
@@ -100,6 +103,7 @@ final class LedgerReportTest extends TestCase
                 'price_minor' => 800,
             ],
         ], $report->expiring());
+        self::assertSame('2026-07-04', $report->expiringUntil());
         self::assertSame([
             [
                 'posted_on' => '2026-06-02',
