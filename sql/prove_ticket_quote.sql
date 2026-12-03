@@ -31,7 +31,7 @@ SET CONSTRAINTS ALL DEFERRED;
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 SELECT '01900000-0000-7000-8000-00000000d902', '01900000-0000-7000-8000-000000000001',
        date_trunc('year', day.today)::date, (date_trunc('year', day.today) + interval '1 year - 1 day')::date, 'open'
-FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS today FROM mall) AS day
+FROM (SELECT stall_business_date() AS today) AS day
 WHERE NOT EXISTS (
     SELECT 1 FROM accounting_periods AS period
     WHERE period.book_id = '01900000-0000-7000-8000-000000000001' AND period.period_range @> day.today
@@ -82,7 +82,7 @@ UPDATE tickets SET tax_waiver_reason = NULL WHERE id = '01900000-0000-7000-8000-
 -- vendor's line, so less take and less tax.
 INSERT INTO mall_sales (id, name, starts_on, ends_on, percent_bps, absorbed_by)
 SELECT '01900000-0000-7000-8000-00000000d941', 'Quote vendor sale', today, today, 1000, 'vendor'
-FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS today FROM mall) AS day;
+FROM (SELECT stall_business_date() AS today) AS day;
 
 DO $$
 BEGIN
@@ -99,7 +99,7 @@ INSERT INTO journals (
 )
 SELECT '01900000-0000-7000-8000-00000000d951', '01900000-0000-7000-8000-000000000001', 'sale:01900000-0000-7000-8000-00000000d931', day.today, clock_timestamp(), period.id,
        'USD', 'sale', 'quote-vendor', 'Quoted sale', 1782, 1782
-FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS today FROM mall) AS day
+FROM (SELECT stall_business_date() AS today) AS day
 JOIN accounting_periods AS period ON period.period_range @> day.today AND period.status = 'open';
 
 DO $$
@@ -137,7 +137,7 @@ SET CONSTRAINTS ALL DEFERRED;
 DELETE FROM mall_sales WHERE id = '01900000-0000-7000-8000-00000000d941';
 INSERT INTO mall_sales (id, name, starts_on, ends_on, percent_bps, absorbed_by)
 SELECT '01900000-0000-7000-8000-00000000d942', 'Quote store sale', today, today, 1000, 'mall'
-FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS today FROM mall) AS day;
+FROM (SELECT stall_business_date() AS today) AS day;
 
 INSERT INTO tickets (id, session_id, discount_kind, discount_value, discount_reason)
 VALUES ('01900000-0000-7000-8000-00000000d932', '01900000-0000-7000-8000-00000000d922', 'amount', 50, 'other');
@@ -158,7 +158,7 @@ INSERT INTO journals (
 )
 SELECT '01900000-0000-7000-8000-00000000d952', '01900000-0000-7000-8000-000000000001', 'sale:01900000-0000-7000-8000-00000000d932', day.today, clock_timestamp(), period.id,
        'USD', 'sale', 'quote-store', 'Quoted sale, store deal', 1982, 1982
-FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS today FROM mall) AS day
+FROM (SELECT stall_business_date() AS today) AS day
 JOIN accounting_periods AS period ON period.period_range @> day.today AND period.status = 'open';
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref)
 VALUES

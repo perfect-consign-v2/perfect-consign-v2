@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Mall;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -15,9 +13,16 @@ final class MallDay
     {
     }
 
+    /** The store's business date, from the database's one answer (stall_business_date). */
     public function today(): string
     {
-        return (new DateTimeImmutable('now', new DateTimeZone($this->timeZone())))->format('Y-m-d');
+        $rows = $this->statements->rows('SELECT stall_business_date()::text AS today');
+        $row = $rows[0] ?? null;
+        if (!is_array($row)) {
+            throw new \RuntimeException('the store settings row is missing');
+        }
+
+        return RowValue::string($row['today'] ?? null);
     }
 
     public function timeZone(): string

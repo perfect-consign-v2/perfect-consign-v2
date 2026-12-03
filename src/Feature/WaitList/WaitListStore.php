@@ -261,7 +261,7 @@ final class WaitListStore
                        stall_party_primary_phone(entry.party_id) AS phone,
                        entry.width_ft, entry.depth_ft, entry.status, entry.notes,
                        to_char(entry.created_at AT TIME ZONE mall.time_zone, 'YYYY-MM-DD') AS waiting_since,
-                       ((clock_timestamp() AT TIME ZONE mall.time_zone)::date
+                       (stall_business_date()
                            - (entry.created_at AT TIME ZONE mall.time_zone)::date) AS waited_days
                 FROM wait_list AS entry
                 JOIN persons AS person ON person.party_id = entry.party_id

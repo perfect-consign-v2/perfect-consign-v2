@@ -165,7 +165,7 @@ final class CloseOutTest extends WebTestCase
         $vendor = $this->vendor('Ivy');
         $quilt = $this->item($vendor['id'], 1);
         $booth = $this->booth();
-        $today = (new \DateTimeImmutable('now', new \DateTimeZone('America/Los_Angeles')));
+        $today = new \DateTimeImmutable(ProbeMall::today());
         ProbeMall::plantStay($booth, $vendor['id'], '2026-01-01', $today->modify('-10 days')->format('Y-m-d'));
         $base = '/' . self::SLUG . '/vendors/' . $vendor['id'] . '/close-out';
         // The kept piece becomes store stock, so store stock is on from here,
@@ -239,7 +239,7 @@ final class CloseOutTest extends WebTestCase
             'price' => '12.00',
             'quantity' => $count,
             'barcode' => 'BC-' . $item['code'],
-            'intake_on' => (new \DateTimeImmutable('now', new \DateTimeZone('America/Los_Angeles')))->format('Y-m-d'),
+            'intake_on' => ProbeMall::today(),
             'placement' => 'consigned',
         ];
     }

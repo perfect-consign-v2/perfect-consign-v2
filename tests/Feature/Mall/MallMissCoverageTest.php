@@ -38,6 +38,7 @@ use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
 use PHPUnit\Framework\TestCase;
 use PDO;
 use PDOStatement;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class MallMissCoverageTest extends TestCase
 {
@@ -111,6 +112,7 @@ final class MallMissCoverageTest extends TestCase
             'floor_days' => '30',
             'label_stock' => 'avery_8160',
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
         ]);
         self::assertStringContainsString('the books refused', $building);
     }
@@ -455,8 +457,10 @@ final class MallMissCoverageTest extends TestCase
             'require_second_signature' => false,
         ]]];
         $statements->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $statements->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

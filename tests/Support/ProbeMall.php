@@ -138,6 +138,25 @@ final class ProbeMall
      * stall_assign_booth, which refuses a start before the current rent period;
      * tests about earlier months need their stays planted.
      */
+    /** The probe store's business date, from stall_business_date(). */
+    public static function today(): string
+    {
+        $pdo = self::admin();
+        $schemaStmt = $pdo->prepare('SELECT schema_name FROM platform.tenants WHERE slug = ?');
+        $schemaStmt->execute([self::SLUG]);
+        $schema = $schemaStmt->fetchColumn();
+        if (!is_string($schema) || preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
+            throw new RuntimeException('the web probe is missing');
+        }
+        $query = $pdo->query('SELECT ' . $schema . '.stall_business_date()::text');
+        $today = $query === false ? false : $query->fetchColumn();
+        if (!is_string($today)) {
+            throw new RuntimeException('the web probe has no business date');
+        }
+
+        return $today;
+    }
+
     public static function plantStay(string $boothId, string $vendorId, string $startsOn, string $endsOn = '', ?int $rentMinor = null): string
     {
         $pdo = self::admin();

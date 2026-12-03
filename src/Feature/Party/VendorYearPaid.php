@@ -24,7 +24,7 @@ final class VendorYearPaid
                AND line.subledger_ref = ?
                AND journal.source_type IN ('check_disbursement', 'cash_disbursement', 'safe_disbursement')
                AND NOT journal.is_reversal
-               AND journal.posting_date >= date_trunc('year', (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall)))::date",
+               AND journal.posting_date >= date_trunc('year', stall_business_date())::date",
             [$id]
         );
 

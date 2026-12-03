@@ -20,6 +20,7 @@ use PerfectConsign\Shared\Http\Request;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class MallChromeTest extends TestCase
 {
@@ -157,7 +158,7 @@ final class MallChromeTest extends TestCase
         $pdo = $this->createStub(\PDO::class);
         $pdo->method('prepare')->willReturn($statement);
         $rows = $this->createStub(Statements::class);
-        $rows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $rows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $mall = new MallSettings($rows, new CompanyStore(
             $this->createStub(Statements::class),
             new DatabaseRole($pdo),
@@ -213,7 +214,7 @@ final class MallChromeTest extends TestCase
         $pdo = $this->createStub(\PDO::class);
         (new ReflectionProperty(ActiveRegister::class, 'pdo'))->setValue($drawers, $pdo);
         $rows = $this->createStub(Statements::class);
-        $rows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $rows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $mall = new MallSettings($rows, new CompanyStore(
             $this->createStub(Statements::class),
             new DatabaseRole($pdo),

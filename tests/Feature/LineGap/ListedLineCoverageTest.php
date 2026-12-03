@@ -69,6 +69,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
 use RuntimeException;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class ListedLineCoverageTest extends TestCase
 {
@@ -1415,7 +1416,7 @@ final class ListedLineCoverageTest extends TestCase
         $pdo = $this->createStub(PDO::class);
         $pdo->method('prepare')->willReturn($statement);
         $mallRows = $this->createStub(Statements::class);
-        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $mall = new MallSettings($mallRows, new CompanyStore(
             $this->createStub(Statements::class),
             new DatabaseRole($pdo),
@@ -1765,6 +1766,7 @@ final class ListedLineCoverageTest extends TestCase
     private function mallPdo(bool $rentals, string $brand = '1'): ScriptPdo
     {
         $pdo = new ScriptPdo();
+        $pdo->onQuery(StoreToday::QUERY, StoreToday::rows('UTC'));
         $pdo->onQuery('FROM mall', [[
             'time_zone' => 'UTC',
             'booth_width_ft' => '10',

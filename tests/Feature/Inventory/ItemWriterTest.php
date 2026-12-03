@@ -14,6 +14,7 @@ use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class ItemWriterTest extends TestCase
 {
@@ -217,6 +218,7 @@ final class ItemWriterTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturn([[
             'time_zone' => 'UTC',
+            'today' => StoreToday::in('UTC'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

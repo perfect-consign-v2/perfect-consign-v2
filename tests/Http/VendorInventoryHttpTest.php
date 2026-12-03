@@ -893,7 +893,7 @@ final class VendorInventoryHttpTest extends WebTestCase
 
     private function mallToday(): string
     {
-        return (new \DateTimeImmutable('now', new \DateTimeZone('America/Los_Angeles')))->format('Y-m-d');
+        return ProbeMall::today();
     }
 
     private function shiftDate(string $day, int $days): string

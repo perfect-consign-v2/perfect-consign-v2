@@ -229,7 +229,7 @@ final class ItemCountTest extends TestCase
     {
         $rows = $statements->bound(
             'INSERT INTO items (code, vendor_id, description, price_minor, barcode, intake_on, quantity)
-             VALUES (?, ?::uuid, ?, 1000, ?, CURRENT_DATE, ?)
+             VALUES (?, ?::uuid, ?, 1000, ?, stall_business_date(), ?)
              RETURNING id::text AS id',
             [$code, $vendorId, 'Piece ' . $code, 'BC-' . $code, $count]
         );
@@ -278,7 +278,7 @@ final class ItemCountTest extends TestCase
 
     private function today(Statements $statements): string
     {
-        $rows = $statements->rows("SELECT to_char((clock_timestamp() AT TIME ZONE time_zone)::date, 'YYYY-MM-DD') AS today FROM mall");
+        $rows = $statements->rows('SELECT stall_business_date()::text AS today');
 
         return RowValue::string($rows[0]['today'] ?? null);
     }

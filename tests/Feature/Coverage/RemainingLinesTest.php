@@ -70,6 +70,7 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class RemainingLinesTest extends TestCase
 {
@@ -520,6 +521,7 @@ final class MallRows extends Statements
         if (str_contains($sql, 'booth_width_ft')) {
             return [[
                 'time_zone' => 'America/Los_Angeles',
+                'today' => StoreToday::in('America/Los_Angeles'),
                 'booth_width_ft' => 10,
                 'booth_depth_ft' => 10,
                 'floor_width_ft' => 10,

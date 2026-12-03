@@ -49,7 +49,7 @@ final class BadDebtTest extends TestCase
         $rules = new BadDebtRules($statements, $audit);
         $pdo->beginTransaction();
         try {
-            $today = RowValue::string($statements->rows("SELECT to_char((clock_timestamp() AT TIME ZONE time_zone)::date, 'YYYY-MM-DD') AS today FROM mall")[0]['today'] ?? null);
+            $today = RowValue::string($statements->rows('SELECT stall_business_date()::text AS today')[0]['today'] ?? null);
             $tenant = RowValue::string($statements->rows('SELECT id::text AS id FROM platform.tenants WHERE schema_name = current_schema()')[0]['id'] ?? null);
             $rules->save('90', false, '1095', $tenant);
             self::assertSame('90', $rules->current()['wait_days']);

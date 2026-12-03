@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class JournalControllerTest extends TestCase
 {
@@ -67,7 +68,7 @@ final class JournalControllerTest extends TestCase
         ]);
         self::assertSame('2026-10-01', $date);
         $clock = $this->createStub(Statements::class);
-        $clock->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $clock->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $day = new MallDay($clock);
         $today = $day->today();
         $second = (new ReflectionClass(MallApp::class))->newInstanceWithoutConstructor();

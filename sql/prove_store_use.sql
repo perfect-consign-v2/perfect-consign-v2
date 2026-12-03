@@ -121,7 +121,7 @@ EXCEPTION
 END $$;
 
 UPDATE items
-SET intake_on = DATE '2020-01-01', expires_on = (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date - 1
+SET intake_on = DATE '2020-01-01', expires_on = stall_business_date() - 1
 WHERE id = '01900000-0000-7000-8000-00000000f201';
 
 DO $$
@@ -160,11 +160,11 @@ BEGIN
     LOOP
         IF step = 'today' THEN
             UPDATE items
-            SET intake_on = DATE '2020-01-01', expires_on = (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date
+            SET intake_on = DATE '2020-01-01', expires_on = stall_business_date()
             WHERE id = '01900000-0000-7000-8000-00000000f204';
         ELSIF step = 'future' THEN
             UPDATE items
-            SET expires_on = (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date + 1
+            SET expires_on = stall_business_date() + 1
             WHERE id = '01900000-0000-7000-8000-00000000f204';
         END IF;
         journal := CASE step
@@ -201,7 +201,7 @@ BEGIN
 END $$;
 
 UPDATE items
-SET intake_on = DATE '2020-01-01', expires_on = (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date - 1
+SET intake_on = DATE '2020-01-01', expires_on = stall_business_date() - 1
 WHERE id = '01900000-0000-7000-8000-00000000f204';
 
 INSERT INTO journals (
@@ -230,9 +230,9 @@ VALUES (
     'Over tag',
     2000,
     'BC-USE-OVER',
-    (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date - 30,
+    stall_business_date() - 30,
     1,
-    (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date - 1
+    stall_business_date() - 1
 );
 
 INSERT INTO journals (

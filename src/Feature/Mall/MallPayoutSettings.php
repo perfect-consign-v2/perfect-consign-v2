@@ -175,16 +175,16 @@ final class MallPayoutSettings
     {
         $days = $write->grace >= 0 && $write->grace <= 28 ? $write->grace : 0;
         $current = $this->getLateFee();
-        $effective = null;
-        if ($write->enabled) {
-            $effective = $current['enabled'] && $current['effective'] !== '' ? $current['effective'] : date('Y-m-d');
-        }
+        $kept = $current['enabled'] && $current['effective'] !== '' ? $current['effective'] : null;
         $this->statements->change(
             'UPDATE mall
              SET late_fees_enabled = ?::boolean, late_fee_grace_days = ?,
                  late_fee_first_minor = ?, late_fee_next_minor = ?,
-                 late_fee_effective_on = ?::date',
-            [PgBool::literal($write->enabled), $days, max(0, $write->first), max(0, $write->next), $effective]
+                 late_fee_effective_on = CASE WHEN ?::boolean THEN COALESCE(?::date, stall_business_date()) END',
+            [
+                PgBool::literal($write->enabled), $days, max(0, $write->first), max(0, $write->next),
+                PgBool::literal($write->enabled), $kept,
+            ]
         );
     }
 

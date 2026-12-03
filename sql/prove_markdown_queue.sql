@@ -41,7 +41,7 @@ DECLARE
     filed integer;
     proposal uuid;
 BEGIN
-    filed := public.stall_propose_markdowns(CURRENT_DATE);
+    filed := public.stall_propose_markdowns(stall_business_date());
     IF filed IS DISTINCT FROM 1 THEN
         RAISE EXCEPTION 'a held piece was proposed';
     END IF;

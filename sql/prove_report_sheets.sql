@@ -411,7 +411,7 @@ VALUES ('01900000-0000-7000-8097-0000000000a6', 'donate');
 DO $$
 BEGIN
     IF (SELECT posted_on FROM item_dispositions WHERE item_id = '01900000-0000-7000-8097-0000000000a6')
-       IS DISTINCT FROM (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall) THEN
+       IS DISTINCT FROM stall_business_date() THEN
         RAISE EXCEPTION 'a disposition was not dated the mall''s today';
     END IF;
 END $$;

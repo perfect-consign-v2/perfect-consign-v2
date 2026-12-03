@@ -58,6 +58,7 @@ use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class ReceiptEmailCoverageTest extends TestCase
 {
@@ -414,6 +415,7 @@ final class MallFloorRows extends Statements
 
         return [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

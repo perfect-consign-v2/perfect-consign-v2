@@ -41,6 +41,7 @@ use PerfectConsign\Tests\Feature\Coverage\ScriptedStatements;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class PayoutMissLinesTest extends TestCase
 {
@@ -285,6 +286,7 @@ final class PayoutMissLinesTest extends TestCase
         $statements->rowRoutes[] = ['match' => 'rent_cycle_day FROM mall', 'rows' => [['rent_cycle_day' => 1]]];
         $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

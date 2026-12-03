@@ -67,6 +67,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class PartyMissCoverageTest extends TestCase
 {
@@ -884,6 +885,7 @@ final class PartyMissCoverageTest extends TestCase
         $statements = $this->routed();
         $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,
@@ -907,6 +909,7 @@ final class PartyMissCoverageTest extends TestCase
             'operating_mode' => 'both',
         ]]];
         $statements->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $statements->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $pdo = (new ReflectionProperty(MallApp::class, 'pdo'))->getValue($door->app);
         $view = (new ReflectionProperty(MallApp::class, 'view'))->getValue($door->app);
         $request = (new ReflectionProperty(MallApp::class, 'request'))->getValue($door->app);

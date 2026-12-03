@@ -8,6 +8,7 @@ use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Database\Statements;
 use PDO;
 use PDOStatement;
+use PerfectConsign\Tests\Support\StoreToday;
 
 /**
  * Statements stand-in for controller branches. Query text selects the row shape.
@@ -96,6 +97,9 @@ final class ScriptedStatements extends Statements
         if (str_contains($sql, 'booth_width_ft')) {
             return [$this->mallRow()];
         }
+        if (str_contains($sql, StoreToday::QUERY)) {
+            return StoreToday::rows($this->zone);
+        }
         if (str_contains($sql, 'SELECT time_zone FROM mall')) {
             return [['time_zone' => $this->zone]];
         }
@@ -164,6 +168,7 @@ final class ScriptedStatements extends Statements
     {
         return [
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

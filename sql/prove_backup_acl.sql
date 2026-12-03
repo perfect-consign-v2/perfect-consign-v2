@@ -25,7 +25,7 @@ BEGIN
     END;
 
     BEGIN
-        PERFORM public.stall_propose_markdowns(CURRENT_DATE);
+        PERFORM public.stall_propose_markdowns(DATE '2026-01-01');
         RAISE EXCEPTION 'stall_backup proposed markdowns';
     EXCEPTION
         WHEN insufficient_privilege THEN
@@ -54,7 +54,7 @@ BEGIN
             '01900000-0000-7000-8000-00000000b0a1'::uuid,
             '01900000-0000-7000-8000-00000000b0a2'::uuid,
             100,
-            CURRENT_DATE
+            DATE '2026-01-01'
         );
         RAISE EXCEPTION 'stall_backup inserted a markdown proposal';
     EXCEPTION

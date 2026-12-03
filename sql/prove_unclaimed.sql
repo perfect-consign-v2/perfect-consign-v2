@@ -26,12 +26,6 @@ BEGIN
 END;
 $fn$;
 
-CREATE FUNCTION pg_temp.today() RETURNS date
-    LANGUAGE sql
-    AS $fn$
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM mall;
-$fn$;
-
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
@@ -127,7 +121,7 @@ BEGIN
     IF stall_vendor_open_payable('01900000-0000-7000-8000-00000000ec11') <> 0
        OR stall_vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 9000
        OR (SELECT posting_key FROM journals WHERE id = moved) <> 'payable_to_unclaimed:01900000-0000-7000-8000-00000000ec11:0'
-       OR (SELECT posting_date FROM journals WHERE id = moved) <> pg_temp.today() THEN
+       OR (SELECT posting_date FROM journals WHERE id = moved) <> stall_business_date() THEN
         RAISE EXCEPTION 'the move to unclaimed money is wrong';
     END IF;
     UPDATE vendors SET active = false WHERE id = '01900000-0000-7000-8000-00000000ec11';
@@ -143,7 +137,7 @@ BEGIN
            FROM undo CROSS JOIN journal_lines AS line WHERE line.journal_id = '%1$s'$q$, moved),
         '23514', 'unclaimed money is not voided');
     PERFORM pg_temp.refused(
-        $q$SELECT stall_post_lines('unclaimed_payout:01900000-0000-7000-8000-00000000ec11:0', pg_temp.today(), 'unclaimed_payout', '01900000-0000-7000-8000-00000000ec11', 'Around',
+        $q$SELECT stall_post_lines('unclaimed_payout:01900000-0000-7000-8000-00000000ec11:0', stall_business_date(), 'unclaimed_payout', '01900000-0000-7000-8000-00000000ec11', 'Around',
             jsonb_build_array(stall_line('unclaimed_property_payable', 100, 0, 'vendor', '01900000-0000-7000-8000-00000000ec11'), stall_line('bank', 0, 100)))$q$,
         '23514', 'unclaimed money moves only through the owner''s unclaimed money steps');
     PERFORM pg_temp.refused('UPDATE unclaimed_events SET reason = ''Changed''', '23514', 'an unclaimed money record is history and cannot change');
@@ -184,7 +178,7 @@ BEGIN
         RAISE EXCEPTION 'the remittance did not empty what is held';
     END IF;
     IF NOT EXISTS (
-        SELECT 1 FROM stall_unclaimed_balances(pg_temp.today())
+        SELECT 1 FROM stall_unclaimed_balances(stall_business_date())
         WHERE vendor = 'Lou Lost' AND moved_minor = 9000 AND paid_minor = 5000 AND remitted_minor = 4000
           AND held_minor = 0 AND days_held = 0 AND remitted_refs = 'CA-2027-118'
     ) THEN

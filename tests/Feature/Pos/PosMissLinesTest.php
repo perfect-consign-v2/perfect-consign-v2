@@ -109,6 +109,7 @@ use PDO;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class PosMissLinesTest extends TestCase
 {
@@ -533,6 +534,7 @@ final class PosMissLinesTest extends TestCase
         $cash->boundRoutes[] = ['match' => 'layaway_deposit', 'rows' => [['balance' => 0]]];
         $cash->rowRoutes[] = ['match' => 'mall_sales', 'rows' => []];
         $cash->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $cash->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $cash->rowRoutes[] = ['match' => 'tax_bps', 'rows' => [['tax_bps' => 0, 'cash_round_minor' => 0]]];
         $checkout = new SaleCheckout(
             new CheckoutBasket($this->store($cash, $ledger), new TicketTenders($cash, $ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new PayoutWindow()), $this->mall($cash)), new LayawayBook($cash, $ledger)),
@@ -964,6 +966,7 @@ final class PosMissLinesTest extends TestCase
         if ($statements->rowRoutes === []) {
             $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
                 'time_zone' => 'America/Los_Angeles',
+                'today' => StoreToday::in('America/Los_Angeles'),
                 'booth_width_ft' => 10,
                 'booth_depth_ft' => 10,
                 'floor_width_ft' => 40,
@@ -987,6 +990,7 @@ final class PosMissLinesTest extends TestCase
                 'operating_mode' => 'both',
             ]]];
             $statements->rowRoutes[] = ['match' => 'time_zone', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+            $statements->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         }
 
         return new MallSettings(
@@ -1001,6 +1005,7 @@ final class PosMissLinesTest extends TestCase
         $statements = new RoutedStatements($this->createStub(PDO::class));
         $statements->rowRoutes[] = ['match' => 'booth_width_ft', 'rows' => [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,
@@ -1033,6 +1038,7 @@ final class PosMissLinesTest extends TestCase
             'email' => '',
         ]]];
         $statements->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $statements->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $view = new View(dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'src');
         $tenants = new TenantLookup($door->pdo);
         $logger = $this->createStub(LoggerInterface::class);

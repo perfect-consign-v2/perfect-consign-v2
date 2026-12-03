@@ -28,9 +28,9 @@ SELECT stall_seed_vendor('01900000-0000-7000-8000-000000000e10', 'bulk', 'Ada', 
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
 VALUES
-    ('01900000-0000-7000-8000-000000000e21', 'BulkHat', '01900000-0000-7000-8000-000000000e10', 'Wool hat', 1000, 'BC-BULK-HAT', CURRENT_DATE, 40),
-    ('01900000-0000-7000-8000-000000000e22', 'BulkMug', '01900000-0000-7000-8000-000000000e10', 'Mug', 1000, 'BC-BULK-MUG', CURRENT_DATE, 40),
-    ('01900000-0000-7000-8000-000000000e23', 'BulkPin', '01900000-0000-7000-8000-000000000e10', 'Pin', 1000, 'BC-BULK-PIN', CURRENT_DATE, 40);
+    ('01900000-0000-7000-8000-000000000e21', 'BulkHat', '01900000-0000-7000-8000-000000000e10', 'Wool hat', 1000, 'BC-BULK-HAT', stall_business_date(), 40),
+    ('01900000-0000-7000-8000-000000000e22', 'BulkMug', '01900000-0000-7000-8000-000000000e10', 'Mug', 1000, 'BC-BULK-MUG', stall_business_date(), 40),
+    ('01900000-0000-7000-8000-000000000e23', 'BulkPin', '01900000-0000-7000-8000-000000000e10', 'Pin', 1000, 'BC-BULK-PIN', stall_business_date(), 40);
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
@@ -64,7 +64,7 @@ VALUES (
     3,
     2500,
     'vendor',
-    (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall)
+    stall_business_date()
 );
 
 DO $$
@@ -78,7 +78,7 @@ BEGIN
         3,
         4000,
         'vendor',
-        (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall)
+        stall_business_date()
     );
     RAISE EXCEPTION 'a deal above the tag was accepted';
 EXCEPTION
@@ -126,7 +126,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e71',
     '01900000-0000-7000-8000-000000000001',
-    'sale:01900000-0000-7000-8000-000000000e51', CURRENT_DATE, clock_timestamp(),
+    'sale:01900000-0000-7000-8000-000000000e51', stall_business_date(), clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'sale', 'bulk-vendor', 'Vendor bundle', 2500, 2500
 );
@@ -176,7 +176,7 @@ VALUES
         3,
         2700,
         'vendor',
-        (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall)
+        stall_business_date()
     ),
     (
         '01900000-0000-7000-8000-000000000e63',
@@ -187,7 +187,7 @@ VALUES
         3,
         2000,
         'store',
-        (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall)
+        stall_business_date()
     );
 
 INSERT INTO tickets (id, session_id)
@@ -260,7 +260,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e72',
     '01900000-0000-7000-8000-000000000001',
-    'sale:01900000-0000-7000-8000-000000000e53', CURRENT_DATE, clock_timestamp(),
+    'sale:01900000-0000-7000-8000-000000000e53', stall_business_date(), clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'sale', 'bulk-store', 'Store bundle', 3000, 3000
 );
@@ -290,8 +290,8 @@ SET status = 'posted', posted_journal_id = '01900000-0000-7000-8000-000000000e72
 WHERE id = '01900000-0000-7000-8000-000000000e53';
 
 UPDATE offers
-SET starts_on = LEAST(starts_on, (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall) - 1),
-    ends_on = (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall) - 1
+SET starts_on = LEAST(starts_on, stall_business_date() - 1),
+    ends_on = stall_business_date() - 1
 WHERE id = '01900000-0000-7000-8000-000000000e61';
 
 DO $$
@@ -308,7 +308,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e73',
     '01900000-0000-7000-8000-000000000001',
-    'return:bulk-store', CURRENT_DATE, clock_timestamp(),
+    'return:bulk-store', stall_business_date(), clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'item_return', 'bulk-store-return', 'Return one', 1000, 1000
 );
@@ -359,7 +359,7 @@ INSERT INTO journals (
 ) VALUES (
     '01900000-0000-7000-8000-000000000e74',
     '01900000-0000-7000-8000-000000000001',
-    'return:bulk-store-rest', CURRENT_DATE, clock_timestamp(),
+    'return:bulk-store-rest', stall_business_date(), clock_timestamp(),
     '01900000-0000-7000-8000-000000000e30',
     'USD', 'item_return', 'bulk-store-rest', 'Return the rest', 2000, 2000
 );
@@ -402,7 +402,7 @@ VALUES (
     3,
     800,
     'vendor',
-    (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall)
+    stall_business_date()
 );
 
 INSERT INTO tickets (id, session_id)
@@ -432,7 +432,7 @@ VALUES (
     3,
     2500,
     'vendor',
-    (SELECT (clock_timestamp() AT TIME ZONE time_zone)::date FROM mall) + 1
+    stall_business_date() + 1
 );
 
 DELETE FROM tickets WHERE id = '01900000-0000-7000-8000-000000000e54';

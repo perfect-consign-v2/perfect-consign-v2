@@ -26,7 +26,7 @@ final class ExpireDesk
                 INNER JOIN vendors AS vendor ON vendor.id = item.vendor_id
                 WHERE item.placement = \'consigned\'
                   AND item.expires_on IS NOT NULL
-                  AND item.expires_on < (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date
+                  AND item.expires_on < stall_business_date()
                   AND item.quantity > 0
                   AND NOT EXISTS (SELECT 1 FROM item_dispositions WHERE item_id = item.id)
                   AND NOT EXISTS (SELECT 1 FROM item_buys WHERE item_id = item.id)
@@ -131,7 +131,7 @@ final class ExpireDesk
             'SELECT vendor_id::text AS vendor_id, placement, quantity,
                     CASE
                         WHEN expires_on IS NOT NULL
-                         AND expires_on < (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date
+                         AND expires_on < stall_business_date()
                         THEN 1
                         ELSE 0
                     END AS expired

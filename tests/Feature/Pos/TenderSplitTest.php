@@ -18,6 +18,7 @@ use PerfectConsign\Shared\Http\Request;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class TenderSplitTest extends TestCase
 {
@@ -174,6 +175,7 @@ final class TenderSplitTest extends TestCase
         $statements->method('rows')->willReturn([[
             'operating_mode' => 'booth_mall',
             'time_zone' => 'UTC',
+            'today' => StoreToday::in('UTC'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

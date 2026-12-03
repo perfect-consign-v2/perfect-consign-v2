@@ -29,7 +29,7 @@ VALUES (
     10000,
     'BC-COAT',
     DATE '2026-01-01',
-    CURRENT_DATE + 7
+    stall_business_date() + 7
 );
 
 INSERT INTO vendor_entry_tokens (id, vendor_id, token_hash, expires_at)

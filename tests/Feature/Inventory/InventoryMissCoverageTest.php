@@ -52,6 +52,7 @@ use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class InventoryMissCoverageTest extends TestCase
 {
@@ -605,6 +606,7 @@ final class InventoryMissCoverageTest extends TestCase
         $catalog = $this->routed();
         $catalog->boundRoutes[] = ['match' => 'lower(vendor.code)', 'rows' => [['id' => self::VENDOR]]];
         $catalog->rowRoutes[] = ['match' => 'time_zone', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $catalog->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         try {
             $this->tagImport($catalog)->load($many);
             self::fail('501 tags were imported');
@@ -632,6 +634,7 @@ final class InventoryMissCoverageTest extends TestCase
         $statements = $this->routed();
         $statements->boundRoutes[] = ['match' => 'lower(vendor.code)', 'rows' => [['id' => self::VENDOR]]];
         $statements->rowRoutes[] = ['match' => 'time_zone', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
+        $statements->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $statements->transactionError = new DatabaseRefusal('the books refused');
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/inventory/import', [], [
             'csrf' => 'csrf-token',
@@ -908,6 +911,7 @@ final class InventoryMissCoverageTest extends TestCase
     {
         return [
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

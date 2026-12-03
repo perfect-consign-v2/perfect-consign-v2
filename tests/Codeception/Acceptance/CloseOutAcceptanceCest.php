@@ -30,7 +30,7 @@ final class CloseOutAcceptanceCest
             'price' => '8.00',
             'quantity' => '2',
             'barcode' => 'BC-t' . $code,
-            'intake_on' => (new \DateTimeImmutable('now', new \DateTimeZone('America/Los_Angeles')))->format('Y-m-d'),
+            'intake_on' => ProbeMall::today(),
             'placement' => 'consigned',
         ]);
         $I->see('Item created.');

@@ -120,8 +120,8 @@ BEGIN
         RAISE EXCEPTION 'the book does not show each stay''s own charge and balance';
     END IF;
     IF stall_rent_charge_date('01900000-0000-7000-8000-00000000b313',
-            stall_rent_period_start((clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date))
-       <> (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM mall) THEN
+            stall_rent_period_start(stall_business_date()))
+       <> stall_business_date() THEN
         RAISE EXCEPTION 'the current month is not dated today';
     END IF;
 END $$;

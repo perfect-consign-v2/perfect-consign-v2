@@ -50,6 +50,7 @@ use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class BackupDownloadBranchesTest extends TestCase
 {
@@ -269,6 +270,7 @@ final class BackupDownloadBranchesTest extends TestCase
         $rows = $this->createStub(Statements::class);
         $rows->method('rows')->willReturn([[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

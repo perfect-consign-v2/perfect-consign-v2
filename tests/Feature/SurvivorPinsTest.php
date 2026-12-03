@@ -48,6 +48,7 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use ReflectionClass;
 use ReflectionMethod;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class SurvivorPinsTest extends TestCase
 {
@@ -336,7 +337,7 @@ final class SurvivorPinsTest extends TestCase
     public function testOnlyAClockValueIsFormatted(): void
     {
         $mallRows = $this->createStub(Statements::class);
-        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $company = new \PerfectConsign\Feature\Company\CompanyStore(
             $this->createStub(Statements::class),
             new \PerfectConsign\Bootstrap\DatabaseRole($this->createStub(\PDO::class)),

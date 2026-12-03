@@ -11,6 +11,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class TicketTendersTest extends TestCase
 {
@@ -218,6 +219,7 @@ final class TicketTendersTest extends TestCase
         $statements->method('rows')->willReturn([[
             'operating_mode' => 'booth_mall',
             'time_zone' => 'UTC',
+            'today' => StoreToday::in('UTC'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

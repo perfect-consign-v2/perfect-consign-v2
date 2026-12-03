@@ -12,6 +12,7 @@ use PerfectConsign\Feature\Party\SellerPaths;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class PartyModelSymbolsTest extends TestCase
 {
@@ -45,6 +46,7 @@ final class PartyModelSymbolsTest extends TestCase
         $statements->method('rows')->willReturn([[
             'operating_mode' => $mode,
             'time_zone' => 'UTC',
+            'today' => StoreToday::in('UTC'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

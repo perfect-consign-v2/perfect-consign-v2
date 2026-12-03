@@ -6,6 +6,10 @@ Add a rule here when it is decided. A rule stays in this list after the code tha
 
 On every form, a required field shows a red asterisk after its label.
 
+## The store's date
+
+Every rule that depends on what day it is asks one database function, `stall_business_date()`: today on the store's clock, in the time zone set under Building. That covers rent periods and charge dates, late fees, expiry and the expire desk, floor days and markdowns, quantity deals and sticker deals, sales tax dating, write-offs, unclaimed money, the wait list, scheduled vendor letters, and every screen that fills in today's date. The web server's own clock is never used for a store date. One statement sees one date, even across midnight. An item is expiring soon through fourteen days past today (`stall_expiring_soon_until()`), the same window on the owner's report and the vendor's page. `composer check` runs `php bin/check-business-date.php`, which refuses any other code, proof or test that works the store's date out for itself, and `sql/prove_business_date.sql` checks the installed store the same way.
+
 ## Vendors
 
 A party is one person or one organization, not both. Roles hang off that party: vendor, customer, or wait list. The money key stays the vendor id. The vendor row is the vendor role's books (store take, tax, standing, and booths) and it points at the party. The person or organization row holds names only. Phone, email, and addresses live on the party as child rows.

@@ -25,6 +25,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use RuntimeException;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class StickerLayoutTest extends TestCase
 {
@@ -302,6 +303,7 @@ final class StickerLayoutTest extends TestCase
         $statements->method('rows')->willReturn([[
             'operating_mode' => 'consignor',
             'time_zone' => 'UTC',
+            'today' => StoreToday::in('UTC'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

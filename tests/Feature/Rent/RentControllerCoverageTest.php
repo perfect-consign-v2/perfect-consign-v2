@@ -60,6 +60,7 @@ use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class RentControllerCoverageTest extends TestCase
 {
@@ -524,6 +525,9 @@ final class RentControllerCoverageTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturnCallback(function (string $sql): array {
+            if (str_contains($sql, StoreToday::QUERY)) {
+                return StoreToday::rows('America/Los_Angeles');
+            }
             if (str_contains($sql, 'SELECT time_zone FROM mall')) {
                 return [['time_zone' => 'America/Los_Angeles']];
             }
@@ -547,6 +551,7 @@ final class RentControllerCoverageTest extends TestCase
             if (str_contains($sql, 'booth_width_ft')) {
                 return [[
                     'time_zone' => 'America/Los_Angeles',
+                    'today' => StoreToday::in('America/Los_Angeles'),
                     'booth_width_ft' => 10,
                     'booth_depth_ft' => 10,
                     'floor_width_ft' => 40,

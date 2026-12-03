@@ -13,6 +13,7 @@ use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class ActiveRegisterTest extends TestCase
 {
@@ -83,7 +84,7 @@ final class ActiveRegisterTest extends TestCase
         $pdo = $this->createStub(\PDO::class);
         $pdo->method('prepare')->willReturn($statement);
         $mallRows = $this->createStub(Statements::class);
-        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $mall = new MallSettings($mallRows, new CompanyStore(
             $this->createStub(Statements::class),
             new DatabaseRole($pdo),

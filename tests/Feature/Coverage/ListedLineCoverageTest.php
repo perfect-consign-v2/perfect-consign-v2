@@ -136,6 +136,7 @@ use Psr\Log\NullLogger;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class ListedLineCoverageTest extends TestCase
 {
@@ -1418,6 +1419,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $statements = new FlexibleStatements(static fn (): array => [], static fn (): array => [[
             'time_zone' => 'America/Los_Angeles',
+            'today' => StoreToday::in('America/Los_Angeles'),
             'booth_width_ft' => 10,
             'booth_depth_ft' => 10,
             'floor_width_ft' => 40,

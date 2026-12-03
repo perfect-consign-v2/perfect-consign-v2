@@ -26,12 +26,6 @@ BEGIN
 END;
 $fn$;
 
-CREATE FUNCTION pg_temp.today() RETURNS date
-    LANGUAGE sql
-    AS $fn$
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM mall;
-$fn$;
-
 CREATE FUNCTION pg_temp.count_of(target uuid) RETURNS integer
     LANGUAGE sql
     AS $fn$
@@ -322,7 +316,7 @@ END $$;
 
 -- Giving an expired piece back to its consignor counts it out with one row.
 INSERT INTO item_dispositions (item_id, kind, posted_on)
-VALUES ('01900000-0000-7000-8000-00000000e206', 'return', pg_temp.today());
+VALUES ('01900000-0000-7000-8000-00000000e206', 'return', stall_business_date());
 
 DO $$
 BEGIN
@@ -390,19 +384,19 @@ END $$;
 DO $$
 BEGIN
     PERFORM pg_temp.refused(
-        'INSERT INTO floor_findings (item_id, kind, noted_on, noted_by) VALUES (''01900000-0000-7000-8000-00000000e201'', ''held'', CURRENT_DATE, ''Ada'')',
+        'INSERT INTO floor_findings (item_id, kind, noted_on, noted_by) VALUES (''01900000-0000-7000-8000-00000000e201'', ''held'', stall_business_date(), ''Ada'')',
         '23514', 'Only a piece from a vendor who has left is held for them.');
     UPDATE vendors SET active = false WHERE id = '01900000-0000-7000-8000-00000000e103';
     INSERT INTO floor_findings (item_id, kind, noted_on, noted_by)
-    VALUES ('01900000-0000-7000-8000-00000000e203', 'held', pg_temp.today(), 'Ada');
+    VALUES ('01900000-0000-7000-8000-00000000e203', 'held', stall_business_date(), 'Ada');
     PERFORM pg_temp.refused(
-        'INSERT INTO floor_findings (item_id, kind, noted_on, noted_by) VALUES (''01900000-0000-7000-8000-00000000e203'', ''held'', CURRENT_DATE, ''Ada'')',
+        'INSERT INTO floor_findings (item_id, kind, noted_on, noted_by) VALUES (''01900000-0000-7000-8000-00000000e203'', ''held'', stall_business_date(), ''Ada'')',
         '23514', 'That piece is already held.');
     IF (SELECT count(*) FROM held_pieces WHERE vendor_id = '01900000-0000-7000-8000-00000000e103') <> 1 THEN
         RAISE EXCEPTION 'the held piece is not listed';
     END IF;
     INSERT INTO pickups (item_id, vendor_id, picked_up_on, received_by)
-    VALUES ('01900000-0000-7000-8000-00000000e203', '01900000-0000-7000-8000-00000000e103', pg_temp.today(), 'Ada');
+    VALUES ('01900000-0000-7000-8000-00000000e203', '01900000-0000-7000-8000-00000000e103', stall_business_date(), 'Ada');
     IF EXISTS (SELECT 1 FROM held_pieces WHERE vendor_id = '01900000-0000-7000-8000-00000000e103') THEN
         RAISE EXCEPTION 'a picked-up piece is still held';
     END IF;
@@ -418,33 +412,33 @@ VALUES
 
 INSERT INTO booth_assignments (id, booth_id, vendor_id, starts_on, ends_on)
 VALUES
-    ('01900000-0000-7000-8000-00000000e601', '01900000-0000-7000-8000-00000000e501', '01900000-0000-7000-8000-00000000e104', DATE '2026-01-01', pg_temp.today() - 40),
-    ('01900000-0000-7000-8000-00000000e602', '01900000-0000-7000-8000-00000000e502', '01900000-0000-7000-8000-00000000e105', DATE '2026-01-01', pg_temp.today() - 10),
+    ('01900000-0000-7000-8000-00000000e601', '01900000-0000-7000-8000-00000000e501', '01900000-0000-7000-8000-00000000e104', DATE '2026-01-01', stall_business_date() - 40),
+    ('01900000-0000-7000-8000-00000000e602', '01900000-0000-7000-8000-00000000e502', '01900000-0000-7000-8000-00000000e105', DATE '2026-01-01', stall_business_date() - 10),
     ('01900000-0000-7000-8000-00000000e603', '01900000-0000-7000-8000-00000000e503', '01900000-0000-7000-8000-00000000e102', DATE '2026-01-01', NULL);
 
 DO $$
 BEGIN
     PERFORM pg_temp.refused(
-        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e204'', ''abandoned'', CURRENT_DATE)',
+        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e204'', ''abandoned'', stall_business_date())',
         '23514', 'Keeping left-behind items is off.');
     UPDATE mall SET abandon_wait_days = 30;
     PERFORM pg_temp.refused(
-        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e204'', ''abandoned'', CURRENT_DATE)',
+        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e204'', ''abandoned'', stall_business_date())',
         '23514', 'Turn on store stock first.');
     UPDATE mall SET store_stock_enabled = true;
     PERFORM pg_temp.refused(
-        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e205'', ''abandoned'', CURRENT_DATE)',
-        '23514', 'The store can keep Kim Recent''s items from ' || to_char(pg_temp.today() + 20, 'MM-DD-YYYY') || '.');
+        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e205'', ''abandoned'', stall_business_date())',
+        '23514', 'The store can keep Kim Recent''s items from ' || to_char(stall_business_date() + 20, 'MM-DD-YYYY') || '.');
     PERFORM pg_temp.refused(
-        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e202'', ''abandoned'', CURRENT_DATE)',
+        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e202'', ''abandoned'', stall_business_date())',
         '23514', 'Joe Brown still has a booth.');
     PERFORM pg_temp.refused(
-        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e201'', ''abandoned'', CURRENT_DATE)',
+        'INSERT INTO item_dispositions (item_id, kind, posted_on) VALUES (''01900000-0000-7000-8000-00000000e201'', ''abandoned'', stall_business_date())',
         '23514', 'Only items left after a booth ends can be kept.');
     PERFORM pg_temp.refused('UPDATE mall SET abandon_wait_days = 0', '23514', 'mall_abandon_wait_days_chk');
 
     INSERT INTO item_dispositions (item_id, kind, posted_on)
-    VALUES ('01900000-0000-7000-8000-00000000e204', 'abandoned', pg_temp.today());
+    VALUES ('01900000-0000-7000-8000-00000000e204', 'abandoned', stall_business_date());
     IF NOT EXISTS (
         SELECT 1 FROM items
         WHERE id = '01900000-0000-7000-8000-00000000e204'

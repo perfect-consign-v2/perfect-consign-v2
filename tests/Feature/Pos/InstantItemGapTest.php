@@ -39,6 +39,7 @@ use PerfectConsign\Tests\Feature\Coverage\MallDoor;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class InstantItemGapTest extends TestCase
 {
@@ -234,6 +235,7 @@ final class InstantStatements extends Statements
         if (str_contains($sql, 'booth_width_ft')) {
             return [[
                 'time_zone' => 'America/Los_Angeles',
+                'today' => StoreToday::in('America/Los_Angeles'),
                 'booth_width_ft' => 10,
                 'booth_depth_ft' => 10,
                 'floor_width_ft' => 40,
@@ -256,6 +258,9 @@ final class InstantStatements extends Statements
                 'receipt_footer' => '',
                 'operating_mode' => 'both',
             ]];
+        }
+        if (str_contains($sql, StoreToday::QUERY)) {
+            return StoreToday::rows('America/Los_Angeles');
         }
         if (str_contains($sql, 'SELECT time_zone FROM mall')) {
             return [['time_zone' => 'America/Los_Angeles']];

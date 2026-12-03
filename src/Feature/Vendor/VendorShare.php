@@ -34,7 +34,7 @@ final class VendorShare
         $expired = $this->statements->bound(
             'SELECT count(*)::int AS total
              FROM items
-             WHERE vendor_id = ?::uuid AND placement = ? AND expires_on IS NOT NULL AND expires_on < (clock_timestamp() AT TIME ZONE (SELECT time_zone FROM mall))::date AND quantity > 0',
+             WHERE vendor_id = ?::uuid AND placement = ? AND expires_on IS NOT NULL AND expires_on < stall_business_date() AND quantity > 0',
             [$vendorId, 'consigned']
         );
         $row = $rows[0] ?? [];

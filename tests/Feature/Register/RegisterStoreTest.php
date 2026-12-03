@@ -12,6 +12,7 @@ use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use PerfectConsign\Tests\Support\StoreToday;
 
 final class RegisterStoreTest extends TestCase
 {
@@ -140,6 +141,9 @@ final class RegisterStoreTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('rows')->willReturnCallback(static function (string $sql): array {
+            if (str_contains($sql, StoreToday::QUERY)) {
+                return StoreToday::rows('UTC');
+            }
             if (str_contains($sql, 'time_zone')) {
                 return [['time_zone' => 'UTC']];
             }
@@ -218,7 +222,7 @@ final class RegisterStoreTest extends TestCase
     public function testLocalTimeIgnoresBlankAndNonStringValues(): void
     {
         $mallRows = $this->createStub(Statements::class);
-        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC']]);
+        $mallRows->method('rows')->willReturn([['time_zone' => 'UTC', 'today' => StoreToday::in('UTC')]]);
         $mall = new MallSettings(
             $mallRows,
             (new ReflectionClass(\PerfectConsign\Feature\Company\CompanyStore::class))->newInstanceWithoutConstructor(),

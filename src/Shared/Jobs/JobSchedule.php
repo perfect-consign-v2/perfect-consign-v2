@@ -137,12 +137,13 @@ final class JobSchedule
             return null;
         }
         $query = $this->pdo->query(
-            'SELECT (clock_timestamp() AT TIME ZONE time_zone)::date AS day,
-                    EXTRACT(DOW FROM (clock_timestamp() AT TIME ZONE time_zone)) AS dow,
-                    EXTRACT(DAY FROM (clock_timestamp() AT TIME ZONE time_zone)) AS month_day,
-                    rent_cycle_day,
-                    vendor_weekly_mail_enabled
-             FROM ' . $schema . '.mall'
+            'SELECT business.day AS day,
+                    EXTRACT(DOW FROM business.day) AS dow,
+                    EXTRACT(DAY FROM business.day) AS month_day,
+                    mall.rent_cycle_day,
+                    mall.vendor_weekly_mail_enabled
+             FROM ' . $schema . '.mall AS mall
+             CROSS JOIN ' . $schema . '.stall_business_date() AS business(day)'
         );
         if ($query === false) {
             $this->logger->error('job schedule mall clock failed', ['schema' => $schema]);

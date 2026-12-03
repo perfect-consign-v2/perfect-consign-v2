@@ -3,6 +3,36 @@
 -- Apply once. An existing mall is not upgraded.
 
 SET check_function_bodies = false;
+-- The store's business date: today on the store's own clock. Every rule that
+-- asks what day it is calls this one function, so the store has exactly one
+-- answer. One statement sees one date, even across midnight.
+CREATE FUNCTION public.stall_business_date() RETURNS date
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    business date;
+BEGIN
+    SELECT (statement_timestamp() AT TIME ZONE mall.time_zone)::date
+      INTO business
+      FROM public.mall AS mall;
+    IF business IS NULL THEN
+        RAISE EXCEPTION 'the store settings row is missing'
+            USING ERRCODE = '55000';
+    END IF;
+    RETURN business;
+END;
+$$;
+
+-- The last day an item counts as expiring soon: the same window for the
+-- owner's report and the vendor's page.
+CREATE FUNCTION public.stall_expiring_soon_until() RETURNS date
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT public.stall_business_date() + 14
+$$;
+
 CREATE FUNCTION public.items_reject_disabled_attribute() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -543,7 +573,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
     IF NEW.kind = 'abandoned' THEN
         PERFORM public.stall_refuse_keeping_left_behind(NEW.item_id, piece_vendor, piece_vendor_name, today);
     ELSIF piece_placement IS DISTINCT FROM 'consigned'
@@ -623,7 +653,7 @@ BEGIN
           AND placement = 'consigned'
           AND quantity > 0
           AND expires_on IS NOT NULL
-          AND expires_on < (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall)
+          AND expires_on < public.stall_business_date()
     ) THEN
         RAISE EXCEPTION 'only an expired consigned piece can be bought'
             USING ERRCODE = '23514';
@@ -679,9 +709,8 @@ BEGIN
         SELECT 1
         FROM public.items AS aged
         JOIN public.markdown_steps AS step ON step.id = NEW.step_id
-        CROSS JOIN public.mall AS mall_clock
         WHERE aged.id = NEW.item_id
-          AND aged.intake_on + step.days_on_floor > (clock_timestamp() AT TIME ZONE mall_clock.time_zone)::date
+          AND aged.intake_on + step.days_on_floor > public.stall_business_date()
     ) THEN
         RAISE EXCEPTION 'a markdown waits for its day'
             USING ERRCODE = '23514';
@@ -2431,10 +2460,9 @@ BEGIN
             AND EXISTS (
                 SELECT 1
                 FROM public.items AS aged
-                CROSS JOIN public.mall AS mall_clock
                 WHERE aged.id = NEW.item_id
                   AND aged.expires_on IS NOT NULL
-                  AND aged.expires_on < (clock_timestamp() AT TIME ZONE mall_clock.time_zone)::date
+                  AND aged.expires_on < public.stall_business_date()
                   AND aged.quantity > 0
                   AND NOT EXISTS (
                       SELECT 1 FROM public.item_dispositions AS disposition
@@ -3850,7 +3878,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.item_price_events (item_id, step_id, prior_minor, price_minor, applied_on)
-    VALUES (piece, step, current_price, proposed, (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall AS mall));
+    VALUES (piece, step, current_price, proposed, public.stall_business_date());
 
     UPDATE public.markdown_proposals
     SET status = 'confirmed'
@@ -4274,7 +4302,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     IF NEW.placement = 'booth' AND (TG_OP = 'INSERT' OR OLD.placement IS DISTINCT FROM 'booth') THEN
-        today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+        today := public.stall_business_date();
         IF NOT EXISTS (
             SELECT 1
             FROM public.booth_assignments AS assignment
@@ -5085,7 +5113,7 @@ DECLARE
     units bigint;
 BEGIN
     SELECT * INTO open FROM public.stall_vendor_balances(target);
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date INTO today FROM public.mall;
+    today := public.stall_business_date();
     IF open.rent_minor > 0 THEN
         reason := 'rent';
         sentence := 'They owe ' || public.stall_money_text(open.rent_minor) || ' in rent.';
@@ -6605,7 +6633,7 @@ CREATE FUNCTION public.stall_rent_charge_date(target_assignment uuid, period_sta
         ELSE GREATEST(period_start, stay.starts_on)
     END
     FROM public.booth_assignments AS stay
-    CROSS JOIN (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date AS day FROM public.mall) AS today
+    CROSS JOIN (SELECT public.stall_business_date() AS day) AS today
     WHERE stay.id = target_assignment
 $$;
 
@@ -6619,7 +6647,7 @@ DECLARE
     today date;
     on_date date;
 BEGIN
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date INTO today FROM public.mall;
+    today := public.stall_business_date();
     IF period_start IS NULL OR period_start > today THEN
         RAISE EXCEPTION 'That month has not started yet.'
             USING ERRCODE = '23514';
@@ -6646,7 +6674,7 @@ RETURNS TABLE(
     SET search_path TO 'pg_catalog'
     AS $$
     WITH today AS (
-        SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date AS day, mall.booth_rentals_enabled AS renting
+        SELECT public.stall_business_date() AS day, mall.booth_rentals_enabled AS renting
         FROM public.mall
     ), stays AS (
         SELECT stay.*, period.start::date AS period_start
@@ -7055,9 +7083,7 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO mall_day
-    FROM public.mall;
+    mall_day := public.stall_business_date();
 
     SELECT items.vendor_id INTO vendor
     FROM public.items AS items
@@ -8938,9 +8964,7 @@ BEGIN
         RETURN '';
     END IF;
 
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO mall_day
-    FROM public.mall;
+    mall_day := public.stall_business_date();
 
     FOR row_offer, row_name, row_kind, row_threshold, row_deal IN
         SELECT offer.id, offer.name, offer.kind, offer.threshold_qty, offer.deal_minor
@@ -9902,9 +9926,8 @@ CREATE VIEW public.stall_vendor_expiring WITH (security_barrier='true') AS
     item.code,
     item.description,
     item.expires_on
-   FROM (public.items item
-     CROSS JOIN public.mall mall)
-  WHERE ((item.vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid) AND (item.quantity > 0) AND (item.expires_on IS NOT NULL) AND (item.expires_on <= (((clock_timestamp() AT TIME ZONE mall.time_zone))::date + 14)));
+   FROM public.items item
+  WHERE ((item.vendor_id = (NULLIF(current_setting('stall.vendor_id'::text, true), ''::text))::uuid) AND (item.quantity > 0) AND (item.expires_on IS NOT NULL) AND (item.expires_on <= public.stall_expiring_soon_until()));
 
 CREATE VIEW public.stall_vendor_items WITH (security_barrier='true') AS
  SELECT id,
@@ -12083,9 +12106,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date
-    INTO business
-    FROM public.mall AS mall;
+    business := public.stall_business_date();
 
     SELECT count(*)::integer INTO waiting_count
     FROM public.register_snaps AS snap
@@ -14397,7 +14418,7 @@ BEGIN
         step,
         current_price,
         proposed,
-        (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall AS mall)
+        public.stall_business_date()
     );
 
     UPDATE public.markdown_proposals
@@ -14730,16 +14751,15 @@ RETURNS TABLE(code text, description text, vendor text, expires_on date, days_le
            item.description,
            COALESCE(vendor.name, vendor.code, ''),
            item.expires_on,
-           (item.expires_on - (clock_timestamp() AT TIME ZONE mall.time_zone)::date)::integer,
+           (item.expires_on - public.stall_business_date())::integer,
            item.quantity::bigint,
            item.price_minor
     FROM public.items AS item
     LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
-    CROSS JOIN public.mall
     WHERE item.placement = 'consigned'
       AND item.quantity > 0
       AND item.expires_on IS NOT NULL
-      AND item.expires_on <= ((clock_timestamp() AT TIME ZONE mall.time_zone)::date + 14)
+      AND item.expires_on <= public.stall_expiring_soon_until()
       AND NOT EXISTS (SELECT 1 FROM public.item_dispositions AS disposition WHERE disposition.item_id = item.id)
       AND NOT EXISTS (SELECT 1 FROM public.item_buys AS buy WHERE buy.item_id = item.id)
     ORDER BY item.expires_on, lower(item.code), item.code;
@@ -15089,6 +15109,12 @@ REVOKE ALL ON FUNCTION public.stall_money_text(bigint) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.stall_money_text(bigint) TO stall_poster;
 
+REVOKE ALL ON FUNCTION public.stall_business_date() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_business_date() TO stall_poster;
+GRANT EXECUTE ON FUNCTION public.stall_business_date() TO stall_vendor;
+REVOKE ALL ON FUNCTION public.stall_expiring_soon_until() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stall_expiring_soon_until() TO stall_poster;
+GRANT EXECUTE ON FUNCTION public.stall_expiring_soon_until() TO stall_vendor;
 REVOKE ALL ON FUNCTION public.stall_rent_quote(uuid, date) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION public.stall_rent_quote(uuid, date) TO stall_poster;
@@ -15990,7 +16016,7 @@ BEGIN
     END IF;
     -- Exclusive: no sale, payment or Make inactive for this vendor meanwhile.
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
 
     owed_them := public.stall_vendor_open_payable(target_vendor);
     IF owed_them > 0 THEN
@@ -16075,7 +16101,7 @@ BEGIN
     END IF;
     seller := original.vendor_id;
     PERFORM pg_advisory_xact_lock(87401, hashtext(seller::text));
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
 
     SELECT COALESCE(sum(line.debit_minor), 0) INTO took
     FROM public.journal_lines AS line
@@ -16417,7 +16443,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
     SELECT * INTO unpaid FROM public.stall_vendor_unpaid(target_vendor);
     IF unpaid.owed_minor <= 0 THEN
         RAISE EXCEPTION 'The store owes % nothing.', seller
@@ -16465,7 +16491,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
     held := public.stall_vendor_unclaimed(target_vendor);
     IF amount_minor IS NULL OR amount_minor < 1 THEN
         RAISE EXCEPTION 'Enter the amount.'
@@ -16512,7 +16538,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
-    today := (SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date FROM public.mall);
+    today := public.stall_business_date();
     held := public.stall_vendor_unclaimed(target_vendor);
     IF amount_minor IS NULL OR amount_minor < 1 THEN
         RAISE EXCEPTION 'Enter the amount.'
@@ -17168,7 +17194,7 @@ CREATE FUNCTION public.stall_ticket_quote(target_ticket uuid) RETURNS TABLE (
     SET search_path TO 'pg_catalog'
     AS $$
     WITH today AS (
-        SELECT (clock_timestamp() AT TIME ZONE mall.time_zone)::date AS on_date, mall.tax_bps AS rate
+        SELECT public.stall_business_date() AS on_date, mall.tax_bps AS rate
         FROM public.mall
     ),
     priced AS (
