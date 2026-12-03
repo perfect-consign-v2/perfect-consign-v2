@@ -123,7 +123,7 @@ final class AdminTenantWipeTest extends TestCase
     {
         require_once $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php';
         $provisioner = new \TenantProvisioner($pdo, $root . DIRECTORY_SEPARATOR . 'sql');
-        $schema = $provisioner->provision($slug, 'Wipe Backup Probe');
+        $schema = $provisioner->provision($slug, 'Wipe Backup Probe', 'America/Los_Angeles');
 
         return new TenantRecord(
             $this->tenantId($pdo, $slug),

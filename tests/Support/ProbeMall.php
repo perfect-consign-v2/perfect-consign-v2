@@ -65,7 +65,7 @@ final class ProbeMall
         // platform-after is empty on the two-installer baseline (roles are in 000).
         $migrator->migratePlatformAfter();
         if (!self::exists()) {
-            self::run($root, 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php', [self::SLUG, self::DISPLAY_NAME]);
+            self::run($root, 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php', [self::SLUG, self::DISPLAY_NAME, 'America/Los_Angeles']);
         } else {
             self::current($root, $migrator);
             self::admin()->prepare('UPDATE platform.tenants SET display_name = ? WHERE slug = ?')->execute([
@@ -272,7 +272,7 @@ final class ProbeMall
         $pdo = self::admin();
         self::clearUsedPasswordResets($pdo, self::SLUG);
         \wipeTenant($pdo, self::SLUG, self::SLUG);
-        self::run($root, 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php', [self::SLUG, self::DISPLAY_NAME]);
+        self::run($root, 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php', [self::SLUG, self::DISPLAY_NAME, 'America/Los_Angeles']);
     }
 
     /**

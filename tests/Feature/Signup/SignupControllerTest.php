@@ -315,6 +315,7 @@ final class SignupControllerTest extends TestCase
         return $this->request('POST', '/signup', $changes + [
             'csrf' => 'csrf-token',
             'store_name' => 'Harbor',
+            'time_zone' => 'America/Chicago',
             'email' => 'owner@harbor.test',
             'password' => 'password1',
             'password_confirm' => 'password1',

@@ -66,7 +66,7 @@ final class StoreProvisionJob
         }
         try {
             $statement = $this->pdo->prepare(
-                'SELECT email, store_name, password_hash FROM platform.store_signups
+                'SELECT email, store_name, time_zone, password_hash FROM platform.store_signups
                  WHERE id = ?::uuid AND status = \'provisioning\''
             );
             $statement->execute([$signupId]);
@@ -74,17 +74,20 @@ final class StoreProvisionJob
             if (
                 !is_array($row) || !is_string($row['email'] ?? null)
                 || !is_string($row['store_name'] ?? null) || !is_string($row['password_hash'] ?? null)
+                || !is_string($row['time_zone'] ?? null)
             ) {
                 throw new RuntimeException('the signup is not ready to build');
             }
             $email = $row['email'];
             $name = $row['store_name'];
             $hash = $row['password_hash'];
+            $timeZone = $row['time_zone'];
             $slug = $this->freeSlug($name);
             $owner = SignupSlug::username($email);
             (new TenantProvisioner($this->pdo, $this->sqlDirectory))->provision(
                 $slug,
                 $name,
+                $timeZone,
                 function (string $tenantId) use ($signupId, $slug, $owner, $hash, $email, $name): void {
                     $this->finish($signupId, $tenantId, $slug, $owner, $hash, $email, $name);
                 }

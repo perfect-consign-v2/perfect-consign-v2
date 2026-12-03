@@ -46,7 +46,7 @@ final class DevTenantReset
         $owners = $this->owners($pdo);
         \wipeTenant($pdo, self::SLUG, self::SLUG);
         $provisioner = new \TenantProvisioner($pdo, $this->sqlDirectory());
-        $schema = $provisioner->provision(self::SLUG, 'Dev');
+        $schema = $provisioner->provision(self::SLUG, 'Dev', 'America/Los_Angeles');
         $this->loadSql($pdo, $provisioner, $schema);
         $this->restoreOwners($pdo, $owners);
 

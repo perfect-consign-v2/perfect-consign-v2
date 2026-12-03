@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Signup;
 
 use PDO;
+use PDOException;
 use PerfectConsign\Feature\Admin\AdminAudit;
 use PerfectConsign\Shared\Scalar\RowValue;
 use Psr\Log\LoggerInterface;
@@ -50,6 +51,7 @@ final class StoreSignup
     public function request(
         string $storeName,
         string $email,
+        string $timeZone,
         #[\SensitiveParameter] string $password,
         #[\SensitiveParameter] string $confirm,
         string $clientAddress,
@@ -57,22 +59,30 @@ final class StoreSignup
         string $nonce,
         string $origin,
     ): bool {
-        [$storeName, $email] = SignupInput::checked($storeName, $email, $password, $confirm);
+        [$storeName, $email, $timeZone] = SignupInput::checked($storeName, $email, $timeZone, $password, $confirm);
         if (!$this->mail->ready()) {
             $this->logger->error('signup mailbox is not set up');
             throw new RuntimeException('Store signup cannot send email right now. Try again later.');
         }
         $link = SignupToken::issue();
-        $statement = $this->pdo->prepare('SELECT platform.signup_request(?, ?, ?, ?, ?, ?, ?)');
-        $statement->execute([
-            $email,
-            $storeName,
-            password_hash($password, PASSWORD_DEFAULT),
-            $link['hash'],
-            $clientAddress,
-            $seed,
-            $nonce,
-        ]);
+        $statement = $this->pdo->prepare('SELECT platform.signup_request(?, ?, ?, ?, ?, ?, ?, ?)');
+        try {
+            $statement->execute([
+                $email,
+                $storeName,
+                $timeZone,
+                password_hash($password, PASSWORD_DEFAULT),
+                $link['hash'],
+                $clientAddress,
+                $seed,
+                $nonce,
+            ]);
+        } catch (PDOException $error) {
+            if ((string) $error->getCode() !== '22023') {
+                throw $error;
+            }
+            throw new RuntimeException(SignupInput::refusal($error, 'That store could not be created.'), 0, $error);
+        }
         $outcome = $statement->fetchColumn();
         match ($outcome) {
             'closed' => null,
@@ -86,6 +96,14 @@ final class StoreSignup
         };
 
         return $outcome !== 'closed';
+    }
+
+    /**
+     * @return list<array{zone: string, label: string}>
+     */
+    public function timeZones(): array
+    {
+        return StoreTimeZones::listed($this->pdo);
     }
 
     /**

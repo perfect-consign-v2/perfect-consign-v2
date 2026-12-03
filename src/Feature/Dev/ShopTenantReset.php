@@ -47,7 +47,7 @@ final class ShopTenantReset
         $this->requireTools();
         \wipeTenant($pdo, self::SLUG, self::SLUG);
         $provisioner = new \TenantProvisioner($pdo, $this->sqlDirectory());
-        $schema = $provisioner->provision(self::SLUG, 'Consignment');
+        $schema = $provisioner->provision(self::SLUG, 'Consignment', 'America/Los_Angeles');
         $this->loadSql($pdo, $provisioner, $schema);
         // Plant sign-in before the long demo post so a hung/killed seed still leaves /shop usable.
         $this->restoreOwner($pdo, $this->owner($pdo));

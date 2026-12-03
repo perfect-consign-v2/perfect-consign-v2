@@ -130,6 +130,7 @@ final class SignupPageTest extends TestCase
 
         return [
             'store_name' => $name,
+            'time_zone' => 'America/Chicago',
             'email' => $email,
             'password' => $password,
             'password_confirm' => $password,

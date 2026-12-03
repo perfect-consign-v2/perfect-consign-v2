@@ -15,8 +15,9 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
     loadStallEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
     $slug = $argv[1] ?? '';
     $displayName = $argv[2] ?? '';
-    if ($slug === '' || $displayName === '') {
-        fwrite(STDERR, "usage: php bin/provision-tenant.php <slug> <display name>\n");
+    $timeZone = $argv[3] ?? '';
+    if ($slug === '' || $displayName === '' || $timeZone === '') {
+        fwrite(STDERR, "usage: php bin/provision-tenant.php <slug> <display name> <time zone, e.g. America/Chicago>\n");
         exit(1);
     }
 
@@ -43,7 +44,7 @@ if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__F
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
     try {
-        $schema = (new TenantProvisioner($pdo, dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql'))->provision($slug, $displayName);
+        $schema = (new TenantProvisioner($pdo, dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql'))->provision($slug, $displayName, $timeZone);
     } catch (Throwable $error) {
         fwrite(STDERR, $error->getMessage() . "\n");
         exit(1);

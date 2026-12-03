@@ -13,6 +13,7 @@ use PerfectConsign\Feature\Signup\SignupMail;
 use PerfectConsign\Feature\Signup\SignupSlug;
 use PerfectConsign\Feature\Signup\SignupToken;
 use PerfectConsign\Feature\Signup\StoreSignup;
+use PerfectConsign\Feature\Signup\StoreTimeZones;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Mail\OutboundMail;
 use PerfectConsign\Shared\Mail\PlatformMailbox;
@@ -36,23 +37,52 @@ final class StoreSignupTest extends TestCase
 
     public function testTheInputRulesSayWhatIsWrong(): void
     {
+        $zone = 'America/Chicago';
         $cases = [
-            ['', 'owner@harbor.test', 'password1', 'password1', 'Enter a store name.'],
-            [str_repeat('H', 121), 'owner@harbor.test', 'password1', 'password1', 'Enter a store name.'],
-            ['Harbor', 'not-an-email', 'password1', 'password1', 'Enter a valid email address.'],
-            ['Harbor', str_repeat('a', 190) . '@harbor.test', 'password1', 'password1', 'Enter a valid email address.'],
-            ['Harbor', 'owner@harbor.test', 'short', 'short', 'Password must be at least 8 characters.'],
-            ['Harbor', 'owner@harbor.test', 'password1', 'password2', 'Password confirmation does not match.'],
+            ['', 'owner@harbor.test', $zone, 'password1', 'password1', 'Enter a store name.'],
+            [str_repeat('H', 121), 'owner@harbor.test', $zone, 'password1', 'password1', 'Enter a store name.'],
+            ['Harbor', 'not-an-email', $zone, 'password1', 'password1', 'Enter a valid email address.'],
+            ['Harbor', str_repeat('a', 190) . '@harbor.test', $zone, 'password1', 'password1', 'Enter a valid email address.'],
+            ['Harbor', 'owner@harbor.test', '', 'password1', 'password1', 'Choose the store\'s time zone.'],
+            ['Harbor', 'owner@harbor.test', $zone, 'short', 'short', 'Password must be at least 8 characters.'],
+            ['Harbor', 'owner@harbor.test', $zone, 'password1', 'password2', 'Password confirmation does not match.'],
         ];
-        foreach ($cases as [$name, $email, $password, $confirm, $message]) {
+        foreach ($cases as [$name, $email, $timeZone, $password, $confirm, $message]) {
             try {
-                SignupInput::checked($name, $email, $password, $confirm);
+                SignupInput::checked($name, $email, $timeZone, $password, $confirm);
                 self::fail($message);
             } catch (RuntimeException $error) {
                 self::assertSame($message, $error->getMessage());
             }
         }
-        self::assertSame(['Harbor', 'owner@harbor.test'], SignupInput::checked(' Harbor ', ' Owner@Harbor.TEST ', 'password1', 'password1'));
+        self::assertSame(
+            ['Harbor', 'owner@harbor.test', $zone],
+            SignupInput::checked(' Harbor ', ' Owner@Harbor.TEST ', $zone, 'password1', 'password1'),
+        );
+    }
+
+    public function testTheTimeZonesComeFromTheDatabaseInItsOrder(): void
+    {
+        $rows = [['zone' => 'America/New_York', 'label' => 'Eastern'], ['zone' => 'America/Chicago', 'label' => 'Central']];
+        $listed = $this->createStub(PDOStatement::class);
+        $listed->method('fetchAll')->willReturn($rows);
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('query')->willReturn($listed);
+        self::assertSame($rows, StoreTimeZones::listed($pdo));
+        self::assertSame($rows, (new StoreSignup($pdo, $this->mail(), $this->audit($pdo), new NullLogger()))->timeZones());
+        self::assertSame($rows, (new SignupAdmin($pdo, $this->mail(), $this->audit($pdo)))->timeZones());
+
+        $broken = $this->createStub(PDO::class);
+        $broken->method('query')->willReturn(false);
+        $this->refused('the store time zones could not be read', static fn () => StoreTimeZones::listed($broken));
+    }
+
+    public function testARefusalIsTheDatabaseSentenceOrTheFallback(): void
+    {
+        $zone = $this->refusal('22023', 'Choose the store\'s time zone.');
+        self::assertSame('Choose the store\'s time zone.', SignupInput::refusal($zone, 'fallback'));
+        self::assertSame('fallback', SignupInput::refusal($this->refusal('22023', 'a signup needs the client address'), 'fallback'));
+        self::assertSame('fallback', SignupInput::refusal($this->refusal('42501', 'Only an operator.'), 'fallback'));
     }
 
     public function testALinkTokenIsRandomAndOnlyItsHashIsKept(): void
@@ -125,11 +155,11 @@ final class StoreSignupTest extends TestCase
     {
         $taken = $this->database(throws: $this->refusal('23505', 'That email already signs in to a store.'));
         $operator = new SignupAdmin($taken, $this->mail(), $this->audit($taken));
-        $this->refused('That email already signs in to a store.', fn () => $operator->create('Harbor', 'owner@harbor.test', 'password1', 'password1', self::ADMIN));
+        $this->refused('That email already signs in to a store.', fn () => $operator->create('Harbor', 'owner@harbor.test', 'America/Chicago', 'password1', 'password1', self::ADMIN));
 
         $odd = $this->database(throws: $this->refusal('42501', 'permission denied for function signup_admin_create'));
         $this->refused('That store could not be queued.', fn () => (new SignupAdmin($odd, $this->mail(), $this->audit($odd)))
-            ->create('Harbor', 'owner@harbor.test', 'password1', 'password1', self::ADMIN));
+            ->create('Harbor', 'owner@harbor.test', 'America/Chicago', 'password1', 'password1', self::ADMIN));
 
         $lower = $this->database(throws: $this->refusal('23514', 'new row violates check constraint "store_signups_email_chk"'));
         $this->refused('That signup was not found.', fn () => (new SignupAdmin($lower, $this->mail(), $this->audit($lower)))
@@ -139,7 +169,7 @@ final class StoreSignupTest extends TestCase
 
         $queued = $this->database(column: '01900000-0000-7000-8000-0000000000cc');
         self::assertSame('owner@harbor.test', (new SignupAdmin($queued, $this->mail(), $this->audit($queued)))
-            ->create('Harbor', ' Owner@Harbor.test', 'password1', 'password1', self::ADMIN));
+            ->create('Harbor', ' Owner@Harbor.test', 'America/Chicago', 'password1', 'password1', self::ADMIN));
     }
 
     public function testAnOperatorActionOnAMissingSignupIsRefused(): void

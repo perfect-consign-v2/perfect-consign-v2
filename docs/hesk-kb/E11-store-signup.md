@@ -1,8 +1,8 @@
 ---
 title: Self-serve store signup
 category: Platform notes
-hesk: published 2026-11-29
-as_of: 2026-11-28
+hesk: pending
+as_of: 2026-12-03
 ---
 
 # Self-serve store signup
@@ -22,7 +22,7 @@ When Admin → Signups has "Allow public store signup" on. An operator can also 
 ## What the books / screens do
 
 - Root shows Create your store only when public signup is on.
-- `/signup` asks for the store name, email, and password. A rejected form keeps the store name and email filled, leaves the password boxes empty, and shows the error in red. The password is kept exactly as typed, spaces included. Create store stays grey until the browser finishes its check (a second or two). Without JavaScript the page asks to turn it on.
+- `/signup` asks for the store name, email, time zone, and password. The time zone is a required list (Eastern, Central, Mountain, Arizona, Pacific, Alaska, Hawaii), and the store's dates run on that zone from the start. An operator's Create store asks the same. A rejected form keeps the store name and email filled, leaves the password boxes empty, and shows the error in red. The password is kept exactly as typed, spaces included. Create store stays grey until the browser finishes its check (a second or two). Without JavaScript the page asks to turn it on.
 - After Create store the page always says "Check your email for a link to finish setting up your store." A new email gets the link. An email that already has a store gets a note with the sign-in and forgot-password links instead. Nothing is built yet.
 - The link shows a Set up my store button. Opening the link alone changes nothing.
 - After the button, the page says the store is being set up and checks again by itself every five seconds. The worker builds the store, then emails "Your store is ready" with a sign-in link that fills in the email. The link page then goes to sign in.
@@ -33,6 +33,7 @@ When Admin → Signups has "Allow public store signup" on. An operator can also 
 ## What is refused
 
 - Public signup when the switch is off.
+- A form with no time zone, or one not on the list: "Choose the store's time zone."
 - A link that ran out (24 hours), was replaced by a newer request, or was discarded: "That link is invalid or expired. Start again at Create your store."
 - A form whose browser check is missing or already used: "Your browser did not finish its check. Try again."
 - More than five requests from one address in an hour: "Too many signup attempts. Try again later."

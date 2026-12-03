@@ -305,11 +305,13 @@ final class AdminSurfaceCoverageTest extends TestCase
             $this->stores($this->request('GET', '/admin/tenants/create', []))->form();
         });
         self::assertStringContainsString('Create store', $form);
+        self::assertStringContainsString('<option value="America/Chicago">Central</option>', $form);
         self::assertStringNotContainsString('role="alert"', $form);
 
         $failed = $this->shown(function (): void {
             $this->stores($this->request('POST', '/admin/tenants/create', [
                 'store_name' => '',
+                'time_zone' => 'America/Chicago',
                 'email' => 'owner@example.test',
                 'password' => 'password1',
                 'password_confirm' => 'password1',
@@ -518,8 +520,12 @@ final class AdminSurfaceCoverageTest extends TestCase
 
     private function stores(Request $request): AdminTenantCreateController
     {
+        $zones = $this->createStub(PDOStatement::class);
+        $zones->method('fetchAll')->willReturn([['zone' => 'America/Chicago', 'label' => 'Central']]);
+        $signupPdo = $this->createStub(PDO::class);
+        $signupPdo->method('query')->willReturn($zones);
         $signups = new SignupAdmin(
-            $this->createStub(PDO::class),
+            $signupPdo,
             $this->signupMail(),
             QuietAudit::admin($this->createStub(PDO::class), new Request('GET', '/', [], [])),
         );

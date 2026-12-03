@@ -85,7 +85,7 @@ BEGIN
     WHILE NOT platform.signup_proof_ok(challenge.seed, nonce::text, challenge.bits) LOOP
         nonce := nonce + 1;
     END LOOP;
-    RETURN platform.signup_request(p_email, p_name, 'proof-hash', p_token, p_address, challenge.seed, nonce::text);
+    RETURN platform.signup_request(p_email, p_name, 'America/Chicago', 'proof-hash', p_token, p_address, challenge.seed, nonce::text);
 END;
 $fn$;
 
@@ -117,10 +117,10 @@ BEGIN
     -- A challenge works once.
     SELECT * INTO challenge FROM platform.signup_challenge('198.51.100.11');
     UPDATE platform.signup_challenges SET spent_at = clock_timestamp() WHERE seed = challenge.seed;
-    IF platform.signup_request('spent@example.test', 'Spent', 'h', repeat('2', 64), '198.51.100.11', challenge.seed, '0') <> 'challenge' THEN
+    IF platform.signup_request('spent@example.test', 'Spent', 'America/Chicago', 'h', repeat('2', 64), '198.51.100.11', challenge.seed, '0') <> 'challenge' THEN
         RAISE EXCEPTION 'a spent challenge was accepted';
     END IF;
-    IF platform.signup_request('spent@example.test', 'Spent', 'h', repeat('2', 64), '198.51.100.11', repeat('f', 32), '0') <> 'challenge' THEN
+    IF platform.signup_request('spent@example.test', 'Spent', 'America/Chicago', 'h', repeat('2', 64), '198.51.100.11', repeat('f', 32), '0') <> 'challenge' THEN
         RAISE EXCEPTION 'an unknown challenge was accepted';
     END IF;
 
@@ -176,7 +176,7 @@ BEGIN
     UPDATE platform.signup_rules SET pending_cap_per_hour = 200;
 
     UPDATE platform.settings SET value = 'false'::jsonb WHERE key = 'store_signup_enabled';
-    IF platform.signup_request('off@example.test', 'Off', 'h', repeat('8', 64), '198.51.100.41', repeat('0', 32), '0') <> 'closed' THEN
+    IF platform.signup_request('off@example.test', 'Off', 'America/Chicago', 'h', repeat('8', 64), '198.51.100.41', repeat('0', 32), '0') <> 'closed' THEN
         RAISE EXCEPTION 'a request while signup is off was not refused';
     END IF;
     UPDATE platform.settings SET value = 'true'::jsonb WHERE key = 'store_signup_enabled';
@@ -327,16 +327,16 @@ BEGIN
             NULL;
     END;
     BEGIN
-        INSERT INTO platform.store_signups (email, store_name, password_hash, token_hash, client_address, status, expires_at)
-        VALUES ('busy2@example.test', 'Twice', 'h', repeat('c', 64), '198.51.100.70', 'pending', clock_timestamp() + interval '1 hour');
+        INSERT INTO platform.store_signups (email, store_name, time_zone, password_hash, token_hash, client_address, status, expires_at)
+        VALUES ('busy2@example.test', 'Twice', 'America/Chicago', 'h', repeat('c', 64), '198.51.100.70', 'pending', clock_timestamp() + interval '1 hour');
         RAISE EXCEPTION 'a second open signup for one email was accepted';
     EXCEPTION
         WHEN unique_violation THEN
             NULL;
     END;
     BEGIN
-        INSERT INTO platform.store_signups (email, store_name, password_hash, token_hash, client_address, status, expires_at)
-        VALUES ('Upper@Example.test', 'Upper', 'h', repeat('d', 64), '198.51.100.70', 'pending', clock_timestamp() + interval '1 hour');
+        INSERT INTO platform.store_signups (email, store_name, time_zone, password_hash, token_hash, client_address, status, expires_at)
+        VALUES ('Upper@Example.test', 'Upper', 'America/Chicago', 'h', repeat('d', 64), '198.51.100.70', 'pending', clock_timestamp() + interval '1 hour');
         RAISE EXCEPTION 'an email that is not lowercase was stored';
     EXCEPTION
         WHEN check_violation THEN
@@ -355,7 +355,16 @@ BEGIN
     INSERT INTO platform.admins (id, email, password_hash)
     VALUES ('01900000-0000-7000-8000-00000000f0b1', 'proof-signup-operator@example.test', 'hash')
     RETURNING id INTO operator;
-    created := platform.signup_admin_create(' Made@Example.test ', 'Made Store', 'hash', repeat('b', 64), operator);
+    BEGIN
+        PERFORM platform.signup_admin_create('zone@example.test', 'Zone', 'Mars/Olympus', 'hash', repeat('e', 64), operator);
+        RAISE EXCEPTION 'a store was set up without a time zone it can use';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM <> 'Choose the store''s time zone.' THEN
+                RAISE;
+            END IF;
+    END;
+    created := platform.signup_admin_create(' Made@Example.test ', 'Made Store', 'America/Chicago', 'hash', repeat('b', 64), operator);
     IF (SELECT status FROM platform.store_signups WHERE id = created) <> 'verified'
         OR (SELECT admin_id FROM platform.store_signups WHERE id = created) <> operator
         OR (SELECT client_address FROM platform.store_signups WHERE id = created) IS NOT NULL THEN
@@ -365,7 +374,7 @@ BEGIN
         RAISE EXCEPTION 'an operator store did not file its build job';
     END IF;
     BEGIN
-        PERFORM platform.signup_admin_create('taken@example.test', 'Squat', 'hash', repeat('f', 63) || '0', operator);
+        PERFORM platform.signup_admin_create('taken@example.test', 'Squat', 'America/Chicago', 'hash', repeat('f', 63) || '0', operator);
         RAISE EXCEPTION 'an operator store was made for a known email';
     EXCEPTION
         WHEN unique_violation THEN
@@ -374,7 +383,7 @@ BEGIN
             END IF;
     END;
     BEGIN
-        PERFORM platform.signup_admin_create('made@example.test', 'Twice', 'hash', repeat('f', 62) || '00', operator);
+        PERFORM platform.signup_admin_create('made@example.test', 'Twice', 'America/Chicago', 'hash', repeat('f', 62) || '00', operator);
         RAISE EXCEPTION 'a second operator store was made for one email';
     EXCEPTION
         WHEN unique_violation THEN
@@ -383,7 +392,7 @@ BEGIN
             END IF;
     END;
     BEGIN
-        PERFORM platform.signup_admin_create('nobody@example.test', 'Nobody', 'hash', repeat('f', 61) || '000', gen_random_uuid());
+        PERFORM platform.signup_admin_create('nobody@example.test', 'Nobody', 'America/Chicago', 'hash', repeat('f', 61) || '000', gen_random_uuid());
         RAISE EXCEPTION 'a store was made without an operator';
     EXCEPTION
         WHEN insufficient_privilege THEN
@@ -430,8 +439,8 @@ BEGIN
         'SELECT token_hash FROM platform.store_signups',
         'SELECT seed FROM platform.signup_challenges',
         'SELECT 1 FROM platform.signup_attempts',
-        $q$INSERT INTO platform.store_signups (email, store_name, password_hash, token_hash, client_address, status, expires_at)
-           VALUES ('web@example.test', 'Web', 'h', repeat('9', 64), '198.51.100.80', 'pending', clock_timestamp())$q$,
+        $q$INSERT INTO platform.store_signups (email, store_name, time_zone, password_hash, token_hash, client_address, status, expires_at)
+           VALUES ('web@example.test', 'Web', 'America/Chicago', 'h', repeat('9', 64), '198.51.100.80', 'pending', clock_timestamp())$q$,
         $q$UPDATE platform.store_signups SET status = 'verified'$q$,
         'DELETE FROM platform.store_signups',
         'UPDATE platform.signup_rules SET proof_bits = 8',

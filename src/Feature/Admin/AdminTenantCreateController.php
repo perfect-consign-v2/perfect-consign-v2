@@ -24,6 +24,8 @@ final class AdminTenantCreateController
             'error' => null,
             'storeName' => '',
             'email' => '',
+            'timeZone' => '',
+            'timeZones' => $this->signups->timeZones(),
         ]);
     }
 
@@ -35,10 +37,12 @@ final class AdminTenantCreateController
         $request = $this->app->request();
         $storeName = $request->field('store_name');
         $email = $request->field('email');
+        $timeZone = $request->field('time_zone');
         try {
             $owner = $this->signups->create(
                 $storeName,
                 $email,
+                $timeZone,
                 $request->raw('password'),
                 $request->raw('password_confirm'),
                 $admin,
@@ -49,6 +53,8 @@ final class AdminTenantCreateController
                 'error' => $error->getMessage(),
                 'storeName' => $storeName,
                 'email' => $email,
+                'timeZone' => $timeZone,
+                'timeZones' => $this->signups->timeZones(),
             ]);
 
             return;

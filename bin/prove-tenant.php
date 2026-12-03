@@ -89,7 +89,7 @@ final class TenantProof
         if ($existing->fetchColumn() !== false) {
             return;
         }
-        $this->provisioner->provision('mall', 'Mall');
+        $this->provisioner->provision('mall', 'Mall', 'America/Los_Angeles');
     }
 
     private function createRoles(): void

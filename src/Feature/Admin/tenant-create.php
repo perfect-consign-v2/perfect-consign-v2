@@ -9,6 +9,10 @@ use PerfectConsign\Shared\Http\View;
 /** @var string|null $error */
 /** @var string $storeName */
 /** @var string $email */
+/** @var string $timeZone */
+/** @var list<array{zone: string, label: string}> $timeZones */
+$timeZone = is_string($timeZone ?? null) ? $timeZone : '';
+$timeZones = is_array($timeZones ?? null) ? $timeZones : [];
 ?>
 <div class="page-head">
     <div class="titles">
@@ -29,6 +33,15 @@ use PerfectConsign\Shared\Http\View;
         <div class="field">
             <label for="email">Owner email</label>
             <input class="input" id="email" name="email" type="email" required maxlength="200" value="<?= View::text($email) ?>">
+        </div>
+        <div class="field">
+            <label for="time_zone">Time zone</label>
+            <select class="input" id="time_zone" name="time_zone" required>
+                <option value=""<?= $timeZone === '' ? ' selected' : '' ?>>Choose the store's time zone</option>
+                <?php foreach ($timeZones as $choice): ?>
+                    <option value="<?= View::text($choice['zone']) ?>"<?= $timeZone === $choice['zone'] ? ' selected' : '' ?>><?= View::text($choice['label']) ?></option>
+                <?php endforeach; ?>
+            </select>
         </div>
         <div class="field">
             <label for="password">Password</label>

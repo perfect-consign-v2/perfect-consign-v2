@@ -48,7 +48,7 @@ fwrite(STDOUT, "removing mall\n");
 wipeTenant($pdo, 'mall', 'mall');
 
 $provisioner = new TenantProvisioner($pdo, dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql');
-$schema = $provisioner->provision('mall', 'Mall');
+$schema = $provisioner->provision('mall', 'Mall', 'America/Los_Angeles');
 fwrite(STDOUT, $schema . "\n");
 
 $mallSqlPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql' . DIRECTORY_SEPARATOR . 'mall_tenant.sql';

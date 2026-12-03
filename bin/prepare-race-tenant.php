@@ -39,5 +39,5 @@ $pdo = new PDO(
 $slug = 'race';
 wipeTenant($pdo, $slug, 'race');
 $provisioner = new TenantProvisioner($pdo, dirname(__DIR__) . DIRECTORY_SEPARATOR . 'sql');
-$schema = $provisioner->provision($slug, 'Race');
+$schema = $provisioner->provision($slug, 'Race', 'America/Los_Angeles');
 fwrite(STDOUT, $schema . "\n");

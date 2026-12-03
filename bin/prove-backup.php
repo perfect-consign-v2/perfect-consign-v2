@@ -36,7 +36,7 @@ final class BackupProof
         $archive = null;
         try {
             $this->removeFixture(null);
-            $schema = $this->provisioner->provision(self::SLUG, 'Backup Proof');
+            $schema = $this->provisioner->provision(self::SLUG, 'Backup Proof', 'America/Los_Angeles');
             $role = $this->provisioner->roleName(self::SLUG, $schema);
             $this->owner();
             $this->sale($schema);

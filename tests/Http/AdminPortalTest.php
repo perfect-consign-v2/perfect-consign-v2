@@ -240,7 +240,7 @@ final class AdminPortalTest extends TestCase
         }
         require_once $root . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'provision-tenant.php';
         $provisioner = new \TenantProvisioner($pdo, $root . DIRECTORY_SEPARATOR . 'sql');
-        $schema = $provisioner->provision($slug, 'Admin Test');
+        $schema = $provisioner->provision($slug, 'Admin Test', 'America/Los_Angeles');
         $hash = (new PasswordChoice())->hash('owner-pass-1');
         $owner = $pdo->prepare(
             'INSERT INTO platform.owners (id, tenant_id, username, password_hash, email)

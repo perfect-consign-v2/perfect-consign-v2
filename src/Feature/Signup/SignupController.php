@@ -40,6 +40,7 @@ final class SignupController
             $open = $this->signup->request(
                 $request->field('store_name'),
                 $request->field('email'),
+                $request->field('time_zone'),
                 $request->raw('password'),
                 $request->raw('password_confirm'),
                 $request->limitAddress(),
@@ -121,6 +122,8 @@ final class SignupController
             'proof' => $this->signup->challenge($request->limitAddress()),
             'storeName' => $posted?->field('store_name') ?? '',
             'email' => $posted?->field('email') ?? '',
+            'timeZone' => $posted?->field('time_zone') ?? '',
+            'timeZones' => $this->signup->timeZones(),
         ]);
     }
 

@@ -10,8 +10,12 @@ use PerfectConsign\Shared\Http\View;
 /** @var array{seed: string, bits: int} $proof */
 /** @var string $storeName */
 /** @var string $email */
+/** @var string $timeZone */
+/** @var list<array{zone: string, label: string}> $timeZones */
 $storeName = is_string($storeName ?? null) ? $storeName : '';
 $email = is_string($email ?? null) ? $email : '';
+$timeZone = is_string($timeZone ?? null) ? $timeZone : '';
+$timeZones = is_array($timeZones ?? null) ? $timeZones : [];
 ?>
 <div class="login-wrap">
     <div class="panel">
@@ -50,6 +54,15 @@ $email = is_string($email ?? null) ? $email : '';
                         <div class="field">
                             <label for="email">Owner email</label>
                             <input class="input" id="email" name="email" type="email" required maxlength="200" autocomplete="username" value="<?= View::text($email) ?>">
+                        </div>
+                        <div class="field">
+                            <label for="time_zone">Time zone</label>
+                            <select class="input" id="time_zone" name="time_zone" required>
+                                <option value=""<?= $timeZone === '' ? ' selected' : '' ?>>Choose the store's time zone</option>
+                                <?php foreach ($timeZones as $choice): ?>
+                                    <option value="<?= View::text($choice['zone']) ?>"<?= $timeZone === $choice['zone'] ? ' selected' : '' ?>><?= View::text($choice['label']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="field">
                             <label for="password">Password</label>

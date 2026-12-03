@@ -90,6 +90,7 @@ final class AdminBackupCoverageTest extends WebTestCase
             self::assertStringContainsString('Tenants', $signedIn->body);
             $created = $client->post(AdminDoor::path('/tenants/create'), [
                 'store_name' => $slug,
+                'time_zone' => 'America/Chicago',
                 'email' => $slug . '@example.test',
                 'password' => 'store-pass-1',
                 'password_confirm' => 'store-pass-1',

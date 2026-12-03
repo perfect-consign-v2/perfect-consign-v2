@@ -28,26 +28,42 @@ final class SignupAdmin
     }
 
     /**
+     * @return list<array{zone: string, label: string}>
+     */
+    public function timeZones(): array
+    {
+        return StoreTimeZones::listed($this->pdo);
+    }
+
+    /**
      * @param array{id: string, email: string} $admin
      */
-    public function create(string $storeName, string $email, #[\SensitiveParameter] string $password, #[\SensitiveParameter] string $confirm, array $admin): string
-    {
-        [$storeName, $email] = SignupInput::checked($storeName, $email, $password, $confirm);
-        $statement = $this->pdo->prepare('SELECT platform.signup_admin_create(?, ?, ?, ?, ?::uuid)');
+    public function create(
+        string $storeName,
+        string $email,
+        string $timeZone,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $confirm,
+        array $admin,
+    ): string {
+        [$storeName, $email, $timeZone] = SignupInput::checked($storeName, $email, $timeZone, $password, $confirm);
+        $statement = $this->pdo->prepare('SELECT platform.signup_admin_create(?, ?, ?, ?, ?, ?::uuid)');
         try {
             $statement->execute([
                 $email,
                 $storeName,
+                $timeZone,
                 password_hash($password, PASSWORD_DEFAULT),
                 SignupToken::issue()['hash'],
                 $admin['id'],
             ]);
         } catch (PDOException $error) {
-            throw new RuntimeException(self::refusal($error, 'That store could not be queued.'), 0, $error);
+            throw new RuntimeException(SignupInput::refusal($error, 'That store could not be queued.'), 0, $error);
         }
         $this->audit->record($admin['id'], $admin['email'], 'store.admin_create', 'ok', null, null, [
             'display_name' => $storeName,
             'owner_email' => $email,
+            'time_zone' => $timeZone,
         ]);
 
         return $email;
@@ -63,7 +79,7 @@ final class SignupAdmin
         try {
             $statement->execute([$signupId, $link['hash']]);
         } catch (PDOException $error) {
-            throw new RuntimeException(self::refusal($error, 'That signup was not found.'), 0, $error);
+            throw new RuntimeException(SignupInput::refusal($error, 'That signup was not found.'), 0, $error);
         }
         $email = $statement->fetchColumn();
         if (!is_string($email)) {
@@ -88,7 +104,7 @@ final class SignupAdmin
         try {
             $statement->execute([$signupId]);
         } catch (PDOException $error) {
-            throw new RuntimeException(self::refusal($error, 'That signup was not found.'), 0, $error);
+            throw new RuntimeException(SignupInput::refusal($error, 'That signup was not found.'), 0, $error);
         }
         $email = $statement->fetchColumn();
         if (!is_string($email)) {
@@ -186,20 +202,5 @@ final class SignupAdmin
         }
 
         return $rows;
-    }
-
-    /** The plain sentence a signup function raised, or the fallback. */
-    private static function refusal(PDOException $error, string $fallback): string
-    {
-        $state = (string) $error->getCode();
-        if ($state !== '23505' && $state !== '23514') {
-            return $fallback;
-        }
-        $message = $error->errorInfo[2] ?? '';
-        if (!is_string($message) || preg_match('/ERROR:\s+([A-Z][^\n]*\.)/', $message, $match) !== 1) {
-            return $fallback;
-        }
-
-        return $match[1];
     }
 }

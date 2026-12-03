@@ -133,11 +133,11 @@ final class StoreSignupFlowTest extends TestCase
         $signup = $this->signup();
         $this->refused(
             'Your browser did not finish its check. Try again.',
-            fn () => $signup->request('Shop', $this->email('bad'), 'password1', 'password1', '198.51.100.90', str_repeat('0', 32), '0', self::ORIGIN)
+            fn () => $signup->request('Shop', $this->email('bad'), 'America/Chicago', 'password1', 'password1', '198.51.100.90', str_repeat('0', 32), '0', self::ORIGIN)
         );
         $this->refused(
             'Enter a store name.',
-            fn () => $signup->request(' ', $this->email('bad'), 'password1', 'password1', '198.51.100.90', '', '', self::ORIGIN)
+            fn () => $signup->request(' ', $this->email('bad'), 'America/Chicago', 'password1', 'password1', '198.51.100.90', '', '', self::ORIGIN)
         );
         for ($i = 0; $i < 5; $i++) {
             $this->ask($signup, $this->email('many' . $i), 'Many', '198.51.100.91');
@@ -154,7 +154,7 @@ final class StoreSignupFlowTest extends TestCase
         $this->pdo->exec('RESET ROLE');
         $this->pdo->exec("UPDATE platform.settings SET value = 'false'::jsonb WHERE key = 'store_signup_enabled'");
         $this->asWeb();
-        self::assertFalse($signup->request('Shop', $this->email('off'), 'password1', 'password1', '198.51.100.92', '', '', self::ORIGIN));
+        self::assertFalse($signup->request('Shop', $this->email('off'), 'America/Chicago', 'password1', 'password1', '198.51.100.92', '', '', self::ORIGIN));
     }
 
     public function testAnOperatorQueuesResendsAndDiscards(): void
@@ -170,10 +170,10 @@ final class StoreSignupFlowTest extends TestCase
         $this->asWeb();
         $signups = $this->operator();
         $made = $this->email('made');
-        self::assertSame($made, $signups->create('Made ' . $this->run, ' ' . strtoupper($made) . ' ', 'password1', 'password1', $admin));
+        self::assertSame($made, $signups->create('Made ' . $this->run, ' ' . strtoupper($made) . ' ', 'America/Chicago', 'password1', 'password1', $admin));
         $this->refused(
             'A store for that email is already being set up.',
-            fn () => $signups->create('Twice', $made, 'password1', 'password1', $admin)
+            fn () => $signups->create('Twice', $made, 'America/Chicago', 'password1', 'password1', $admin)
         );
         $waiting = $this->email('waiting');
         $this->ask($this->signup(), $waiting, 'Waiting', '198.51.100.93');
@@ -254,7 +254,7 @@ final class StoreSignupFlowTest extends TestCase
     private function assertSameGrantsAsASuperuserStore(string $slug): void
     {
         $reference = 'ref' . $this->run;
-        (new \PerfectConsign\Schema\TenantProvisioner($this->pdo, dirname(__DIR__, 3) . '/sql'))->provision($reference, 'Reference');
+        (new \PerfectConsign\Schema\TenantProvisioner($this->pdo, dirname(__DIR__, 3) . '/sql'))->provision($reference, 'Reference', 'America/Los_Angeles');
         $grants = function (string $slug): array {
             $statement = $this->pdo->prepare(
                 "SELECT replace(replace(replace(acl::text, 'tenant_owner_' || substr(t.schema_name, 8), 'OWNER'), t.schema_name, 'S'), 'poster_' || substr(t.schema_name, 8), 'P')
@@ -287,7 +287,7 @@ final class StoreSignupFlowTest extends TestCase
             $nonce++;
         }
 
-        return $signup->request($name, $email, 'password1', 'password1', $address, $challenge['seed'], (string) $nonce, self::ORIGIN);
+        return $signup->request($name, $email, 'America/Chicago', 'password1', 'password1', $address, $challenge['seed'], (string) $nonce, self::ORIGIN);
     }
 
     private function signup(): StoreSignup

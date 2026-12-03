@@ -36,13 +36,20 @@ final class TenantProvisioner
      * any step fails. $before runs inside that transaction, just before commit,
      * with the tenant id, schema, and poster role.
      *
+     * The store runs on its own clock from the first moment: $timeZone is set
+     * on the new mall row in the same transaction (the mall_zone trigger refuses
+     * a zone the database does not know).
+     *
      * @param null|\Closure(string, string, string): void $before
      */
-    public function provision(string $slug, string $displayName, ?\Closure $before = null): string
+    public function provision(string $slug, string $displayName, string $timeZone, ?\Closure $before = null): string
     {
         $this->assertSlug($slug);
         if ($displayName !== trim($displayName) || $displayName === '') {
             throw new InvalidArgumentException('a tenant display name is required');
+        }
+        if ($timeZone === '') {
+            throw new InvalidArgumentException('a store time zone is required');
         }
         $this->assertBackupRole();
         $id = $this->newTenantId();
@@ -59,6 +66,8 @@ final class TenantProvisioner
             $this->pdo->exec(sprintf('CREATE SCHEMA %s', $schema));
             $this->pdo->exec(sprintf('REVOKE ALL ON SCHEMA %s FROM PUBLIC', $schema));
             $this->applyLedger($schema, $role);
+            $zone = $this->pdo->prepare(sprintf('UPDATE %s.mall SET time_zone = ?', $schema));
+            $zone->execute([$timeZone]);
             $this->grantApp($role);
             $this->grantBackup($schema, $role);
             $this->seal($schema);

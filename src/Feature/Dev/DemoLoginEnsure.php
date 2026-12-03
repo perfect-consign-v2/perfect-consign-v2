@@ -56,7 +56,7 @@ final class DemoLoginEnsure
         $notes = [];
         if (!$this->tenantExists($pdo, self::MALL_SLUG)) {
             $provisioner = new TenantProvisioner($pdo, $this->sqlDirectory());
-            $schema = $provisioner->provision(self::MALL_SLUG, 'Mall');
+            $schema = $provisioner->provision(self::MALL_SLUG, 'Mall', 'America/Los_Angeles');
             $this->loadMallSql($pdo, $provisioner, $schema);
             $notes[] = 'provisioned mall as ' . $schema;
         }
@@ -79,7 +79,7 @@ final class DemoLoginEnsure
         $notes = [];
         if (!$this->tenantExists($pdo, self::SHOP_SLUG)) {
             $provisioner = new TenantProvisioner($pdo, $this->sqlDirectory());
-            $schema = $provisioner->provision(self::SHOP_SLUG, 'Consignment');
+            $schema = $provisioner->provision(self::SHOP_SLUG, 'Consignment', 'America/Los_Angeles');
             $this->loadShopSql($pdo, $provisioner, $schema);
             $notes[] = 'provisioned shop as ' . $schema;
         }

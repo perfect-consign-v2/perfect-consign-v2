@@ -143,7 +143,7 @@ final class StoreProvisionJobTest extends TestCase
             $statement->method('execute')->willReturn(true);
             $statement->method('fetch')->willReturn(match (true) {
                 str_contains($sql, 'password_hash FROM') => ($script['build'] ?? true)
-                    ? ['email' => 'owner@harbor.test', 'store_name' => 'Harbor', 'password_hash' => 'hash']
+                    ? ['email' => 'owner@harbor.test', 'store_name' => 'Harbor', 'time_zone' => 'America/Chicago', 'password_hash' => 'hash']
                     : false,
                 default => $script['row'] ?? false,
             });

@@ -40,7 +40,7 @@ final class MallTenantReset
         $owners = $this->withOwner($pdo, $owners);
         \wipeTenant($pdo, self::SLUG, self::SLUG);
         $provisioner = new \TenantProvisioner($pdo, $this->sqlDirectory());
-        $schema = $provisioner->provision(self::SLUG, 'Mall');
+        $schema = $provisioner->provision(self::SLUG, 'Mall', 'America/Los_Angeles');
         $this->keepProgress();
         foreach ($owners as $owner) {
             $this->restoreOwner($pdo, $owner);

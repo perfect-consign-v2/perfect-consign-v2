@@ -19,7 +19,7 @@ final class TenantProvisionerCoverageTest extends TestCase
     public function testProvisionInstallsASchemaWithoutApplyingSqlToAServer(): void
     {
         $pdo = $this->ready();
-        $schema = (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-ready', 'Coverage Mall');
+        $schema = (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-ready', 'Coverage Mall', 'America/Los_Angeles');
 
         self::assertSame('tenant_' . str_replace('-', '', self::ID), $schema);
     }
@@ -37,7 +37,7 @@ final class TenantProvisionerCoverageTest extends TestCase
         try {
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('could not read 001_tenant.sql');
-            (new TenantProvisioner($pdo, $directory))->provision('zcov-gap', 'Gap');
+            (new TenantProvisioner($pdo, $directory))->provision('zcov-gap', 'Gap', 'America/Los_Angeles');
         } finally {
             restore_error_handler();
             if (is_dir($directory)) {
@@ -54,7 +54,7 @@ final class TenantProvisionerCoverageTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('begin failed');
-        (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-begin', 'Begin');
+        (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-begin', 'Begin', 'America/Los_Angeles');
     }
 
     public function testATenantIdQueryMustReturnAString(): void
@@ -62,7 +62,7 @@ final class TenantProvisionerCoverageTest extends TestCase
         $missing = $this->ready();
         $missing->onceQuery('uuidv7', false);
         try {
-            (new TenantProvisioner($missing, $this->sql()))->provision('zcov-id', 'Id');
+            (new TenantProvisioner($missing, $this->sql()))->provision('zcov-id', 'Id', 'America/Los_Angeles');
             self::fail('a missing id was accepted');
         } catch (RuntimeException $error) {
             self::assertSame('could not create a tenant id', $error->getMessage());
@@ -83,7 +83,7 @@ final class TenantProvisionerCoverageTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('could not create a tenant id');
-        (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-id', 'Id');
+        (new TenantProvisioner($pdo, $this->sql()))->provision('zcov-id', 'Id', 'America/Los_Angeles');
     }
 
     public function testNamesRolesAndGrantsAreRefusedWhenTheyAreWrong(): void
@@ -101,28 +101,34 @@ final class TenantProvisionerCoverageTest extends TestCase
         self::assertStringContainsString('tenant_' . str_repeat('c', 32), $rewritten);
 
         try {
-            $provisioner->provision('Admin', 'Admin');
+            $provisioner->provision('Admin', 'Admin', 'America/Los_Angeles');
             self::fail('an uppercase slug was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('a tenant slug must be a short lowercase name', $error->getMessage());
         }
         try {
-            $provisioner->provision('admin', 'Admin');
+            $provisioner->provision('admin', 'Admin', 'America/Los_Angeles');
             self::fail('a reserved slug was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('admin is reserved for the platform', $error->getMessage());
         }
         try {
-            $provisioner->provision('zcov-name', '  Mall');
+            $provisioner->provision('zcov-name', '  Mall', 'America/Los_Angeles');
             self::fail('a padded name was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('a tenant display name is required', $error->getMessage());
         }
         try {
-            $provisioner->provision('zcov-name', '');
+            $provisioner->provision('zcov-name', '', 'America/Los_Angeles');
             self::fail('an empty name was accepted');
         } catch (InvalidArgumentException $error) {
             self::assertSame('a tenant display name is required', $error->getMessage());
+        }
+        try {
+            $provisioner->provision('zcov-zone', 'Zone', '');
+            self::fail('a store was built without a time zone');
+        } catch (InvalidArgumentException $error) {
+            self::assertSame('a store time zone is required', $error->getMessage());
         }
         try {
             $provisioner->applyLedger('public', 'stall_poster');

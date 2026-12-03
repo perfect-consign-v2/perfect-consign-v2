@@ -51,7 +51,7 @@ foreach ($files as $path) {
 $provisioner = new TenantProvisioner($pdo, $directory);
 $slug = 'proofsuite';
 removeProofTenant($pdo, $slug);
-$schema = $provisioner->provision($slug, 'Proof suite');
+$schema = $provisioner->provision($slug, 'Proof suite', 'America/Los_Angeles');
 $role = $provisioner->roleName($slug, $schema);
 $failed = 0;
 try {
@@ -129,7 +129,7 @@ function proveWipeKeepsBackup(PDO $pdo, TenantProvisioner $provisioner): void
     if (is_string($existing->fetchColumn())) {
         wipeTenant($pdo, $slug, $slug);
     }
-    $provisioner->provision($slug, 'Wipe Proof');
+    $provisioner->provision($slug, 'Wipe Proof', 'America/Los_Angeles');
     $tenant = $pdo->prepare('SELECT id FROM platform.tenants WHERE slug = ?');
     $tenant->execute([$slug]);
     $tenantId = $tenant->fetchColumn();
@@ -161,7 +161,7 @@ function proveWipeKeepsBackup(PDO $pdo, TenantProvisioner $provisioner): void
     if ($stored !== $tenantId) {
         throw new RuntimeException('wipe removed the backup row');
     }
-    $provisioner->provision($slug, 'Wipe Proof');
+    $provisioner->provision($slug, 'Wipe Proof', 'America/Los_Angeles');
     $tenant->execute([$slug]);
     $again = $tenant->fetchColumn();
     if (!is_string($again) || $again === '' || $again === $tenantId) {

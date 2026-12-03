@@ -3489,10 +3489,43 @@ INSERT INTO platform.signup_rules (
     proof_bits, proof_minutes, kept_days
 ) VALUES (24, 5, 3, 200, 18, 30, 30);
 
+-- The time zones a new store may choose. A store's dates (rent periods,
+-- expiry, late fees, letters) are worked out on its own clock, so every store
+-- names its zone when it is created; none is assumed.
+CREATE TABLE platform.store_time_zones (
+    zone text NOT NULL,
+    label text NOT NULL,
+    sort_order smallint NOT NULL,
+    CONSTRAINT store_time_zones_pkey PRIMARY KEY (zone),
+    CONSTRAINT store_time_zones_order_key UNIQUE (sort_order),
+    CONSTRAINT store_time_zones_label_chk CHECK (label = btrim(label) AND label <> '' AND char_length(label) <= 60)
+);
+
+INSERT INTO platform.store_time_zones (zone, label, sort_order) VALUES
+    ('America/New_York', 'Eastern', 1),
+    ('America/Chicago', 'Central', 2),
+    ('America/Denver', 'Mountain', 3),
+    ('America/Phoenix', 'Arizona', 4),
+    ('America/Los_Angeles', 'Pacific', 5),
+    ('America/Anchorage', 'Alaska', 6),
+    ('Pacific/Honolulu', 'Hawaii', 7);
+
+-- A zone listed here must be one Postgres knows.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM platform.store_time_zones AS listed
+        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names AS known WHERE known.name = listed.zone)
+    ) THEN
+        RAISE EXCEPTION 'a store time zone is not one the database knows';
+    END IF;
+END $$;
+
 CREATE TABLE platform.store_signups (
     id uuid DEFAULT uuidv7() NOT NULL,
     email text NOT NULL,
     store_name text NOT NULL,
+    time_zone text NOT NULL,
     password_hash text,
     token_hash text NOT NULL,
     client_address text,
@@ -3508,6 +3541,7 @@ CREATE TABLE platform.store_signups (
     ready_mail_id uuid,
     CONSTRAINT store_signups_pkey PRIMARY KEY (id),
     CONSTRAINT store_signups_token_key UNIQUE (token_hash),
+    CONSTRAINT store_signups_time_zone_fkey FOREIGN KEY (time_zone) REFERENCES platform.store_time_zones (zone),
     CONSTRAINT store_signups_token_chk CHECK (token_hash ~ '^[0-9a-f]{64}$'),
     CONSTRAINT store_signups_email_chk CHECK (
         email = lower(btrim(email))
@@ -3704,6 +3738,7 @@ $$;
 CREATE FUNCTION platform.signup_request(
     p_email text,
     p_store_name text,
+    p_time_zone text,
     p_password_hash text,
     p_token_hash text,
     p_address text,
@@ -3720,6 +3755,10 @@ DECLARE
 BEGIN
     IF p_address IS NULL OR p_address = '' OR char_length(p_address) > 64 THEN
         RAISE EXCEPTION 'a signup needs the client address'
+            USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM platform.store_time_zones WHERE zone = p_time_zone) THEN
+        RAISE EXCEPTION 'Choose the store''s time zone.'
             USING ERRCODE = '22023';
     END IF;
     IF NOT EXISTS (
@@ -3785,10 +3824,11 @@ BEGIN
     WHERE email = v_email AND status = 'pending';
 
     INSERT INTO platform.store_signups (
-        email, store_name, password_hash, token_hash, client_address, status, expires_at
+        email, store_name, time_zone, password_hash, token_hash, client_address, status, expires_at
     ) VALUES (
         v_email,
         btrim(p_store_name),
+        p_time_zone,
         p_password_hash,
         p_token_hash,
         p_address,
@@ -3804,6 +3844,7 @@ $$;
 CREATE FUNCTION platform.signup_admin_create(
     p_email text,
     p_store_name text,
+    p_time_zone text,
     p_password_hash text,
     p_token_hash text,
     p_admin_id uuid
@@ -3819,6 +3860,10 @@ BEGIN
     IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM platform.admins WHERE id = p_admin_id) THEN
         RAISE EXCEPTION 'only an operator creates a store here'
             USING ERRCODE = '42501';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM platform.store_time_zones WHERE zone = p_time_zone) THEN
+        RAISE EXCEPTION 'Choose the store''s time zone.'
+            USING ERRCODE = '22023';
     END IF;
     SELECT * INTO STRICT rules FROM platform.signup_rules;
     PERFORM pg_advisory_xact_lock(87233, hashtext(v_email));
@@ -3838,10 +3883,11 @@ BEGIN
     SET status = 'discarded', password_hash = NULL
     WHERE email = v_email AND status = 'pending';
     INSERT INTO platform.store_signups (
-        email, store_name, password_hash, token_hash, admin_id, status, expires_at, verified_at
+        email, store_name, time_zone, password_hash, token_hash, admin_id, status, expires_at, verified_at
     ) VALUES (
         v_email,
         btrim(p_store_name),
+        p_time_zone,
         p_password_hash,
         p_token_hash,
         p_admin_id,
@@ -4100,8 +4146,8 @@ REVOKE ALL ON TABLE platform.store_signups FROM PUBLIC;
 REVOKE ALL ON TABLE platform.signup_reaped FROM PUBLIC;
 REVOKE ALL ON TABLE platform.signup_challenges FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.signup_challenge(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION platform.signup_request(text, text, text, text, text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION platform.signup_admin_create(text, text, text, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.signup_request(text, text, text, text, text, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.signup_admin_create(text, text, text, text, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.signup_state(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.signup_verify(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.signup_resend(uuid, text) FROM PUBLIC;
@@ -4116,8 +4162,10 @@ GRANT SELECT (id, email, store_name, client_address, admin_id, status, created_a
               verified_at, provisioned_at, tenant_id, slug, last_error)
     ON TABLE platform.store_signups TO stall_app;
 GRANT EXECUTE ON FUNCTION platform.signup_challenge(text) TO stall_app;
-GRANT EXECUTE ON FUNCTION platform.signup_request(text, text, text, text, text, text, text) TO stall_app;
-GRANT EXECUTE ON FUNCTION platform.signup_admin_create(text, text, text, text, uuid) TO stall_app;
+GRANT EXECUTE ON FUNCTION platform.signup_request(text, text, text, text, text, text, text, text) TO stall_app;
+GRANT EXECUTE ON FUNCTION platform.signup_admin_create(text, text, text, text, text, uuid) TO stall_app;
+REVOKE ALL ON TABLE platform.store_time_zones FROM PUBLIC;
+GRANT SELECT ON TABLE platform.store_time_zones TO stall_app;
 GRANT EXECUTE ON FUNCTION platform.signup_state(text) TO stall_app;
 GRANT EXECUTE ON FUNCTION platform.signup_verify(text) TO stall_app;
 GRANT EXECUTE ON FUNCTION platform.signup_resend(uuid, text) TO stall_app;

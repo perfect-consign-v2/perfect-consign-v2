@@ -538,7 +538,7 @@ final class GapLineCoverageTest extends TestCase
     {
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Password confirmation does not match.');
-        \PerfectConsign\Feature\Signup\SignupInput::checked('Harbor', 'owner@harbor.test', 'long-enough', 'different');
+        \PerfectConsign\Feature\Signup\SignupInput::checked('Harbor', 'owner@harbor.test', 'America/Chicago', 'long-enough', 'different');
     }
 
     public function testAnOverdueCountRefusesAFailedPrepare(): void
