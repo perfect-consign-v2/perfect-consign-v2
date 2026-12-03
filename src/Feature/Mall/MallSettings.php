@@ -144,11 +144,10 @@ final class MallSettings
         return PgBool::read($this->row()['store_stock_enabled'] ?? null);
     }
 
+    /** The rent cycle day as stored; mall_rent_cycle_day_chk keeps it 1 to 28. */
     public function getCycleDay(): int
     {
-        $day = RowValue::integer($this->row()['rent_cycle_day'] ?? null);
-
-        return $day >= 1 && $day <= 28 ? $day : 1;
+        return RowValue::integer($this->row()['rent_cycle_day'] ?? null);
     }
 
     /**

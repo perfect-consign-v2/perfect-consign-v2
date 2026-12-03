@@ -11,8 +11,7 @@ final class RentCover
 {
     public static function partial(int $cycleDay, string $postingDate, string $startsOn): string
     {
-        $day = $cycleDay >= 1 && $cycleDay <= 28 ? $cycleDay : 1;
-        $cycle = new RentCycle($day);
+        $cycle = new RentCycle($cycleDay);
         $start = $cycle->start($postingDate);
         $end = $cycle->end($start);
         if ($startsOn <= $start || $startsOn > $end) {

@@ -238,8 +238,6 @@ final class PayoutStore
     private function cycleDay(): int
     {
         $rows = $this->statements->rows('SELECT rent_cycle_day FROM mall');
-        $day = RowValue::integer($rows[0]['rent_cycle_day'] ?? null);
-
-        return $day >= 1 && $day <= 28 ? $day : 1;
+        return RowValue::integer($rows[0]['rent_cycle_day'] ?? null);
     }
 }

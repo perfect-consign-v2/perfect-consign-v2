@@ -10,6 +10,9 @@ use PerfectConsign\Shared\Scalar\RowValue;
 
 final class MallPayoutSettings
 {
+    /** The values mall_operating_mode_chk allows. */
+    public const array OPERATING_MODES = ['consignor', 'booth_mall', 'both'];
+
     public function __construct(private readonly Statements $statements)
     {
     }
@@ -102,11 +105,10 @@ final class MallPayoutSettings
         return $days;
     }
 
+    /** The rent cycle day as stored; mall_rent_cycle_day_chk keeps it 1 to 28. */
     public function getCycleDay(): int
     {
-        $day = RowValue::integer($this->row()['rent_cycle_day'] ?? null);
-
-        return $day >= 1 && $day <= 28 ? $day : 1;
+        return RowValue::integer($this->row()['rent_cycle_day'] ?? null);
     }
 
     public function isCycleFrozen(): bool
@@ -129,22 +131,18 @@ final class MallPayoutSettings
 
     public function save(MallPayoutWrite $write): void
     {
-        $mode = in_array($write->operatingMode, ['consignor', 'booth_mall', 'both'], true)
-            ? $write->operatingMode
-            : 'both';
-        $day = $write->cycleDay >= 1 && $write->cycleDay <= 28 ? $write->cycleDay : 1;
         $this->statements->change(
             'UPDATE mall
-             SET operating_mode = ?, payout_cadence = ?, rent_prepaid_from_prior_sales = ?::boolean,
+             SET operating_mode = COALESCE(NULLIF(?, \'\'), operating_mode), payout_cadence = ?, rent_prepaid_from_prior_sales = ?::boolean,
                  booth_rentals_enabled = ?::boolean, rent_cycle_day = ?,
                  consignment_enabled = ?::boolean, store_stock_enabled = ?::boolean,
                  require_second_signature = ?::boolean',
             [
-                $mode,
+                $write->operatingMode,
                 'monthly',
                 PgBool::literal($write->rentPrepaid),
                 PgBool::literal($write->rentalsEnabled),
-                $day,
+                $write->cycleDay,
                 PgBool::literal($write->consignmentEnabled),
                 PgBool::literal($write->storeStockEnabled),
                 PgBool::literal($write->requireSecondSignature),
@@ -162,9 +160,9 @@ final class MallPayoutSettings
 
         return [
             'enabled' => $this->flag('late_fees_enabled'),
-            'grace' => $days >= 0 && $days <= 28 ? $days : 0,
-            'first' => max(0, RowValue::integer($this->row()['late_fee_first_minor'] ?? null)),
-            'next' => max(0, RowValue::integer($this->row()['late_fee_next_minor'] ?? null)),
+            'grace' => $days,
+            'first' => RowValue::integer($this->row()['late_fee_first_minor'] ?? null),
+            'next' => RowValue::integer($this->row()['late_fee_next_minor'] ?? null),
             'effective' => is_string($effective) && preg_match('/^\d{4}-\d{2}-\d{2}/', $effective) === 1
                 ? substr($effective, 0, 10)
                 : '',
@@ -173,7 +171,6 @@ final class MallPayoutSettings
 
     public function saveLateFees(MallLateFeeWrite $write): void
     {
-        $days = $write->grace >= 0 && $write->grace <= 28 ? $write->grace : 0;
         $current = $this->getLateFee();
         $kept = $current['enabled'] && $current['effective'] !== '' ? $current['effective'] : null;
         $this->statements->change(
@@ -182,7 +179,7 @@ final class MallPayoutSettings
                  late_fee_first_minor = ?, late_fee_next_minor = ?,
                  late_fee_effective_on = CASE WHEN ?::boolean THEN COALESCE(?::date, stall_business_date()) END',
             [
-                PgBool::literal($write->enabled), $days, max(0, $write->first), max(0, $write->next),
+                PgBool::literal($write->enabled), $write->grace, $write->first, $write->next,
                 PgBool::literal($write->enabled), $kept,
             ]
         );

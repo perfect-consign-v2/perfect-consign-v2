@@ -60,10 +60,10 @@ final class MallRentDraft
 
     public function read(): ?string
     {
-        $mode = $this->app->request()->field('operating_mode');
-        $enabled = $mode === ''
-            ? $this->app->request()->field('booth_rentals_enabled') === '1'
-            : MallPayoutSettings::getCapabilities($mode)['rentals'];
+        $enabled = $this->rentalsOn($this->app->request()->field('operating_mode'));
+        if ($enabled === null) {
+            return 'choose how the store works';
+        }
         $this->rentals = $enabled;
         $day = $this->payouts->getCycleDay();
         if ($enabled && !$this->payouts->isCycleFrozen()) {
@@ -85,6 +85,22 @@ final class MallRentDraft
             : $this->payouts->isDepositsEnabled();
 
         return $this->readLateFees();
+    }
+
+    /**
+     * Whether the posted store type rents booths: the type decides, and a form
+     * without a type keeps the rentals box. Null for a type the store does not have.
+     */
+    private function rentalsOn(string $mode): ?bool
+    {
+        if ($mode === '') {
+            return $this->app->request()->field('booth_rentals_enabled') === '1';
+        }
+        if (!in_array($mode, MallPayoutSettings::OPERATING_MODES, true)) {
+            return null;
+        }
+
+        return MallPayoutSettings::getCapabilities($mode)['rentals'];
     }
 
     public function save(): void

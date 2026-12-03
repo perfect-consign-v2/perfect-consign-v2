@@ -13,8 +13,6 @@ final class PayoutWindow
      */
     public function window(string $today, int $cycleDay = 1): array
     {
-        $day = $cycleDay >= 1 && $cycleDay <= 28 ? $cycleDay : 1;
-
-        return (new RentCycle($day))->payout($today);
+        return (new RentCycle($cycleDay))->payout($today);
     }
 }

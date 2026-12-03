@@ -92,9 +92,15 @@ final class RentCycleTest extends TestCase
 
         self::assertSame('2026-03-15', $cycle->start('2026-03-15'));
         $window = new PayoutWindow();
-        self::assertSame($window->window('2026-03-10', 1), $window->window('2026-03-10', 0));
-        self::assertSame($window->window('2026-03-10', 1), $window->window('2026-03-10', 29));
         self::assertNotSame($window->window('2026-03-10', 1), $window->window('2026-03-10', 28));
+        foreach ([0, 29] as $day) {
+            try {
+                $window->window('2026-03-10', $day);
+                self::fail('rent day ' . $day . ' was read as another day');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('the rent cycle day is a whole number from 1 to 28', $error->getMessage());
+            }
+        }
     }
 
     public function testACycleDayOutsideOneThroughTwentyEightIsRefused(): void

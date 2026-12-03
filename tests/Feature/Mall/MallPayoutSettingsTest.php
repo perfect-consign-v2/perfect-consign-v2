@@ -14,10 +14,10 @@ use ReflectionProperty;
 
 final class MallPayoutSettingsTest extends TestCase
 {
-    public function testLateFeeGraceKeepsZeroAndTwentyEight(): void
+    public function testLateFeeGraceReadsAsStored(): void
     {
+        // mall_late_fee_grace_chk keeps the stored grace 0 to 28; the reader does not second-guess it.
         self::assertSame(28, $this->settings($this->row(28, false))->getLateFee()['grace']);
-        self::assertSame(0, $this->settings($this->row(-1, false))->getLateFee()['grace']);
         self::assertSame(0, $this->settings($this->row(0, false))->getLateFee()['grace']);
     }
 

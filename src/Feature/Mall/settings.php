@@ -11,7 +11,7 @@ $operatingMode = is_string($operatingMode ?? null) ? $operatingMode : '';
 $consignmentOnly = $operatingMode === 'consignor';
 $boothMall = $operatingMode === 'booth_mall';
 $showRent = !$consignmentOnly && $boothRentals;
-$cycleDay = is_int($cycleDay ?? null) && $cycleDay >= 1 && $cycleDay <= 28 ? $cycleDay : 1;
+$cycleDay = is_int($cycleDay ?? null) ? $cycleDay : 1;
 $cycleFrozen = ($cycleFrozen ?? false) === true;
 $rentSentence = $showRent ? (new RentCycle($cycleDay))->sentence(!empty($rentPrepaid)) : '';
 

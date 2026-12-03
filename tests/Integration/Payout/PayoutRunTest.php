@@ -243,7 +243,15 @@ final class PayoutRunTest extends TestCase
             self::assertSame('hold', $this->payoutMode($statements, $vendorId));
             $parties->setPayoutMode($vendorId, 'pay');
         // assignments( row(
-            $mall->save(new \PerfectConsign\Feature\Mall\MallPayoutWrite('nope', true, true, 1, true, true, false));
+            try {
+                $statements->isolated(function () use ($mall): void {
+                    $mall->save(new \PerfectConsign\Feature\Mall\MallPayoutWrite('nope', true, true, 1, true, true, false));
+                });
+                self::fail('an unknown store type was saved as another');
+            } catch (\PerfectConsign\Ledger\DatabaseRefusal) {
+                // mall_operating_mode_chk refuses it; nothing is changed to "both" behind the owner's back.
+            }
+            $mall->save(new \PerfectConsign\Feature\Mall\MallPayoutWrite('both', true, true, 1, true, true, false));
             self::assertSame('both', $mall->getOperatingMode());
             self::assertSame('monthly', $mall->getPayoutCadence());
             self::assertTrue($mall->isRentPrepaid());
