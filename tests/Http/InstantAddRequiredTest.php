@@ -42,8 +42,8 @@ final class InstantAddRequiredTest extends WebTestCase
         $vendor = $this->vendor();
         $this->client->post('/' . $slug . '/pos/discard', []);
         $cases = [
-            'no seller' => [['vendor_id' => '', 'vendor_label' => ''], ['Choose a vendor.', 'Choose a consignor.']],
-            'spaced seller' => [['vendor_id' => '   ', 'vendor_label' => '   '], ['Choose a vendor.', 'Choose a consignor.']],
+            'no seller' => [['vendor_id' => '', 'vendor_label' => ''], ['Choose a vendor.']],
+            'spaced seller' => [['vendor_id' => '   ', 'vendor_label' => '   '], ['Choose a vendor.']],
             'no description' => [['description' => ''], ['Enter a description.']],
             'spaced description' => [['description' => "  \t "], ['Enter a description.']],
             'no price' => [['price' => ''], ['Enter a price.']],

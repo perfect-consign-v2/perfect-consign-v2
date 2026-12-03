@@ -10,7 +10,6 @@ use PerfectConsign\Shared\Http\View;
 /** @var bool $openInstant */
 /** @var bool $showBrand */
 /** @var list<NameList> $attributeLists */
-/** @var mixed $consignmentOnly */
 
 $instantError = is_string($instantError ?? null) ? $instantError : '';
 $instantVendorId = is_string($instantVendorId ?? null) ? $instantVendorId : '';
@@ -26,9 +25,8 @@ $instantAttributes = is_array($instantAttributes ?? null) ? $instantAttributes :
 $instantPriceError = in_array($instantError, ['Enter a price.', 'enter an amount in dollars and cents', 'the amount is too large', 'the amount must be greater than zero'], true);
 $instantQuantityError = in_array($instantError, ['Enter a quantity.', 'Enter a whole quantity.', 'Enter a quantity of at least 1.'], true);
 $instantDescriptionError = $instantError === 'Enter a description.';
-$instantVendorError = in_array($instantError, ['Choose a vendor.', 'Choose a consignor.'], true);
+$instantVendorError = $instantError === 'Choose a vendor.';
 $instantFieldError = $instantPriceError || $instantQuantityError || $instantDescriptionError;
-$sellerWord = !empty($consignmentOnly) ? 'Consignor' : 'Vendor';
 $instantAdded = ($instantAdded ?? false) === true || ($instantAddedPage ?? false) === true;
 $pendingCatalog = '';
 if (preg_match('/^Add that ([a-z]+) before saving the item\.$/', $instantError, $pendingMatch) === 1) {
@@ -37,10 +35,10 @@ if (preg_match('/^Add that ([a-z]+) before saving the item\.$/', $instantError, 
 $brandPending = $pendingCatalog === 'brand' && trim($instantBrandLabel) !== '' && trim($instantBrandId) === '';
 $sellersJsonUrl = is_string($sellersJsonUrl ?? null) && $sellersJsonUrl !== ''
     ? $sellersJsonUrl
-    : '/' . $slug . '/inventory/' . (!empty($consignmentOnly) ? 'consignors' : 'vendors') . '.json';
+    : '/' . $slug . '/inventory/vendors.json';
 ?>
 <div id="instant-add" class="modal" role="dialog" aria-modal="true" aria-labelledby="instant-add-title"<?= $openInstant ? '' : ' hidden' ?>>
-    <form id="instant-form" class="modal-panel card register-instant" method="post" action="/<?= View::text($slug) ?>/pos/instant" data-vendors="<?= View::text($sellersJsonUrl) ?>" data-choose-seller="<?= View::text('Choose a ' . strtolower($sellerWord) . '.') ?>">
+    <form id="instant-form" class="modal-panel card register-instant" method="post" action="/<?= View::text($slug) ?>/pos/instant" data-vendors="<?= View::text($sellersJsonUrl) ?>" data-choose-seller="Choose a vendor.">
         <div class="card-head">
             <div class="h3" id="instant-add-title">Instant inventory</div>
             <button class="btn" type="button" data-close-modal="instant-add">Close</button>
@@ -52,8 +50,8 @@ $sellersJsonUrl = is_string($sellersJsonUrl ?? null) && $sellersJsonUrl !== ''
                 <p class="alert alert-success" role="status">Item added to cart.</p>
             <?php endif; ?>
             <div class="field combo">
-                <label for="instant_vendor"><?= View::text($sellerWord) ?></label>
-                <input class="input" id="instant_vendor" name="vendor_label" value="<?= View::text($instantVendorLabel) ?>" autocomplete="off" placeholder="<?= !empty($consignmentOnly) ? 'Name or consignor number' : 'Name or vendor number' ?>" required<?= $instantVendorError ? ' aria-invalid="true" aria-describedby="instant-error"' : '' ?><?= ($openInstant && !$instantFieldError) ? ' autofocus' : '' ?>>
+                <label for="instant_vendor">Vendor</label>
+                <input class="input" id="instant_vendor" name="vendor_label" value="<?= View::text($instantVendorLabel) ?>" autocomplete="off" placeholder="Name or vendor number" required<?= $instantVendorError ? ' aria-invalid="true" aria-describedby="instant-error"' : '' ?><?= ($openInstant && !$instantFieldError) ? ' autofocus' : '' ?>>
                 <input type="hidden" id="instant_vendor_id" name="vendor_id" value="<?= View::text($instantVendorId) ?>">
                 <div class="suggest" id="instant-vendor-suggest" hidden></div>
                 <p class="muted text-sm" id="instant-vendor-hint" hidden></p>
@@ -75,15 +73,13 @@ $sellersJsonUrl = is_string($sellersJsonUrl ?? null) && $sellersJsonUrl !== ''
                 <label for="instant_discount_kind">Line discount</label>
                 <div class="register-line">
                     <select class="input" id="instant_discount_kind" name="discount_kind" aria-label="Line discount type">
-                        <?php foreach (['consignor_default' => $sellerWord . ' default', 'none' => 'None', 'percent' => '%', 'flat' => '$'] as $discountKind => $discountLabel): ?>
+                        <?php foreach (['consignor_default' => 'Vendor default', 'none' => 'None', 'percent' => '%', 'flat' => '$'] as $discountKind => $discountLabel): ?>
                             <option value="<?= View::text($discountKind) ?>"<?= $instantDiscountKind === $discountKind ? ' selected' : '' ?>><?= View::text($discountLabel) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <input class="input" id="instant_discount_value" name="discount_value" value="<?= View::text($instantDiscountValue) ?>" inputmode="decimal" placeholder="0" aria-label="Line discount value" hidden disabled>
                 </div>
-                <p class="muted text-sm"><?= !empty($consignmentOnly)
-                    ? 'Consignor default applies the consignor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.'
-                    : 'Vendor default applies the vendor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.' ?></p>
+                <p class="muted text-sm">Vendor default applies the vendor’s default POS line discount when set. Choose None for no discount, or enter a percent or flat amount.</p>
                 <div class="field">
                     <label for="instant_override_user">Second person</label>
                     <input class="input" id="instant_override_user" name="override_user" autocomplete="off">

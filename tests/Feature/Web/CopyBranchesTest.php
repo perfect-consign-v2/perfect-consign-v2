@@ -82,13 +82,15 @@ final class CopyBranchesTest extends TestCase
 
         $store = $this->register(true, 103);
         self::assertStringContainsString('<label for="buyer">Consignor</label>', $store);
-        self::assertSame(2, substr_count($store, 'Name or consignor number'));
+        // A consignment-only store has no Instant inventory window, so only the buyer field asks.
+        self::assertStringNotContainsString('id="instant-add"', $store);
+        self::assertSame(1, substr_count($store, 'Name or consignor number'));
         self::assertSame(0, substr_count($store, 'Name or vendor number'));
         self::assertSame(1, substr_count($store, 'Choose the consignor'));
         self::assertSame(0, substr_count($store, 'Choose the vendor'));
         self::assertSame(1, substr_count($store, '>Choose consignor<'));
         self::assertSame(0, substr_count($store, '>Choose vendor<'));
-        self::assertSame(1, substr_count($store, 'the consignor’s default'));
+        self::assertSame(0, substr_count($store, 'the consignor’s default'));
         self::assertSame(0, substr_count($store, 'the vendor’s default'));
         self::assertStringContainsString('>+$', $store);
 

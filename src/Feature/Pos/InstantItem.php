@@ -38,9 +38,7 @@ final class InstantItem
         }
         $vendorId = $item->vendorId;
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $vendorId) !== 1) {
-            throw new \InvalidArgumentException(
-                $this->mall->getPartyLabel('Choose a vendor.', 'Choose a consignor.')
-            );
+            throw new \InvalidArgumentException('Choose a vendor.');
         }
         $description = $item->description;
         if ($description === '') {

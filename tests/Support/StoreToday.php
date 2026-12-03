@@ -13,8 +13,11 @@ use DateTimeZone;
  */
 final class StoreToday
 {
-    /** The part of the query MallDay sends that a scripted double can match on. */
-    public const string QUERY = 'stall_business_date()';
+    /**
+     * The query MallDay::today() sends, matched whole so that a double does not
+     * answer other queries that also call stall_business_date().
+     */
+    public const string QUERY = 'SELECT stall_business_date()::text AS today';
 
     public static function in(string $zone): string
     {

@@ -35,7 +35,11 @@ BEGIN
     END IF;
 
     -- Only the store's own roles may ask.
-    IF has_function_privilege('public', 'stall_business_date()', 'EXECUTE') THEN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_proc AS fn, aclexplode(fn.proacl) AS grant_row
+        WHERE fn.oid = 'stall_business_date()'::regprocedure AND grant_row.grantee = 0
+    ) THEN
         RAISE EXCEPTION 'anyone may ask the store for its business date';
     END IF;
     IF NOT has_function_privilege('stall_poster', 'stall_business_date()', 'EXECUTE')
