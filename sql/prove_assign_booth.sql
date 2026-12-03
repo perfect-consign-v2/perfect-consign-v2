@@ -195,7 +195,7 @@ BEGIN
     IF reasons NOT LIKE '%paid_ahead%' THEN
         RAISE EXCEPTION 'money paid ahead does not keep the vendor open: %', reasons;
     END IF;
-    PERFORM pg_temp.refused($q$SELECT stall_charge_rent((SELECT id FROM booth_assignments WHERE booth_id = '01900000-0000-7000-8000-00000000a203'), '2026-12-01')$q$,
+    PERFORM pg_temp.refused($q$SELECT stall_charge_rent((SELECT id FROM booth_assignments WHERE booth_id = '01900000-0000-7000-8000-00000000a203'), (date_trunc('month', stall_business_date()) + interval '1 month')::date)$q$,
         'That month has not started yet.');
 END $$;
 
