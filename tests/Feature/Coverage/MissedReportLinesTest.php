@@ -22,11 +22,8 @@ use PerfectConsign\Feature\Admin\AdminPath;
 use PerfectConsign\Feature\Admin\AdminRouter;
 use PerfectConsign\Feature\Admin\AdminSession;
 use PerfectConsign\Feature\Dev\DemoSubject;
-use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Feature\Offer\OfferStore;
 use PerfectConsign\Feature\Pos\BoothCorrection;
-use PerfectConsign\Feature\Register\RegisterActivity;
-use PerfectConsign\Feature\Register\RegisterSession;
 use PerfectConsign\Feature\Report\LedgerReport;
 use PerfectConsign\Feature\Report\ReportCalendar;
 use PerfectConsign\Feature\Report\ReportCatalog;
@@ -51,8 +48,6 @@ use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Tax\TaxController;
 use PerfectConsign\Feature\Tax\TaxStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Http\ProbeBanStore;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\RequestId;
@@ -68,7 +63,6 @@ use PerfectConsign\Tests\Support\QuietAudit;
 use PerfectApp\Container\Container;
 use PDO;
 use PDOStatement;
-use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -784,21 +778,6 @@ final class MissedReportLinesTest extends TestCase
             ['2026-11-20', 'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)', [MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON, '2026-11-20']],
             $asked,
         );
-
-        $dropEmpty = true;
-        $register = new RegisterSession(
-            new BranchStatements($this->createStub(PDO::class), $this->openRegister()),
-            $this->ledger($dropEmpty),
-            new MallClock($door->mall),
-            new RegisterActivity($statements, new MallClock($door->mall)),
-            QuietAudit::journal($statements, $door->actor),
-        );
-        try {
-            $register->drop(MallDoor::DRAWER, 500, '2026-11-20');
-            self::fail('an empty drop journal was kept');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the register did not drop', $error->getMessage());
-        }
     }
 
     public function testAStaffInsertAndAnOwnerSavepointAreRefused(): void
@@ -960,35 +939,6 @@ final class MissedReportLinesTest extends TestCase
             'finished_at' => '2026-11-20',
             'due' => true,
         ];
-    }
-
-    private function ledger(bool &$empty): LedgerStore&Stub
-    {
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturn(MallDoor::ACCOUNT);
-        $ledger->method('newId')->willReturn(MallDoor::JOURNAL);
-        $ledger->method('periods')->willReturn([]);
-        $ledger->method('post')->willReturnCallback(function (JournalDraft $draft) use (&$empty): string {
-            $hook = $draft->beforeCommit;
-            if ($hook !== null) {
-                $hook($empty ? '' : MallDoor::JOURNAL);
-            }
-
-            return MallDoor::JOURNAL;
-        });
-
-        return $ledger;
-    }
-
-    private function openRegister(): BranchRows
-    {
-        $rows = new BranchRows();
-        $rows->bound = [[
-            'id' => MallDoor::DRAWER,
-            'opened_at' => '',
-        ]];
-
-        return $rows;
     }
 
     private function ownerPdo(

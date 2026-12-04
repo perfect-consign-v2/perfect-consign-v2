@@ -106,9 +106,6 @@ final class RegisterShiftController
         }
         $postingDate = $this->app->request()->field('posting_date');
         try {
-            if ($postingDate > $this->mall->today()) {
-                throw new DatabaseRefusal('A cash drop cannot be dated after today.');
-            }
             $this->sessions->drop(
                 $id,
                 DenominationCount::money($this->app->request()->field('amount'), false),

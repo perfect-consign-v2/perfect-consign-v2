@@ -179,7 +179,7 @@ final class RegisterMissLinesTest extends TestCase
             $door->app,
             $door->mall,
             $store,
-            new RegisterSession($statements, $door->ledger, $clock, $activity, QuietAudit::make($statements)),
+            new RegisterSession($statements, $door->postings, QuietAudit::make($statements)),
             $door->register,
             new RegisterHub($door->app, $store, $door->register),
         );

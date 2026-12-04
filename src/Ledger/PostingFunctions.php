@@ -26,7 +26,7 @@ class PostingFunctions
      */
     private const POSTING = [
         'assign_booth', 'booth_correction', 'cancel_reservation', 'charge_rent', 'clawback_apply',
-        'clawback_reclass', 'move_to_unclaimed', 'post_adjustment', 'post_booth_charge', 'post_booth_deposit',
+        'clawback_reclass', 'close_register', 'drop_cash', 'move_to_unclaimed', 'post_adjustment', 'post_booth_charge', 'post_booth_deposit',
         'post_expired_buy', 'post_late_fees', 'post_missed_sale', 'post_opening', 'post_period_close', 'post_rent_charge',
         'post_rent_payment', 'post_store_use', 'post_tax_payment', 'post_vendor_memo',
         'recognize_rent_paid_in_advance', 'return_check', 'unclaimed_pay', 'unclaimed_remit',
@@ -68,6 +68,28 @@ class PostingFunctions
         });
 
         return is_string($journalId) ? $journalId : '';
+    }
+
+    /**
+     * Runs a posting function whose answer is not one journal: closing a
+     * register returns the shift it closed, whether or not it posted an over
+     * or short. Returns the function's answer as text.
+     *
+     * @param list<string|int|null> $values
+     * @param (callable(string): void)|null $beforeCommit
+     */
+    public function perform(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): string
+    {
+        $answer = $this->run([$postingDate], $call, $values, static function (mixed $answer) use ($beforeCommit): void {
+            if (!is_string($answer) || $answer === '') {
+                throw new DatabaseRefusal('the posting function gave no answer');
+            }
+            if ($beforeCommit !== null) {
+                $beforeCommit($answer);
+            }
+        });
+
+        return is_string($answer) ? $answer : '';
     }
 
     /**

@@ -4,25 +4,18 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Feature\Register;
 
-use PerfectConsign\Feature\Mall\MallClock;
-use PerfectConsign\Feature\Mall\MallSettings;
-use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Register\RegisterSession;
-use PerfectConsign\Tests\Support\QuietAudit;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
+use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
-use ReflectionProperty;
-use PerfectConsign\Tests\Support\StoreToday;
 
 final class RegisterSessionTest extends TestCase
 {
     public function testTheOpeningCountMustMatchTheTypedFloat(): void
     {
-        $session = $this->session($this->createStub(Statements::class), $this->createStub(LedgerStore::class));
+        $session = $this->session($this->createStub(Statements::class), $this->createStub(PostingFunctions::class));
         try {
             $session->open('reg', 'Ada', [100 => 1], 500);
             self::fail('a mismatched opening float was accepted');
@@ -35,7 +28,7 @@ final class RegisterSessionTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturn([]);
-        $session = $this->session($statements, $this->createStub(LedgerStore::class));
+        $session = $this->session($statements, $this->createStub(PostingFunctions::class));
         try {
             $session->open('reg', 'Ada', [], 0);
             self::fail('an empty insert opened a register');
@@ -46,7 +39,7 @@ final class RegisterSessionTest extends TestCase
 
     public function testACashierNameIsRequired(): void
     {
-        $session = $this->session($this->createStub(Statements::class), $this->createStub(LedgerStore::class));
+        $session = $this->session($this->createStub(Statements::class), $this->createStub(PostingFunctions::class));
         try {
             $session->open('reg', '', [], 0);
             self::fail('a blank cashier was accepted');
@@ -68,230 +61,62 @@ final class RegisterSessionTest extends TestCase
         $opened = $this->createStub(Statements::class);
         $opened->method('bound')->willReturn([['id' => 'sess']]);
         $opened->method('affected')->willReturn(1);
-        self::assertSame('sess', $this->session($opened, $this->createStub(LedgerStore::class))->open('reg', str_repeat('A', 80), [], 0));
+        self::assertSame('sess', $this->session($opened, $this->createStub(PostingFunctions::class))->open('reg', str_repeat('A', 80), [], 0));
     }
 
-    public function testAnEvenCloseDoesNotPostAVariance(): void
+    public function testACloseAsksTheDatabaseWithTheCountAndConfirmation(): void
     {
         $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'register_expected_cash')) {
-                return [['expected' => 100]];
-            }
-            if (str_contains($sql, 'closed_at IS NULL')) {
-                return [['id' => 'sess']];
-            }
-
-            return [];
-        });
         $statements->method('affected')->willReturn(1);
-        $posted = false;
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('post')->willReturnCallback(static function () use (&$posted): string {
-            $posted = true;
+        $asked = [];
+        $postings = $this->createMock(PostingFunctions::class);
+        $postings->expects(self::once())->method('perform')->willReturnCallback(
+            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
+                $asked = [$date, $call, $values];
+                if ($beforeCommit !== null) {
+                    $beforeCommit('sess');
+                }
 
-            return 'journal';
-        });
-        self::assertSame('sess', $this->session($statements, $ledger)->close('reg', [], 100, 0, 0, false, '2026-10-10'));
-        self::assertFalse($posted);
+                return 'sess';
+            },
+        );
+
+        self::assertSame('sess', $this->session($statements, $postings)->close('reg', [], 2000, 300, 0, true, '2026-10-10'));
+        self::assertSame('2026-10-10', $asked[0]);
+        self::assertSame('close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)', $asked[1]);
+        self::assertSame('reg', $asked[2][0]);
+        self::assertSame(2000, \PerfectConsign\Feature\Register\DenominationCount::total(json_decode((string) $asked[2][1], true)));
+        self::assertSame([2000, 300, 0, 'true', '2026-10-10'], array_slice($asked[2], 2));
     }
 
-    public function testADropOnTheOpenDayIsAllowed(): void
+    public function testADropAsksTheDatabase(): void
     {
         $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([[
-            'id' => 'sess',
-            'opened_at' => '2026-10-10 12:00:00+00',
-        ]]);
-        $posted = false;
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('newId')->willReturn('00000000-0000-7000-8000-0000000000k1');
-        $ledger->method('roleAccount')->willReturn('00000000-0000-7000-8000-0000000000ac');
-        $ledger->method('post')->willReturnCallback(static function () use (&$posted): string {
-            $posted = true;
-
-            return 'journal';
-        });
-        $this->session($statements, $ledger)->drop('reg', 100, '2026-10-10');
-        self::assertTrue($posted);
-    }
-
-    public function testTheClosingCountMustMatchTheTypedCash(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([['id' => 'sess']]);
-        $session = $this->session($statements, $this->createStub(LedgerStore::class));
-        try {
-            $session->close('reg', [100 => 1], 500, 0, 0, true, '2026-10-01');
-            self::fail('a mismatched closing count was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the bills and coins must add up to the counted cash', $error->getMessage());
-        }
-    }
-
-    public function testADropCannotBeDatedBeforeTheOpen(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([
-            ['id' => 'sess', 'opened_at' => '2026-10-10 12:00:00+00'],
-        ]);
-        $session = $this->session($statements, $this->createStub(LedgerStore::class));
-        try {
-            $session->drop('reg', 100, '2026-10-01');
-            self::fail('a drop before the open was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('A cash drop cannot be dated before the register was opened.', $error->getMessage());
-        }
-    }
-
-    public function testACloseWithoutARowIsRefused(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'register_expected_cash')) {
-                return [['expected' => 0]];
-            }
-            if (str_contains($sql, 'closed_at IS NULL')) {
-                return [['id' => 'sess']];
-            }
-
-            return [];
-        });
-        $statements->method('affected')->willReturn(0);
-        $session = $this->session($statements, $this->createStub(LedgerStore::class));
-        try {
-            $session->close('reg', [], 0, 0, 0, true, '2026-10-01');
-            self::fail('a missing close row was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the register is not open', $error->getMessage());
-        }
-    }
-
-    public function testAnOveragePostsCashAndShort(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'register_expected_cash')) {
-                return [['expected' => 0]];
-            }
-            if (str_contains($sql, 'closed_at IS NULL')) {
-                return [['id' => 'sess']];
-            }
-
-            return [];
-        });
+        $statements->method('bound')->willReturn([['session_id' => 'sess']]);
         $statements->method('affected')->willReturn(1);
-        $posted = null;
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturn('00000000-0000-7000-8000-0000000000ac');
-        $ledger->method('newId')->willReturn('00000000-0000-7000-8000-0000000000k1');
-        $ledger->method('post')->willReturnCallback(static function (JournalDraft $draft) use (&$posted): string {
-            $posted = $draft;
-            if ($draft->beforeCommit !== null) {
-                ($draft->beforeCommit)('00000000-0000-7000-8000-0000000000j1');
-            }
+        $asked = [];
+        $postings = $this->createMock(PostingFunctions::class);
+        $postings->expects(self::once())->method('post')->willReturnCallback(
+            static function (string $date, string $call, array $values, ?string $session = null, ?string $check = null, ?int $tendered = null, ?callable $beforeCommit = null) use (&$asked): string {
+                $asked = [$date, $call, $values];
+                if ($beforeCommit !== null) {
+                    $beforeCommit('journal');
+                }
 
-            return '00000000-0000-7000-8000-0000000000j1';
-        });
-        $this->session($statements, $ledger)->close('reg', [], 100, 0, 0, true, '2026-10-01');
-        self::assertInstanceOf(JournalDraft::class, $posted);
-        self::assertSame(100, $posted->lines[0]['debit']);
+                return 'journal';
+            },
+        );
+
+        $this->session($statements, $postings)->drop('reg', 100, '2026-10-10', str_repeat('ab', 16));
+        self::assertSame(['2026-10-10', 'drop_cash(?::uuid, ?, ?::date, ?)', ['reg', 100, '2026-10-10', str_repeat('ab', 16)]], $asked);
     }
 
-    public function testAVarianceWithoutAJournalIdIsRefused(): void
+    private function session(Statements $statements, PostingFunctions $postings): RegisterSession
     {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturnCallback(static function (string $sql): array {
-            if (str_contains($sql, 'register_expected_cash')) {
-                return [['expected' => 100]];
-            }
-            if (str_contains($sql, 'closed_at IS NULL')) {
-                return [['id' => 'sess']];
-            }
-
-            return [];
-        });
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturn('00000000-0000-7000-8000-0000000000ac');
-        $ledger->method('newId')->willReturn('00000000-0000-7000-8000-0000000000k1');
-        $ledger->method('post')->willReturnCallback(static function (JournalDraft $draft): string {
-            if ($draft->beforeCommit !== null) {
-                ($draft->beforeCommit)('');
-            }
-
-            return '';
-        });
-        try {
-            $this->session($statements, $ledger)->close('reg', [], 0, 0, 0, true, '2026-10-01');
-            self::fail('a variance without a journal was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the register did not close', $error->getMessage());
-        }
-    }
-
-    public function testTheSameDropFormSentTwiceMovesTheCashOnce(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturnCallback(static fn (string $sql, array $params): array => str_contains($sql, 'posting_key')
-            ? ($params === ['cash-drop:' . str_repeat('ab', 16)] ? [['?column?' => 1]] : [])
-            : [['id' => 'sess', 'opened_at' => '2026-10-10 12:00:00+00']]);
-        $posts = 0;
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('newId')->willReturn('00000000-0000-7000-8000-0000000000k1');
-        $ledger->method('roleAccount')->willReturn('00000000-0000-7000-8000-0000000000ac');
-        $ledger->method('post')->willReturnCallback(static function () use (&$posts): string {
-            $posts++;
-
-            return 'journal';
-        });
-        $session = $this->session($statements, $ledger);
-        $session->drop('reg', 100, '2026-10-10', str_repeat('ab', 16));
-        self::assertSame(0, $posts);
-        $session->drop('reg', 100, '2026-10-10', str_repeat('cd', 16));
-        self::assertSame(1, $posts);
-    }
-
-    private function session(Statements $statements, LedgerStore $ledger): RegisterSession
-    {
-        $mall = (new ReflectionClass(MallSettings::class))->newInstanceWithoutConstructor();
-        $rows = $this->mallRows();
-        (new ReflectionProperty(MallSettings::class, 'statements'))->setValue($mall, $rows);
-        (new ReflectionProperty(MallSettings::class, 'day'))->setValue($mall, new \PerfectConsign\Feature\Mall\MallDay($rows));
-        $clock = new MallClock($mall);
-        $activity = new RegisterActivity($statements, $clock);
         $statements->method('transaction')->willReturnCallback(static function (callable $work): void {
             $work();
         });
 
-        return new RegisterSession($statements, $ledger, $clock, $activity, QuietAudit::owner($statements));
-    }
-
-    private function mallRows(): Statements
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('rows')->willReturn([[
-            'time_zone' => 'UTC',
-            'today' => StoreToday::in('UTC'),
-            'booth_width_ft' => 10,
-            'booth_depth_ft' => 10,
-            'floor_width_ft' => 40,
-            'floor_depth_ft' => 40,
-            'commission_bps' => 0,
-            'floor_days' => 1,
-            'cash_round_minor' => 0,
-            'tax_bps' => 0,
-            'use_color' => false,
-            'use_category' => false,
-            'use_size' => false,
-            'use_condition' => false,
-            'use_department' => false,
-            'use_brand' => false,
-            'label_stock' => '',
-            'booth_rentals_enabled' => false,
-            'rent_cycle_day' => 1,
-            'receipt_footer' => '',
-        ]]);
-
-        return $statements;
+        return new RegisterSession($statements, $postings, QuietAudit::owner($statements));
     }
 }

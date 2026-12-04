@@ -2355,19 +2355,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    SELECT session.opening_cash_minor + COALESCE((
-        SELECT sum(line.debit_minor - line.credit_minor)
-        FROM public.journal_lines AS line
-        JOIN public.chart_roles AS role ON role.account_id = line.account_id
-        JOIN public.register_session_posts AS post ON post.journal_id = line.journal_id
-        JOIN public.journals AS journal ON journal.id = line.journal_id
-        WHERE post.session_id = session.id
-          AND role.role = 'cash'
-          AND journal.source_type <> 'register_variance'
-    ), 0)
-    INTO expected
-    FROM public.register_sessions AS session
-    WHERE session.id = NEW.id;
+    expected := public.register_expected_cash(NEW.id);
 
     difference := NEW.counted_cash_minor - expected;
 
@@ -4936,6 +4924,65 @@ BEGIN
 END;
 $$;
 
+-- Closes a register shift from its count (the shift's own trigger holds the
+-- bills and coins to the counted cash). A count that differs from what the drawer should hold
+-- (register_expected_cash) posts the over or short only once someone has
+-- confirmed it. Empty open tickets on the shift are cleared. Returns the shift.
+CREATE FUNCTION public.close_register(target_register uuid, counts jsonb, counted_cash bigint, counted_card bigint, counted_checks bigint, confirmed boolean, on_date date) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    shift uuid;
+    difference bigint;
+    posted uuid;
+BEGIN
+    SELECT session.id INTO shift
+    FROM public.register_sessions AS session
+    WHERE session.register_id = target_register AND session.closed_at IS NULL
+    FOR UPDATE;
+    IF shift IS NULL THEN
+        RAISE EXCEPTION 'the register is not open'
+            USING ERRCODE = '23514';
+    END IF;
+    IF counted_cash IS NULL OR counted_cash < 0 OR counted_card IS NULL OR counted_card < 0
+       OR counted_checks IS NULL OR counted_checks < 0 THEN
+        RAISE EXCEPTION 'every bill and coin count is required'
+            USING ERRCODE = '22023';
+    END IF;
+    difference := counted_cash - public.register_expected_cash(shift);
+    IF difference <> 0 AND confirmed IS NOT TRUE THEN
+        RAISE EXCEPTION 'counted cash does not match the expected drawer'
+            USING ERRCODE = '23514';
+    END IF;
+    IF difference <> 0 THEN
+        posted := public.post_lines(
+            'register-variance:' || shift::text, on_date, 'register_variance', shift::text, 'Register over/short',
+            CASE WHEN difference > 0 THEN jsonb_build_array(
+                public.posting_line('cash', difference, 0),
+                public.posting_line('cash_over_short', 0, difference)
+            ) ELSE jsonb_build_array(
+                public.posting_line('cash_over_short', -difference, 0),
+                public.posting_line('cash', 0, -difference)
+            ) END
+        );
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (shift, posted);
+    END IF;
+    DELETE FROM public.tickets
+    WHERE session_id = shift
+      AND status = 'open'
+      AND NOT EXISTS (SELECT 1 FROM public.ticket_lines WHERE ticket_id = tickets.id);
+    UPDATE public.register_sessions
+    SET closing_counts = counts,
+        counted_cash_minor = counted_cash,
+        counted_card_minor = counted_card,
+        counted_checks_minor = counted_checks,
+        closed_at = clock_timestamp()
+    WHERE id = shift;
+    RETURN shift;
+END;
+$$;
+
 CREATE FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) RETURNS integer
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
@@ -5155,6 +5202,57 @@ CREATE FUNCTION public.csv_field(value text) RETURNS text
         WHEN value ~ '[",\n\r]' THEN '"' || replace(value, '"', '""') || '"'
         ELSE value
     END;
+$$;
+
+-- Moves cash from a register's drawer to the safe while the shift is open. The
+-- drop is dated no earlier than the shift opened and no later than today, and
+-- the same form drops once.
+CREATE FUNCTION public.drop_cash(target_register uuid, amount bigint, on_date date, token text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    shift record;
+    posted uuid;
+BEGIN
+    IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'this form has expired'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT journal.id INTO posted FROM public.journals AS journal WHERE journal.posting_key = 'cash-drop:' || token;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    SELECT session.id, session.opened_at INTO shift
+    FROM public.register_sessions AS session
+    WHERE session.register_id = target_register AND session.closed_at IS NULL
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    IF amount IS NULL OR amount < 1 THEN
+        RAISE EXCEPTION 'a cash drop is a positive amount'
+            USING ERRCODE = '22023';
+    END IF;
+    IF on_date > public.business_date() THEN
+        RAISE EXCEPTION 'A cash drop cannot be dated after today.'
+            USING ERRCODE = '22023';
+    END IF;
+    IF on_date < (shift.opened_at AT TIME ZONE (SELECT mall.time_zone FROM public.mall AS mall))::date THEN
+        RAISE EXCEPTION 'A cash drop cannot be dated before the register was opened.'
+            USING ERRCODE = '22023';
+    END IF;
+    posted := public.post_lines(
+        'cash-drop:' || token, on_date, 'cash_drop', token, 'Cash drop',
+        jsonb_build_array(
+            public.posting_line('cash_in_safe', amount, 0),
+            public.posting_line('cash', 0, amount)
+        )
+    );
+    INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (shift.id, posted);
+    RETURN posted;
+END;
 $$;
 
 -- Ending a booth sets its last day. The month it ends in stays full rent; no
@@ -14347,6 +14445,8 @@ REVOKE ALL ON FUNCTION public.clawback_reclass(sale_journal uuid, on_date date) 
 GRANT ALL ON FUNCTION public.clawback_reclass(sale_journal uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.close_quiet_period(closed_period uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.close_quiet_period(closed_period uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.close_register(target_register uuid, counts jsonb, counted_cash bigint, counted_card bigint, counted_checks bigint, confirmed boolean, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_register(target_register uuid, counts jsonb, counted_cash bigint, counted_card bigint, counted_checks bigint, confirmed boolean, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.commission_for(item uuid, unit_price bigint, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.confirm_markdown(proposal uuid, account_id uuid, account_kind text, account_username text, actor_name text, override_floor boolean) FROM PUBLIC;
@@ -14354,6 +14454,8 @@ GRANT ALL ON FUNCTION public.confirm_markdown(proposal uuid, account_id uuid, ac
 REVOKE ALL ON FUNCTION public.count_item(target uuid, change integer, why text, journal uuid, reason uuid, who_kind text, who text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.csv_field(value text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.csv_field(value text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.drop_cash(target_register uuid, amount bigint, on_date date, token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.drop_cash(target_register uuid, amount bigint, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.entered_lines(entered jsonb) FROM PUBLIC;
