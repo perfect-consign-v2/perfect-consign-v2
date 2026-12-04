@@ -63,6 +63,7 @@ use PerfectConsign\Tests\Support\QuietAudit;
 use PerfectApp\Container\Container;
 use PDO;
 use PDOStatement;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
