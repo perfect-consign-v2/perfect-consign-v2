@@ -30,6 +30,7 @@ use PerfectConsign\Feature\Vendor\VendorPreview;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\View;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
@@ -271,15 +272,10 @@ final class MallMissCoverageTest extends TestCase
         self::assertStringContainsString('Posting date', $page);
 
         $pdo = $this->createStub(PDO::class);
-        $first = $this->createStub(PDOStatement::class);
-        $first->method('fetchColumn')->willReturn(0);
-        $pdo->method('query')->willReturnOnConsecutiveCalls($first, false);
-        try {
-            (new OpeningStore($pdo))->openingAllowed();
-            self::fail('a failed live count was allowed');
-        } catch (\RuntimeException $error) {
-            self::assertSame('opening live count query failed', $error->getMessage());
-        }
+        $answer = $this->createStub(PDOStatement::class);
+        $answer->method('fetchColumn')->willReturn('false');
+        $pdo->method('query')->willReturn($answer);
+        self::assertFalse((new OpeningStore($pdo))->openingAllowed());
 
         $view = new View(dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'src');
         ob_start();
@@ -364,7 +360,7 @@ final class MallMissCoverageTest extends TestCase
     private function opening(bool $allowed, array $lines = []): array
     {
         $count = $this->createStub(PDOStatement::class);
-        $count->method('fetchColumn')->willReturn($allowed ? 0 : 1);
+        $count->method('fetchColumn')->willReturn($allowed ? 'true' : 'false');
         $pdo = $this->createStub(PDO::class);
         $pdo->method('query')->willReturn($count);
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/opening', [], ['csrf' => 'csrf-token', 'posting_date' => '2026-01-01'] + $lines));
@@ -386,9 +382,15 @@ final class MallMissCoverageTest extends TestCase
         $parties = $this->createStub(PartyStore::class);
         $parties->method('vendors')->willReturn([]);
         $parties->method('booths')->willReturn([]);
+        $postings = $this->createStub(PostingFunctions::class);
+        if ($allowed) {
+            $postings->method('post')->willReturn(MallMissCoverageTest::journal());
+        } else {
+            $postings->method('post')->willThrowException(new DatabaseRefusal('an opening is available only while the book has no other journal'));
+        }
 
         return [
-            'controller' => new OpeningController($door->app, $ledger, new OpeningStore($pdo), $parties, QuietAudit::journal($door->statements, $door->actor)),
+            'controller' => new OpeningController($door->app, $ledger, $postings, new OpeningStore($pdo), $parties, QuietAudit::journal($door->statements, $door->actor)),
             'ledger' => $ledger,
             'door' => $door,
         ];

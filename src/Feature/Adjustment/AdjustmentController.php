@@ -8,16 +8,16 @@ use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 
 final class AdjustmentController
 {
     public function __construct(
         private readonly MallApp $app,
         private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly JournalAudit $audit,
     ) {
     }
@@ -39,18 +39,15 @@ final class AdjustmentController
     {
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
-        $reference = $this->app->request()->field('source_reference');
+        $request = $this->app->request();
+        $date = $request->field('posting_date');
         try {
-            if ($reference === '') {
-                throw new DatabaseRefusal('a source reference is required');
-            }
-            $journalId = $this->ledger->post(new JournalDraft(
-                postingKey: 'adjustment:' . $reference,
-                postingDate: $this->app->request()->field('posting_date'),
-                source: new JournalSource('adjustment', $reference, $this->app->request()->field('description')),
-                lines: PostedLines::read($this->app->request(), 4, false),
+            $journalId = $this->postings->post(
+                $date,
+                'post_adjustment(?, ?, ?::date, ?::jsonb)',
+                [$request->field('source_reference'), $request->field('description'), $date, PostedLines::entered(PostedLines::read($request, 4, false))],
                 beforeCommit: $this->audit->on('adjustment.post'),
-            ));
+            );
         } catch (DatabaseRefusal $refusal) {
             $this->app->show('Feature/Adjustment/adjustment', [
                 'title' => 'Fix a mistake',

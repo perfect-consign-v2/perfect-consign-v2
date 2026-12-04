@@ -110,10 +110,7 @@ class LedgerStore
                 JOIN chart_roles AS role ON role.account_id = account.id
                 WHERE account.is_postable = true';
         if ($nonControlOnly) {
-            $sql .= " AND role.role IN (
-                'cash', 'bank', 'card', 'commission_revenue', 'sales_tax_payable',
-                'rent_revenue', 'operating_expense'
-            )";
+            $sql .= " AND role.role IN (SELECT rule.role FROM chart_source_rules AS rule WHERE rule.source_type = 'adjustment')";
         }
         $sql .= ' ORDER BY account.code';
 

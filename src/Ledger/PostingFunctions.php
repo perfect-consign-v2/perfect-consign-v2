@@ -26,9 +26,11 @@ class PostingFunctions
      */
     private const POSTING = [
         'assign_booth', 'booth_correction', 'cancel_reservation', 'charge_rent', 'clawback_apply',
-        'clawback_reclass', 'move_to_unclaimed', 'post_booth_charge', 'post_booth_deposit', 'post_expired_buy', 'post_late_fees',
-        'post_missed_sale', 'post_rent_charge', 'post_rent_payment', 'post_store_use', 'post_tax_payment', 'post_vendor_memo', 'recognize_rent_paid_in_advance',
-        'return_check', 'unclaimed_pay', 'unclaimed_remit', 'waive_late_fee', 'write_off', 'write_off_recover',
+        'clawback_reclass', 'move_to_unclaimed', 'post_adjustment', 'post_booth_charge', 'post_booth_deposit',
+        'post_expired_buy', 'post_late_fees', 'post_missed_sale', 'post_opening', 'post_rent_charge',
+        'post_rent_payment', 'post_store_use', 'post_tax_payment', 'post_vendor_memo',
+        'recognize_rent_paid_in_advance', 'return_check', 'unclaimed_pay', 'unclaimed_remit',
+        'waive_late_fee', 'write_off', 'write_off_recover',
     ];
 
     public function __construct(

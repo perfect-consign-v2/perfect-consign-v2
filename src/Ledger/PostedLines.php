@@ -23,6 +23,28 @@ final class PostedLines
     }
 
     /**
+     * The lines a person typed, as the database's entered_lines() reads them:
+     * account, side, amount in cents, and a vendor or booth stay when named.
+     *
+     * @param list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}> $lines
+     */
+    public static function entered(array $lines): string
+    {
+        $entered = [];
+        foreach ($lines as $line) {
+            $entered[] = [
+                'account' => $line['account_id'],
+                'side' => $line['debit'] > 0 ? 'debit' : 'credit',
+                'amount' => $line['debit'] > 0 ? $line['debit'] : $line['credit'],
+                'subledger_type' => $line['subledger_type'],
+                'subledger_ref' => $line['subledger_ref'],
+            ];
+        }
+
+        return json_encode($entered, JSON_THROW_ON_ERROR);
+    }
+
+    /**
      * @return list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>
      */
     public static function read(Request $request, int $slots, bool $withSubledger): array

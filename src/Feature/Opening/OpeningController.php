@@ -9,16 +9,16 @@ use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Party\PartyStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 
 final class OpeningController
 {
     public function __construct(
         private readonly MallApp $app,
         private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly OpeningStore $openings,
         private readonly PartyStore $parties,
         private readonly JournalAudit $audit,
@@ -36,17 +36,15 @@ final class OpeningController
     {
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
+        $request = $this->app->request();
+        $date = $request->field('posting_date');
         try {
-            if (!$this->openings->openingAllowed()) {
-                throw new DatabaseRefusal('an opening is available only while the book has no other journal');
-            }
-            $journalId = $this->ledger->post(new JournalDraft(
-                postingKey: 'opening',
-                postingDate: $this->app->request()->field('posting_date'),
-                source: new JournalSource('opening', 'opening', 'Opening balance'),
-                lines: PostedLines::read($this->app->request(), 6, true),
+            $journalId = $this->postings->post(
+                $date,
+                'post_opening(?::date, ?::jsonb)',
+                [$date, PostedLines::entered(PostedLines::read($request, 6, true))],
                 beforeCommit: $this->audit->on('opening.post'),
-            ));
+            );
         } catch (DatabaseRefusal $refusal) {
             $this->render($slug, $this->app->catchRefusal($refusal));
             return;

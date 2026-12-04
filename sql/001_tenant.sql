@@ -1166,8 +1166,7 @@ BEGIN
               FROM public.chart_roles AS role
               WHERE role.account_id = line.account_id
                 AND role.role IN (
-                    'cash', 'bank', 'card', 'commission_revenue',
-                    'sales_tax_payable', 'rent_revenue', 'operating_expense'
+                    SELECT rule.role FROM public.chart_source_rules AS rule WHERE rule.source_type = 'adjustment'
                 )
           )
       );
@@ -5191,6 +5190,65 @@ BEGIN
 END;
 $$;
 
+-- Lines a person typed (Fix a mistake, Opening amounts) as posting lines: each
+-- names a chart account, a side and an amount in cents, and may name a vendor
+-- or a booth stay. The chart decides each account's role; which roles a kind
+-- may touch is still checked by chart_source_rules and the kind's own assert.
+CREATE FUNCTION public.entered_lines(entered jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    line jsonb;
+    named text;
+    side text;
+    amount bigint;
+    kind text;
+    ref text;
+    built jsonb := '[]'::jsonb;
+BEGIN
+    IF entered IS NULL OR jsonb_typeof(entered) <> 'array' OR jsonb_array_length(entered) < 2 THEN
+        RAISE EXCEPTION 'a journal needs at least two lines'
+            USING ERRCODE = '22023';
+    END IF;
+    FOR line IN SELECT value FROM jsonb_array_elements(entered)
+    LOOP
+        SELECT role.role INTO named
+        FROM public.chart_roles AS role
+        JOIN public.accounts AS account ON account.id = role.account_id AND account.is_postable
+        WHERE role.account_id::text = line->>'account';
+        IF named IS NULL THEN
+            RAISE EXCEPTION 'each line needs an account and an amount'
+                USING ERRCODE = '22023';
+        END IF;
+        side := line->>'side';
+        IF side IS NULL OR side NOT IN ('debit', 'credit') THEN
+            RAISE EXCEPTION 'each line is a debit or a credit'
+                USING ERRCODE = '22023';
+        END IF;
+        IF jsonb_typeof(line->'amount') <> 'number' OR (line->>'amount') !~ '^[0-9]+$' OR (line->>'amount')::bigint < 1 THEN
+            RAISE EXCEPTION 'each line needs an account and an amount'
+                USING ERRCODE = '22023';
+        END IF;
+        amount := (line->>'amount')::bigint;
+        kind := nullif(line->>'subledger_type', '');
+        ref := nullif(line->>'subledger_ref', '');
+        IF (kind IS NULL) <> (ref IS NULL) OR (kind IS NOT NULL AND kind NOT IN ('vendor', 'assignment')) THEN
+            RAISE EXCEPTION 'a subledger is a vendor or a booth stay'
+                USING ERRCODE = '22023';
+        END IF;
+        built := built || public.posting_line(
+            named,
+            CASE WHEN side = 'debit' THEN amount ELSE 0 END,
+            CASE WHEN side = 'credit' THEN amount ELSE 0 END,
+            kind,
+            ref
+        );
+    END LOOP;
+    RETURN built;
+END;
+$$;
+
 -- The last day an item counts as expiring soon: the same window for the
 -- owner's report and the vendor's page.
 CREATE FUNCTION public.expiring_soon_until() RETURNS date
@@ -6290,6 +6348,32 @@ BEGIN
 END;
 $$;
 
+-- Opening amounts may be posted only into an empty book: no journal but an
+-- opening that was itself undone. The page shows the form only while this is
+-- true, and post_opening refuses otherwise.
+CREATE FUNCTION public.opening_allowed() RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT NOT EXISTS (
+        SELECT 1
+        FROM public.journals AS other
+        WHERE other.posting_key <> 'opening'
+          AND NOT EXISTS (
+              SELECT 1 FROM public.journals AS opened
+              WHERE opened.id = other.reverses_journal_id
+                AND opened.posting_key = 'opening'
+          )
+    ) AND NOT EXISTS (
+        SELECT 1
+        FROM public.journals AS prior
+        WHERE prior.posting_key = 'opening'
+          AND NOT EXISTS (
+              SELECT 1 FROM public.journals AS reversal WHERE reversal.reverses_journal_id = prior.id
+          )
+    )
+$$;
+
 CREATE FUNCTION public.organization_display_name(legal_name text, dba_name text DEFAULT NULL::text) RETURNS text
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'pg_catalog', 'public'
@@ -7208,6 +7292,32 @@ CREATE FUNCTION public.person_display_name(first_name text, last_name text, disp
     END;
 $$;
 
+-- Fix a mistake: lines the owner typed between the accounts an adjustment
+-- may touch (chart_source_rules), with a reference used once and words.
+CREATE FUNCTION public.post_adjustment(reference text, said text, on_date date, entered jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    named text := btrim(COALESCE(reference, ''));
+    words text := btrim(COALESCE(said, ''));
+BEGIN
+    IF named = '' THEN
+        RAISE EXCEPTION 'a source reference is required'
+            USING ERRCODE = '22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.journals WHERE posting_key = 'adjustment:' || named) THEN
+        RAISE EXCEPTION 'That reference is already on an adjustment.'
+            USING ERRCODE = '23505';
+    END IF;
+    RETURN public.post_lines(
+        'adjustment:' || named, on_date, 'adjustment', named,
+        CASE WHEN words = '' THEN 'Adjustment' ELSE words END,
+        public.entered_lines(entered)
+    );
+END;
+$$;
+
 -- A charge for an extra (electricity, a sign) on one stay. The amount is typed.
 CREATE FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) RETURNS uuid
     LANGUAGE plpgsql
@@ -7488,6 +7598,21 @@ BEGIN
     RETURN posted;
 END;
 $_$;
+
+-- Opening amounts: the owner's starting balances, typed as lines, once, into
+-- an empty book (opening_allowed).
+CREATE FUNCTION public.post_opening(on_date date, entered jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NOT public.opening_allowed() THEN
+        RAISE EXCEPTION 'an opening is available only while the book has no other journal'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN public.post_lines('opening', on_date, 'opening', 'opening', 'Opening balance', public.entered_lines(entered));
+END;
+$$;
 
 -- Charges one rent period on one assignment. Posting it twice returns the first.
 CREATE FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) RETURNS uuid
@@ -14172,6 +14297,8 @@ REVOKE ALL ON FUNCTION public.csv_field(value text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.csv_field(value text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.end_booth(target_assignment uuid, end_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.entered_lines(entered jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.entered_lines(entered jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.expiring_soon_until() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.expiring_soon_until() TO pc2_poster;
 GRANT ALL ON FUNCTION public.expiring_soon_until() TO pc2_vendor;
@@ -14225,6 +14352,8 @@ GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_poster;
 GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_backup;
 REVOKE ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.override_attempts(who text, addr text) FROM PUBLIC;
@@ -14315,6 +14444,8 @@ REVOKE ALL ON FUNCTION public.payout_window(on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_window(on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_adjustment(reference text, said text, on_date date, entered jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_adjustment(reference text, said text, on_date date, entered jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
@@ -14327,6 +14458,8 @@ REVOKE ALL ON FUNCTION public.post_lines(key text, on_date date, source text, re
 GRANT ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_opening(on_date date, entered jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_opening(on_date date, entered jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
