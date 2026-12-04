@@ -115,7 +115,7 @@ $canPay = $open !== null && ($open['check'] > 0 || $open['settled'] > 0);
                 <?php if ($open['owes'] > 0): ?>
                     <p>Owes the store <?= View::text(View::money($open['owes'])) ?></p>
                 <?php endif; ?>
-                <p class="muted">When the store asks for a second person, a cashier or manager needs one here.</p>
+                <p>A cashier or manager needs a second person when the store asks for one.</p>
                 <div class="field">
                     <label for="payout_override_user">Second person</label>
                     <input class="input" id="payout_override_user" name="override_user" autocomplete="off">
