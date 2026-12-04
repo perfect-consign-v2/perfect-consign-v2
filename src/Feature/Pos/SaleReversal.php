@@ -74,10 +74,11 @@ final class SaleReversal
             'return_item(?::uuid, ?::uuid, ?, ?, ?, ?::date, ?::uuid)',
             [$saleId, $itemId, $refundRole, $refundRef, $check, $date, $sessionId],
             beforeCommit: function (string $journalId) use ($saleId, $refundRole, $overrideUser, $overridePassword): void {
-                if ($this->statements->bound(
+                $fresh = $this->statements->bound(
                     'SELECT 1 FROM journals WHERE id = ?::uuid AND posting_xid = pg_current_xact_id()',
                     [$journalId]
-                ) === []) {
+                );
+                if ($fresh === []) {
                     return;
                 }
                 $this->requireReturnTender($saleId, $refundRole, $overrideUser, $overridePassword);
