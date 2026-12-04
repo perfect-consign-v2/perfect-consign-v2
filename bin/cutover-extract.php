@@ -12,8 +12,11 @@ declare(strict_types=1);
  * column, exactly as PC1 stores it (one JSON object per row). The store's row
  * in public.tenants is copied whole, settings included. Every other table in
  * PC1's public schema that ties its rows to a store by tenant_id gives up this
- * store's rows, whole; the manifest names the public tables that hold no such
- * column, because their rows belong to no one store and are not copied.
+ * store's rows, whole. A public table with no such column gives up the rows
+ * that a copied row points to by foreign key (the store's staff in
+ * public.users, their public.roles), and only those, followed until nothing
+ * new is pointed to; the manifest names each such table's keys and the public
+ * tables that gave up nothing, because their rows belong to no one store.
  *
  * It reads PC1 through the read-only login in .env (PC1_RO_HOST, PC1_RO_PORT,
  * PC1_RO_DATABASE, PC1_RO_USER, PC1_RO_PASSWORD), over TLS, inside one
@@ -69,15 +72,30 @@ function cutoverExtract(PDO $pdo, string $slug, string $directory, string $publi
             'tables' => [],
             'public_tables_not_copied' => [],
         ];
+        // Which rows of each table are the store's, as a condition on the
+        // table's alias. Every row of the store's own schema is the store's.
+        $filters = [];
         foreach (cutoverTableNames($pdo, $schema) as $table) {
-            $manifest['tables'][$schema . '.' . $table] = cutoverTable($pdo, $schema, $table, $directory, null, $tenantId);
+            $filters[$schema . '.' . $table] = ['schema' => $schema, 'table' => $table, 'where' => static fn (string $alias): string => 'TRUE', 'store_column' => null, 'pointed_to_by' => []];
         }
+        $unscoped = [];
         foreach (cutoverTableNames($pdo, $publicSchema) as $table) {
-            if (!in_array('tenant_id', cutoverColumnNames($pdo, $publicSchema, $table), true)) {
-                $manifest['public_tables_not_copied'][] = $table;
-                continue;
+            if (in_array('tenant_id', cutoverColumnNames($pdo, $publicSchema, $table), true)) {
+                $store = $pdo->quote($tenantId);
+                $filters[$publicSchema . '.' . $table] = ['schema' => $publicSchema, 'table' => $table, 'where' => static fn (string $alias): string => $alias . '.tenant_id::text = ' . $store, 'store_column' => 'tenant_id', 'pointed_to_by' => []];
+            } else {
+                $unscoped[] = $table;
             }
-            $manifest['tables'][$publicSchema . '.' . $table] = cutoverTable($pdo, $publicSchema, $table, $directory, 'tenant_id', $tenantId);
+        }
+        $filters += cutoverPointedTo($pdo, $schema, $publicSchema, $unscoped, $filters);
+        foreach ($filters as $key => $filter) {
+            $manifest['tables'][$key] = cutoverTable($pdo, $filter['schema'], $filter['table'], $directory, $filter['where']('copied'))
+                + ['store_column' => $filter['store_column'], 'pointed_to_by' => $filter['pointed_to_by']];
+        }
+        foreach ($unscoped as $table) {
+            if (!isset($filters[$publicSchema . '.' . $table])) {
+                $manifest['public_tables_not_copied'][] = $table;
+            }
         }
         $pdo->exec('COMMIT');
     } catch (Throwable $error) {
@@ -87,6 +105,106 @@ function cutoverExtract(PDO $pdo, string $slug, string $directory, string $publi
     cutoverWrite($directory . '/manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 
     return $manifest;
+}
+
+/**
+ * The public tables, among $unscoped, that copied rows point to by foreign
+ * key, each with the condition that picks only the rows pointed to. A table
+ * is reached from tables already reached, round by round, so a condition only
+ * ever names tables settled before it and a cycle of keys cannot loop.
+ *
+ * @param list<string> $unscoped
+ * @param array<string, array{schema: string, table: string, where: callable(string): string, store_column: ?string, pointed_to_by: list<string>}> $settled
+ * @return array<string, array{schema: string, table: string, where: callable(string): string, store_column: ?string, pointed_to_by: list<string>}>
+ */
+function cutoverPointedTo(PDO $pdo, string $schema, string $publicSchema, array $unscoped, array $settled): array
+{
+    $keys = $pdo->prepare(
+        "SELECT src_ns.nspname AS source_schema, src.relname AS source_table, tgt.relname AS target_table, con.conname,
+                (SELECT json_agg(json_build_array(sa.attname, ta.attname) ORDER BY k.n)
+                 FROM unnest(con.conkey, con.confkey) WITH ORDINALITY AS k(source_number, target_number, n)
+                 JOIN pg_catalog.pg_attribute AS sa ON sa.attrelid = con.conrelid AND sa.attnum = k.source_number
+                 JOIN pg_catalog.pg_attribute AS ta ON ta.attrelid = con.confrelid AND ta.attnum = k.target_number)::text AS pairs
+         FROM pg_catalog.pg_constraint AS con
+         JOIN pg_catalog.pg_class AS src ON src.oid = con.conrelid
+         JOIN pg_catalog.pg_namespace AS src_ns ON src_ns.oid = src.relnamespace
+         JOIN pg_catalog.pg_class AS tgt ON tgt.oid = con.confrelid
+         JOIN pg_catalog.pg_namespace AS tgt_ns ON tgt_ns.oid = tgt.relnamespace
+         WHERE con.contype = 'f' AND tgt_ns.nspname = ? AND src_ns.nspname IN (?, ?)
+         ORDER BY src_ns.nspname, src.relname, con.conname"
+    );
+    $keys->execute([$publicSchema, $schema, $publicSchema]);
+    $edges = [];
+    foreach ($keys->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if (!is_array($row) || !is_string($row['pairs'] ?? null)) {
+            throw new RuntimeException('PC1 gave a foreign key that could not be read');
+        }
+        $pairs = [];
+        $decoded = json_decode($row['pairs'], true, 4, JSON_THROW_ON_ERROR);
+        foreach (is_array($decoded) ? $decoded : [] as $pair) {
+            if (!is_array($pair) || count($pair) !== 2) {
+                throw new RuntimeException('PC1 gave a foreign key that could not be read');
+            }
+            $pairs[] = [cutoverIdentifier($pair[0]), cutoverIdentifier($pair[1])];
+        }
+        if ($pairs === []) {
+            throw new RuntimeException('PC1 gave a foreign key with no columns');
+        }
+        $edges[] = [
+            'source' => cutoverIdentifier($row['source_schema'] ?? null) . '.' . cutoverIdentifier($row['source_table'] ?? null),
+            'target' => cutoverIdentifier($row['target_table'] ?? null),
+            'name' => cutoverIdentifier($row['conname'] ?? null),
+            'pairs' => $pairs,
+        ];
+    }
+    $found = [];
+    $depth = 0;
+    do {
+        $round = [];
+        foreach ($unscoped as $table) {
+            $key = $publicSchema . '.' . $table;
+            if (isset($settled[$key]) || isset($found[$key])) {
+                continue;
+            }
+            $ways = [];
+            $names = [];
+            foreach ($edges as $edge) {
+                $from = $settled[$edge['source']] ?? $found[$edge['source']] ?? null;
+                if ($edge['target'] !== $table || $from === null) {
+                    continue;
+                }
+                $ways[] = ['from' => $from, 'pairs' => $edge['pairs']];
+                $names[] = $edge['source'] . ' (' . $edge['name'] . ')';
+            }
+            if ($ways !== []) {
+                $level = ++$depth;
+                $round[$key] = [
+                    'schema' => $publicSchema,
+                    'table' => $table,
+                    'where' => static function (string $alias) use ($ways, $level): string {
+                        $any = [];
+                        foreach ($ways as $number => $way) {
+                            $inner = 'r' . $level . '_' . $number;
+                            $match = [];
+                            foreach ($way['pairs'] as $pair) {
+                                $match[] = $inner . '.' . cutoverQuoted($pair[0]) . ' = ' . $alias . '.' . cutoverQuoted($pair[1]);
+                            }
+                            [$sourceSchema, $sourceTable] = [$way['from']['schema'], $way['from']['table']];
+                            $any[] = 'EXISTS (SELECT 1 FROM ' . cutoverQuoted($sourceSchema) . '.' . cutoverQuoted($sourceTable) . ' AS ' . $inner
+                                . ' WHERE (' . $way['from']['where']($inner) . ') AND ' . implode(' AND ', $match) . ')';
+                        }
+
+                        return '(' . implode(' OR ', $any) . ')';
+                    },
+                    'store_column' => null,
+                    'pointed_to_by' => $names,
+                ];
+            }
+        }
+        $found += $round;
+    } while ($round !== []);
+
+    return $found;
 }
 
 /**
@@ -149,7 +267,7 @@ function cutoverColumnNames(PDO $pdo, string $schema, string $table): array
  *
  * @return array<string, mixed>
  */
-function cutoverTable(PDO $pdo, string $schema, string $table, string $directory, ?string $storeColumn, string $tenantId): array
+function cutoverTable(PDO $pdo, string $schema, string $table, string $directory, string $where): array
 {
     $columns = $pdo->prepare(
         'SELECT column_name, data_type, udt_name, is_nullable, column_default
@@ -165,7 +283,6 @@ function cutoverTable(PDO $pdo, string $schema, string $table, string $directory
     );
     $constraints->execute([$schema, $table]);
     $name = cutoverQuoted($schema) . '.' . cutoverQuoted($table);
-    $where = $storeColumn === null ? '' : ' WHERE ' . cutoverQuoted($storeColumn) . '::text = ' . $pdo->quote($tenantId);
     $file = 'tables/' . $schema . '.' . $table . '.ndjson';
     $handle = fopen($directory . '/' . $file, 'xb');
     if ($handle === false) {
@@ -176,20 +293,23 @@ function cutoverTable(PDO $pdo, string $schema, string $table, string $directory
     $rows = 0;
     try {
         $pdo->exec('DECLARE cutover_rows NO SCROLL CURSOR FOR SELECT row_to_json(copied)::text FROM ' . $name . ' AS copied'
-            . $where . ' ORDER BY ' . cutoverOrder($pdo, $schema, $table));
+            . ' WHERE ' . $where . ' ORDER BY ' . cutoverOrder($pdo, $schema, $table));
         do {
             $batch = $pdo->query('FETCH FORWARD 2000 FROM cutover_rows');
             $lines = $batch === false ? [] : $batch->fetchAll(PDO::FETCH_COLUMN);
+            // One write per batch: a write per row is slow on a mounted
+            // Windows folder, and the bytes written are the same.
+            $text = '';
             foreach ($lines as $line) {
                 if (!is_string($line)) {
                     throw new RuntimeException('PC1 gave a row that is not JSON in ' . $schema . '.' . $table);
                 }
-                $text = $line . "\n";
-                hash_update($hash, $text);
-                if (fwrite($handle, $text) !== strlen($text)) {
-                    throw new RuntimeException('could not write ' . $file);
-                }
+                $text .= $line . "\n";
                 $rows++;
+            }
+            hash_update($hash, $text);
+            if ($text !== '' && fwrite($handle, $text) !== strlen($text)) {
+                throw new RuntimeException('could not write ' . $file);
             }
         } while ($lines !== []);
         $pdo->exec('CLOSE cutover_rows');
@@ -201,7 +321,6 @@ function cutoverTable(PDO $pdo, string $schema, string $table, string $directory
         'file' => $file,
         'rows' => $rows,
         'sha256' => hash_final($hash),
-        'store_column' => $storeColumn,
         'columns' => $columns->fetchAll(PDO::FETCH_ASSOC),
         'constraints' => $constraints->fetchAll(PDO::FETCH_ASSOC),
     ];

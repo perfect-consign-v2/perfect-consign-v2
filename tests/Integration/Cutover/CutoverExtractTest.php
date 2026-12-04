@@ -11,8 +11,10 @@ use PHPUnit\Framework\TestCase;
  * The PC1 copy, against a small store shaped like PC1 (a public schema with
  * tenants and a shared table, and the store's own tenant_<id> schema): every
  * row of the store's own tables comes across whole, the store's public rows
- * come across and another store's do not, the manifest's counts and checksums
- * match the files, and PC1 is only read.
+ * come across and another store's do not, shared rows come across only when a
+ * copied row points to them (two steps away too, and a key that points back
+ * at its own table does not loop), the manifest's counts and checksums match
+ * the files, and PC1 is only read.
  */
 final class CutoverExtractTest extends TestCase
 {
@@ -44,11 +46,21 @@ final class CutoverExtractTest extends TestCase
         $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.tenants (tenant_id uuid PRIMARY KEY, slug text NOT NULL, settings jsonb NOT NULL)');
         $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.users (id bigint PRIMARY KEY, tenant_id uuid NOT NULL, email text NOT NULL, password_hash text NOT NULL)');
         $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.feature_flags (name text PRIMARY KEY)');
+        $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.titles (title_id bigint PRIMARY KEY, title text NOT NULL)');
+        $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.roles (role_id bigint PRIMARY KEY, role_name text NOT NULL)');
+        $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.people (person_id bigint PRIMARY KEY, email text NOT NULL, title_id bigint REFERENCES ' . self::PUBLIC . '.titles, manager_id bigint REFERENCES ' . self::PUBLIC . '.people)');
+        $this->pdo->exec('CREATE TABLE ' . self::PUBLIC . '.memberships (tenant_id uuid NOT NULL, person_id bigint NOT NULL REFERENCES ' . self::PUBLIC . '.people, role_id bigint NOT NULL REFERENCES ' . self::PUBLIC . '.roles, PRIMARY KEY (tenant_id, person_id))');
         $this->pdo->exec('CREATE TABLE ' . self::SCHEMA . '.consignors (id bigint PRIMARY KEY, name text, phone text, balance_cents bigint, opened_at timestamptz, notes jsonb)');
         $this->pdo->exec('CREATE TABLE ' . self::SCHEMA . '.sale_items (sale_id bigint, line integer, price_cents bigint)');
+        $this->pdo->exec('CREATE TABLE ' . self::SCHEMA . '.notes (note_id bigint PRIMARY KEY, written_by bigint REFERENCES ' . self::PUBLIC . '.people)');
         $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".tenants VALUES ('" . self::STORE . "', 'beccas-bargains', '{\"tax_rate\": \"8.75\", \"mail\": {\"from\": \"becca@example.test\"}}'), ('" . self::OTHER . "', 'other-store', '{}')");
         $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".users VALUES (1, '" . self::STORE . "', 'becca@example.test', '\$2y\$10\$hash'), (2, '" . self::OTHER . "', 'other@example.test', 'x')");
         $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".feature_flags VALUES ('anything')");
+        $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".titles VALUES (1, 'Ms'), (2, 'Mr')");
+        $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".roles VALUES (1, 'owner'), (2, 'clerk'), (3, 'unused')");
+        $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".people VALUES (1, 'becca@example.test', 1, NULL), (2, 'other@example.test', 2, NULL), (3, 'writer@example.test', NULL, 1), (4, 'nobody@example.test', NULL, NULL)");
+        $this->pdo->exec("INSERT INTO " . self::PUBLIC . ".memberships VALUES ('" . self::STORE . "', 1, 1), ('" . self::OTHER . "', 2, 2)");
+        $this->pdo->exec('INSERT INTO ' . self::SCHEMA . '.notes VALUES (1, 3)');
         $this->pdo->exec("INSERT INTO " . self::SCHEMA . ".consignors VALUES (2, 'Bea O''Neil', NULL, -125, '2026-11-01 09:30:00+00', '{\"a\": [1, 2]}'), (1, 'Ada', '555-0100', 4200, NULL, NULL)");
         $this->pdo->exec('INSERT INTO ' . self::SCHEMA . '.sale_items SELECT 7, n, n * 100 FROM generate_series(1, 4500) AS n');
         $this->directory = sys_get_temp_dir() . '/cutover-extract-' . bin2hex(random_bytes(4));
@@ -79,7 +91,11 @@ final class CutoverExtractTest extends TestCase
         $tables = $manifest['tables'];
         self::assertIsArray($tables);
         self::assertSame(
-            [self::SCHEMA . '.consignors', self::SCHEMA . '.sale_items', self::PUBLIC . '.tenants', self::PUBLIC . '.users'],
+            [
+                self::SCHEMA . '.consignors', self::SCHEMA . '.notes', self::SCHEMA . '.sale_items',
+                self::PUBLIC . '.memberships', self::PUBLIC . '.tenants', self::PUBLIC . '.users',
+                self::PUBLIC . '.people', self::PUBLIC . '.roles', self::PUBLIC . '.titles',
+            ],
             array_keys($tables),
         );
 
@@ -101,6 +117,22 @@ final class CutoverExtractTest extends TestCase
             [['id' => 1, 'tenant_id' => self::STORE, 'email' => 'becca@example.test', 'password_hash' => '$2y$10$hash']],
             $this->rows($tables[self::PUBLIC . '.users']),
         );
+        // Shared rows only when a copied row points to them: the store's staff
+        // member and the note writer, their roles and titles; never another
+        // store's person, a role or title no one here uses, or a stranger.
+        self::assertSame(
+            [['person_id' => 1, 'email' => 'becca@example.test', 'title_id' => 1, 'manager_id' => null], ['person_id' => 3, 'email' => 'writer@example.test', 'title_id' => null, 'manager_id' => 1]],
+            $this->rows($tables[self::PUBLIC . '.people']),
+        );
+        self::assertSame([['role_id' => 1, 'role_name' => 'owner']], $this->rows($tables[self::PUBLIC . '.roles']));
+        self::assertSame([['title_id' => 1, 'title' => 'Ms']], $this->rows($tables[self::PUBLIC . '.titles']));
+        self::assertIsArray($tables[self::PUBLIC . '.people']);
+        self::assertSame(
+            [self::PUBLIC . '.memberships (memberships_person_id_fkey)', self::SCHEMA . '.notes (notes_written_by_fkey)'],
+            $tables[self::PUBLIC . '.people']['pointed_to_by'],
+        );
+        self::assertIsArray($tables[self::PUBLIC . '.users']);
+        self::assertSame('tenant_id', $tables[self::PUBLIC . '.users']['store_column']);
         self::assertFileExists($this->directory . '/manifest.json');
         self::assertFalse($this->pdo->inTransaction());
     }
@@ -131,6 +163,7 @@ final class CutoverExtractTest extends TestCase
                 $rows[] = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
             }
         }
+        self::assertIsInt($table['rows']);
         self::assertCount($table['rows'], $rows);
 
         return $rows;
