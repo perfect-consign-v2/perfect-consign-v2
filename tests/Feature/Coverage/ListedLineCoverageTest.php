@@ -251,48 +251,37 @@ final class ListedLineCoverageTest extends TestCase
         (new ReportCatalog())->accept('Weekly', 'payroll', 'none', 'this_month');
     }
 
-    public function testARentReceiptExplainsTenderFailures(): void
+    public function testPrepaidRentReceiptStopsWhenThePackIsMissing(): void
     {
-        $posting = $this->posting(false, false);
-        $tender = ['cash' => '0', 'card' => '1.00', 'checks' => '0', 'tendered' => '', 'check' => '44'];
         try {
-            $posting->tenders(100, $tender);
-            self::fail('a card receipt kept a check number');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a cash or card rent receipt has no check number', $error->getMessage());
-        }
-        try {
-            $posting->tenders(100, ['cash' => '1.00', 'card' => '0', 'checks' => '0', 'tendered' => '0.50', 'check' => '']);
-            self::fail('short cash was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the cash tendered does not cover the cash amount', $error->getMessage());
-        }
-        try {
-            $posting->tenders(0, ['cash' => '0', 'card' => '0', 'checks' => '0', 'tendered' => '', 'check' => '']);
-            self::fail('an empty tender was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a rent receipt needs a tender', $error->getMessage());
-        }
-    }
-
-    public function testPrepaidRentReceiptStopsWhenThePackOrTheShareIsWrong(): void
-    {
-        $vendor = self::VENDOR;
-        try {
-            $this->posting(true, false)->postReceipt($vendor, '2026-06-15', '', 100, $this->blankTender(), []);
+            $this->posting(true, false)->postReceipt(self::VENDOR, '2026-06-15', '', self::cardOnly());
             self::fail('a missing pack was posted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a rent receipt cannot exceed the open rent', $error->getMessage());
         }
-        try {
-            $this->posting(true, true)->postReceipt('', '2026-06-15', '', 100, $this->blankTender(), []);
-            self::fail('a receipt with no tender was posted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a rent receipt needs a tender', $error->getMessage());
-        }
     }
 
-    public function testTakeRefusesAMissingFigureAnOpenRegisterAndAnEmptyTender(): void
+    public function testARentReceiptSendsWhatWasHandedOverAndNotAnAmount(): void
+    {
+        $asked = [];
+        $postings = $this->createStub(PostingFunctions::class);
+        $postings->method('post')->willReturnCallback(static function (string $call, array $values) use (&$asked): string {
+            $asked[] = [$call, $values];
+
+            return MallDoor::JOURNAL;
+        });
+        $paid = ['cash' => null, 'card' => 500, 'checks' => 0, 'handed' => 2000, 'check' => ''];
+        self::assertSame(
+            MallDoor::JOURNAL,
+            $this->posting(true, true, $postings)->postReceipt(self::VENDOR, '2026-06-15', MallDoor::RUN, $paid, str_repeat('c', 32)),
+        );
+        self::assertSame(
+            ['post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?, ?)', [self::VENDOR, null, 500, 0, '2026-06-15', str_repeat('c', 32), MallDoor::RUN, null, 2000]],
+            end($asked),
+        );
+    }
+
+    public function testTakeRefusesAMissingFigureAndAClosedRegister(): void
     {
         $receipt = $this->receipt(false);
         $method = new ReflectionMethod(RentReceipt::class, 'take');
@@ -309,14 +298,6 @@ final class ListedLineCoverageTest extends TestCase
             self::fail('a closed register collected rent');
         } catch (DatabaseRefusal $error) {
             self::assertSame('Open a register to collect', $error->getMessage());
-        }
-        try {
-            $tender['way'] = 'cash';
-            $tender['tendered'] = '0';
-            $method->invoke($open, self::VENDOR, self::VENDOR, '2026-06-15', 'session', '0', $tender, '');
-            self::fail('a zero tender was collected');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a rent receipt needs a tender', $error->getMessage());
         }
     }
 
@@ -1293,6 +1274,14 @@ final class ListedLineCoverageTest extends TestCase
     }
 
     /**
+     * @return array{cash: ?int, card: int, checks: int, handed: ?int, check: string}
+     */
+    private static function cardOnly(): array
+    {
+        return ['cash' => 0, 'card' => 100, 'checks' => 0, 'handed' => null, 'check' => ''];
+    }
+
+    /**
      * @return array{cash: string, card: string, checks: string, tendered: string, check: string}
      */
     private function blankTender(): array
@@ -1300,7 +1289,7 @@ final class ListedLineCoverageTest extends TestCase
         return ['cash' => '0', 'card' => '0', 'checks' => '0', 'tendered' => '', 'check' => ''];
     }
 
-    private function posting(bool $prepaid, bool $quote): RentPosting
+    private function posting(bool $prepaid, bool $quote, ?PostingFunctions $postings = null): RentPosting
     {
         $statements = new FlexibleStatements(static fn (): array => [], static function () use ($prepaid): array {
             return [[
@@ -1335,14 +1324,10 @@ final class ListedLineCoverageTest extends TestCase
             static fn (): array => [['rent_cycle_day' => 1]],
         );
         $runs = new PayoutRunStore($quoted, new OccupiedPack($quoted));
-        $ledger = $this->createStub(LedgerStore::class);
-        $postings = $this->createStub(PostingFunctions::class);
-        $ledger->method('newId')->willReturn(self::VENDOR);
-        $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
+        $postings ??= $this->createStub(PostingFunctions::class);
         $payouts = new PayoutStore($this->createStub(PDO::class), $quoted, $runs, new FixedPayoutWindow());
 
         return new RentPosting(
-            $ledger,
             $postings,
             $payouts,
             new PayoutSettler( $postings, $payouts, $runs, new \PerfectConsign\Feature\Payout\PayoutRunLines($quoted), QuietAudit::journal($quoted, new Actor($this->createStub(\PerfectApp\Session\Session::class))), new \PerfectConsign\Feature\Payout\VendorClawback($postings, $quoted)),
@@ -1375,10 +1360,8 @@ final class ListedLineCoverageTest extends TestCase
             'rent_cycle_day' => 1,
             'operating_mode' => 'both',
         ]]);
-        $ledger = $this->createStub(LedgerStore::class);
         $postings = $this->createStub(PostingFunctions::class);
         $posting = new RentPosting(
-            $ledger,
             $postings,
             new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new PayoutSettler( $postings, new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()), new PayoutRunStore($statements, new OccupiedPack($statements)), new \PerfectConsign\Feature\Payout\PayoutRunLines($statements), QuietAudit::journal($statements, new Actor($this->createStub(\PerfectApp\Session\Session::class))), new \PerfectConsign\Feature\Payout\VendorClawback($postings, $statements)),

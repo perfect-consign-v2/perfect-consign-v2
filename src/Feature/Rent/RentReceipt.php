@@ -217,22 +217,13 @@ final class RentReceipt
         if ($sessionId === '') {
             throw new DatabaseRefusal('Open a register to collect');
         }
-        $shaped = $this->payments->apply($tender, $amount, $figure['owed']);
-        if ($shaped['minor'] < 1) {
-            throw new DatabaseRefusal('a rent receipt needs a tender');
-        }
-        if ($shaped['minor'] > $figure['owed']) {
-            throw new DatabaseRefusal('a rent receipt cannot exceed the open rent');
-        }
-        $lines = $this->posting->tenders($shaped['minor'], $shaped['tender']);
-
+        // The database decides how much of the bills pays rent and refuses
+        // a receipt above the open rent.
         return $this->posting->postReceipt(
             $figure['vendor_id'],
             $today,
             $sessionId,
-            $shaped['minor'],
-            $shaped['tender'],
-            $lines,
+            $this->payments->apply($tender, $amount),
             $token,
         );
     }

@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace PerfectConsign\Tests\Feature\Rent;
 
 use PerfectConsign\Feature\Rent\RentPayment;
+use PerfectConsign\Ledger\DatabaseRefusal;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * The form is read into what the person did. How much of the bills pays rent,
+ * the change, and the open-rent ceiling are decided by post_rent_payment and
+ * proved in prove_rent_payment.sql.
+ */
 final class RentPaymentTest extends TestCase
 {
     private RentPayment $payment;
@@ -16,187 +22,94 @@ final class RentPaymentTest extends TestCase
         $this->payment = new RentPayment();
     }
 
-    public function testCashTurnsExtraBillsIntoChange(): void
+    public function testCashIsTheBillsHandedOver(): void
     {
-        // cash( card( check( split( dollars( minor(
-        $paid = $this->payment->apply($this->tender('cash', tendered: '50.00'), '', 4800);
-
-        self::assertSame(4800, $paid['minor']);
-        self::assertSame('48.00', $paid['tender']['cash']);
-        self::assertSame('50.00', $paid['tender']['tendered']);
-        self::assertSame('0.00', $paid['tender']['card']);
-        self::assertSame('0.00', $paid['tender']['checks']);
-        self::assertSame('', $paid['tender']['check']);
-    }
-
-    public function testCashLessThanTheBalanceIsAPartialPayment(): void
-    {
-        $paid = $this->payment->apply($this->tender('cash', tendered: '20.00'), '', 4800);
-
-        self::assertSame(2000, $paid['minor']);
-        self::assertSame('20.00', $paid['tender']['cash']);
-        self::assertSame('20.00', $paid['tender']['tendered']);
+        self::assertSame(
+            ['cash' => null, 'card' => 0, 'checks' => 0, 'handed' => 5000, 'check' => ''],
+            $this->payment->apply($this->tender('cash', cash: '12.00', tendered: '50.00'), ''),
+        );
     }
 
     public function testCashUsesTheCashBoxWhenNothingWasHandedOver(): void
     {
-        $paid = $this->payment->apply($this->tender('cash', cash: '12.50'), '', 4800);
-
-        self::assertSame(1250, $paid['minor']);
-        self::assertSame('12.50', $paid['tender']['tendered']);
+        self::assertSame(
+            ['cash' => null, 'card' => 0, 'checks' => 0, 'handed' => 1250, 'check' => ''],
+            $this->payment->apply($this->tender('cash', cash: '12.50'), ''),
+        );
     }
 
-    public function testABlankCashPaymentIsZero(): void
+    public function testABlankOrZeroCashPaymentHandsOverNothing(): void
     {
-        $paid = $this->payment->apply($this->tender('cash'), '48.00', 4800);
-
-        self::assertSame(0, $paid['minor']);
-        self::assertSame('0.00', $paid['tender']['cash']);
-        self::assertSame('0.00', $paid['tender']['tendered']);
+        foreach (['', '0', '0.0', '0.00'] as $typed) {
+            self::assertSame(
+                ['cash' => null, 'card' => 0, 'checks' => 0, 'handed' => 0, 'check' => ''],
+                $this->payment->apply($this->tender('cash', tendered: $typed), '48.00'),
+                $typed,
+            );
+        }
     }
 
     public function testACardIsTheAmountKeyed(): void
     {
-        $paid = $this->payment->apply($this->tender('card', card: '10.5'), '', 4800);
-
-        self::assertSame(1050, $paid['minor']);
-        self::assertSame('10.50', $paid['tender']['card']);
-        self::assertSame('0.00', $paid['tender']['cash']);
-        self::assertSame('', $paid['tender']['tendered']);
-    }
-
-    public function testACardAboveTheBalanceIsNotCutDown(): void
-    {
-        $paid = $this->payment->apply($this->tender('card', card: '100.00'), '', 4800);
-
-        self::assertSame(10000, $paid['minor']);
+        self::assertSame(
+            ['cash' => 0, 'card' => 1050, 'checks' => 0, 'handed' => null, 'check' => ''],
+            $this->payment->apply($this->tender('card', cash: '5.00', card: '10.5'), ''),
+        );
     }
 
     public function testACheckKeepsItsNumber(): void
     {
-        $paid = $this->payment->apply($this->tender('check', checks: '4.00', check: ' 1001 '), '', 4800);
-
-        self::assertSame(400, $paid['minor']);
-        self::assertSame('4.00', $paid['tender']['checks']);
-        self::assertSame('1001', $paid['tender']['check']);
-        self::assertSame('0.00', $paid['tender']['cash']);
-    }
-
-    public function testASplitIsTheSumOfTheWaysTheyPaid(): void
-    {
-        $paid = $this->payment->apply(
-            $this->tender('split', cash: '1.00', card: '2.00', tendered: '5.00'),
-            '99.00',
-            4800,
+        self::assertSame(
+            ['cash' => 0, 'card' => 0, 'checks' => 400, 'handed' => null, 'check' => '1001'],
+            $this->payment->apply($this->tender('check', checks: '4.00', check: ' 1001 '), ''),
         );
-
-        self::assertSame(300, $paid['minor']);
-        self::assertSame('1.00', $paid['tender']['cash']);
-        self::assertSame('2.00', $paid['tender']['card']);
-        self::assertSame('0.00', $paid['tender']['checks']);
-        self::assertSame('5.00', $paid['tender']['tendered']);
-        self::assertSame('', $paid['tender']['check']);
     }
 
-    public function testCashBillsStopAtWhatIsStillOwed(): void
+    public function testSplitBillsAreHandedOverForTheDatabaseToApply(): void
     {
-        $paid = $this->payment->apply($this->tender('split', cash: '50.00'), '', 4800);
-
-        self::assertSame(4800, $paid['minor']);
-        self::assertSame('48.00', $paid['tender']['cash']);
-        self::assertSame('50.00', $paid['tender']['tendered']);
-        self::assertSame('0.00', $paid['tender']['card']);
+        self::assertSame(
+            ['cash' => null, 'card' => 1000, 'checks' => 500, 'handed' => 2000, 'check' => '44'],
+            $this->payment->apply($this->tender('split', cash: '20.00', card: '10.00', checks: '5.00', check: '44'), ''),
+        );
     }
 
-    public function testCashBillsUnderTheBalanceAreTheWholePayment(): void
+    public function testASplitWithATenderedAmountPaysTheCashTyped(): void
     {
-        $paid = $this->payment->apply($this->tender('split', cash: '20.00', card: '10.00'), '', 4800);
-
-        self::assertSame(3000, $paid['minor']);
-        self::assertSame('20.00', $paid['tender']['cash']);
-        self::assertSame('', $paid['tender']['tendered']);
-        self::assertSame('10.00', $paid['tender']['card']);
+        self::assertSame(
+            ['cash' => 100, 'card' => 200, 'checks' => 0, 'handed' => 500, 'check' => ''],
+            $this->payment->apply($this->tender('split', cash: '1.00', card: '2.00', tendered: '5.00'), '99.00'),
+        );
     }
 
-    public function testExtraCashAfterACardIsChange(): void
+    public function testASplitWithNoBillsHasNoCash(): void
     {
-        $paid = $this->payment->apply($this->tender('split', cash: '50.00', card: '10.00'), '', 4800);
-
-        self::assertSame(4800, $paid['minor']);
-        self::assertSame('38.00', $paid['tender']['cash']);
-        self::assertSame('50.00', $paid['tender']['tendered']);
-        self::assertSame('10.00', $paid['tender']['card']);
-    }
-
-    public function testACardAboveTheBalanceIsNotCoveredByCashChange(): void
-    {
-        $paid = $this->payment->apply($this->tender('split', cash: '20.00', card: '100.00'), '', 4800);
-
-        self::assertSame(10000, $paid['minor']);
-        self::assertSame('0.00', $paid['tender']['cash']);
-        self::assertSame('', $paid['tender']['tendered']);
+        self::assertSame(
+            ['cash' => 0, 'card' => 4800, 'checks' => 0, 'handed' => null, 'check' => ''],
+            $this->payment->apply($this->tender('split', card: '48.00', tendered: '50.00'), ''),
+        );
     }
 
     public function testABlankWayStillUsesTheAmountField(): void
     {
-        $paid = $this->payment->apply($this->tender('', cash: '10.00', tendered: '20.00'), '5.00', 4800);
-
-        self::assertSame(500, $paid['minor']);
-        self::assertSame('10.00', $paid['tender']['cash']);
-        self::assertSame('20.00', $paid['tender']['tendered']);
-    }
-
-    public function testASplitAddsTheCheckToTheCardAndTheCash(): void
-    {
-        $paid = $this->payment->apply(
-            $this->tender('split', cash: '1.00', card: '2.00', checks: '3.00', tendered: '5.00', check: '44'),
-            '',
-            4800,
+        self::assertSame(
+            ['cash' => 1000, 'card' => 0, 'checks' => 0, 'handed' => 2000, 'check' => ''],
+            $this->payment->apply($this->tender('', cash: '10.00', tendered: '20.00'), '10.00'),
         );
-
-        self::assertSame(600, $paid['minor']);
-        self::assertSame('3.00', $paid['tender']['checks']);
-        self::assertSame('44', $paid['tender']['check']);
-    }
-
-    public function testACardAndACheckBothCountBeforeTheCash(): void
-    {
-        $paid = $this->payment->apply(
-            $this->tender('split', cash: '20.00', card: '10.00', checks: '5.00'),
-            '',
-            4800,
+        self::assertSame(
+            ['cash' => 300, 'card' => 200, 'checks' => 0, 'handed' => 300, 'check' => ''],
+            $this->payment->apply($this->tender('', cash: '3.00', card: '2.00'), '5.00'),
         );
-
-        self::assertSame(3500, $paid['minor']);
-        self::assertSame('20.00', $paid['tender']['cash']);
-        self::assertSame('10.00', $paid['tender']['card']);
-        self::assertSame('5.00', $paid['tender']['checks']);
-        self::assertSame('', $paid['tender']['tendered']);
-    }
-
-    public function testCashAfterACardThatCoversTheBalanceIsChange(): void
-    {
-        $paid = $this->payment->apply(
-            $this->tender('split', cash: '10.00', card: '48.00'),
-            '',
-            4800,
+        self::assertSame(
+            ['cash' => 0, 'card' => 500, 'checks' => 0, 'handed' => null, 'check' => ''],
+            $this->payment->apply($this->tender('', card: '5.00'), '5.00'),
         );
-
-        self::assertSame(4800, $paid['minor']);
-        self::assertSame('0.00', $paid['tender']['cash']);
-        self::assertSame('48.00', $paid['tender']['card']);
-        self::assertSame('10.00', $paid['tender']['tendered']);
     }
 
-    public function testAZeroCashAmountIsNotAPayment(): void
+    public function testABlankWayRefusesTendersThatDoNotAddUpToTheAmount(): void
     {
-        foreach (['0', '0.0', '0.00'] as $amount) {
-            $paid = $this->payment->apply($this->tender('cash', tendered: $amount), '', 4800);
-
-            self::assertSame(0, $paid['minor'], $amount);
-            self::assertSame('0.00', $paid['tender']['cash'], $amount);
-            self::assertSame('0.00', $paid['tender']['tendered'], $amount);
-        }
+        $this->expectException(DatabaseRefusal::class);
+        $this->expectExceptionMessage('a rent receipt needs a tender');
+        $this->payment->apply($this->tender('', cash: '10.00', tendered: '20.00'), '5.00');
     }
 
     /**

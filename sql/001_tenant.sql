@@ -8260,8 +8260,11 @@ BEGIN
 END;
 $$;
 
--- A rent receipt. The tender amounts are what was handed over; the database
--- decides which stays they pay.
+-- A rent receipt. Card and check amounts are what was keyed. Cash is either
+-- the amount typed (with handed, the bills given, never less than it), or NULL:
+-- then handed is the bills given, and the database takes from them only what is
+-- still owed after the card and the check; the rest is change. The database
+-- decides which stays the receipt pays.
 -- form_key is the rent form's one-time key: the same form sent again names
 -- the same posting key, so the journals' unique key refuses a second receipt.
 CREATE FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text, drawer_shift uuid DEFAULT NULL::uuid, check_number text DEFAULT NULL::text, handed bigint DEFAULT NULL::bigint) RETURNS uuid
@@ -8281,17 +8284,13 @@ BEGIN
         RAISE EXCEPTION 'a rent form key is 32 hex characters'
             USING ERRCODE = '22023';
     END IF;
-    IF cash_minor IS NULL OR card_minor IS NULL OR checks_minor IS NULL
-       OR cash_minor < 0 OR card_minor < 0 OR checks_minor < 0 THEN
+    IF card_minor IS NULL OR checks_minor IS NULL
+       OR cash_minor < 0 OR card_minor < 0 OR checks_minor < 0 OR handed < 0
+       OR (cash_minor IS NULL AND handed IS NULL) THEN
         RAISE EXCEPTION 'a rent receipt needs a tender'
             USING ERRCODE = '22023';
     END IF;
-    total := cash_minor + card_minor + checks_minor;
-    IF total < 1 THEN
-        RAISE EXCEPTION 'a rent receipt needs a tender'
-            USING ERRCODE = '22023';
-    END IF;
-    IF checks_minor > 0 AND drawer_shift IS NOT NULL AND number IS NULL THEN
+    IF checks_minor > 0 AND (drawer_shift IS NOT NULL AND number IS NULL OR char_length(number) > 40) THEN
         RAISE EXCEPTION 'a rent check needs a check number'
             USING ERRCODE = '22023';
     END IF;
@@ -8305,6 +8304,14 @@ BEGIN
     END IF;
     PERFORM pg_advisory_xact_lock_shared(87401, hashtext(target_vendor::text));
     owed := public.vendor_open_rent(target_vendor);
+    IF cash_minor IS NULL THEN
+        cash_minor := LEAST(handed, GREATEST(owed - card_minor - checks_minor, 0));
+    END IF;
+    total := cash_minor + card_minor + checks_minor;
+    IF total < 1 THEN
+        RAISE EXCEPTION 'a rent receipt needs a tender'
+            USING ERRCODE = '22023';
+    END IF;
     IF total > owed THEN
         RAISE EXCEPTION 'a rent receipt cannot exceed the open rent'
             USING ERRCODE = '23514';

@@ -104,7 +104,6 @@ final class RentChargeTest extends TestCase
             $payouts,
             new MallPayoutSettings($statements),
             new RentPosting(
-                $ledger,
                 $postings,
                 $payouts,
                 new PayoutSettler(
@@ -281,7 +280,6 @@ final class RentChargeTest extends TestCase
             $payouts,
             $settings,
             new RentPosting(
-                $ledger,
                 $postings,
                 $payouts,
                 new PayoutSettler(

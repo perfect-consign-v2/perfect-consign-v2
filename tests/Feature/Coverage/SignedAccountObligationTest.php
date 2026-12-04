@@ -225,7 +225,6 @@ final class SignedAccountObligationTest extends TestCase
             $payouts,
             new \PerfectConsign\Feature\Mall\MallPayoutSettings($statements),
             new RentPosting(
-                $ledger,
                 $postings,
                 $payouts,
                 new PayoutSettler(

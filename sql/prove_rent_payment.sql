@@ -792,6 +792,15 @@ BEGIN
             END IF;
     END;
     BEGIN
+        PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 0, 500, '2026-04-03', NULL, '01900000-0000-7000-8000-000000000d22', repeat('8', 41));
+        RAISE EXCEPTION 'a check number longer than 40 characters was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%a rent check needs a check number%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
         PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 500, 0, '2026-04-03', NULL, '01900000-0000-7000-8000-000000000d22', '77');
         RAISE EXCEPTION 'a card receipt with a check number was accepted';
     EXCEPTION
@@ -817,6 +826,72 @@ BEGIN
        OR (SELECT tendered_minor FROM journal_cash_tendered WHERE journal_id = receipt) IS DISTINCT FROM 1000 THEN
         RAISE EXCEPTION 'the till receipt did not link its shift, check and cash';
     END IF;
+END $$;
+
+-- Bills handed over: the database takes only what is still owed after the
+-- card and the check, and keeps the bills given so the change shows.
+DO $$
+DECLARE
+    receipt uuid;
+    shift constant uuid := '01900000-0000-7000-8000-000000000d22';
+    ada constant uuid := '01900000-0000-7000-8000-000000000101';
+BEGIN
+    IF vendor_open_rent(ada) <> 12500 THEN
+        RAISE EXCEPTION 'Ada should owe 125.00 before the bills';
+    END IF;
+    receipt := post_rent_payment(ada, NULL, 0, 0, '2026-04-03', NULL, shift, NULL, 2000);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF (SELECT debit_minor FROM journal_lines AS line JOIN chart_roles AS role ON role.account_id = line.account_id
+        WHERE line.journal_id = receipt AND role.role = 'cash') IS DISTINCT FROM 2000
+       OR vendor_open_rent(ada) <> 10500 THEN
+        RAISE EXCEPTION 'bills under the balance were not the whole payment';
+    END IF;
+    receipt := post_rent_payment(ada, NULL, 500, 0, '2026-04-03', NULL, shift, NULL, 20000);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF (SELECT debit_minor FROM journal_lines AS line JOIN chart_roles AS role ON role.account_id = line.account_id
+        WHERE line.journal_id = receipt AND role.role = 'cash') IS DISTINCT FROM 10000
+       OR (SELECT debit_minor FROM journal_lines AS line JOIN chart_roles AS role ON role.account_id = line.account_id
+           WHERE line.journal_id = receipt AND role.role = 'card') IS DISTINCT FROM 500
+       OR (SELECT tendered_minor FROM journal_cash_tendered WHERE journal_id = receipt) IS DISTINCT FROM 20000
+       OR vendor_open_rent(ada) <> 0 THEN
+        RAISE EXCEPTION 'extra bills after a card were not change';
+    END IF;
+    BEGIN
+        PERFORM post_rent_payment(ada, NULL, 0, 0, '2026-04-03', NULL, shift, NULL, 500);
+        RAISE EXCEPTION 'bills with nothing owed were taken';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%needs a tender%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM post_rent_payment(ada, NULL, 100, 0, '2026-04-03', NULL, shift, NULL, 500);
+        RAISE EXCEPTION 'a card above the balance was let through by the bills';
+    EXCEPTION
+        WHEN SQLSTATE '23514' THEN
+            IF SQLERRM NOT LIKE '%cannot exceed the open rent%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM post_rent_payment(ada, NULL, 100, 0, '2026-04-03', NULL, shift);
+        RAISE EXCEPTION 'a receipt with no cash amount and no bills was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%needs a tender%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM post_rent_payment(ada, NULL, 0, 0, '2026-04-03', NULL, shift, NULL, -1);
+        RAISE EXCEPTION 'negative bills were accepted';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%needs a tender%' THEN
+                RAISE;
+            END IF;
+    END;
 END $$;
 
 ROLLBACK;

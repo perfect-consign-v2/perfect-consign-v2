@@ -373,7 +373,6 @@ final class RentControllerCoverageTest extends TestCase
             $payouts,
             $settings,
             new RentPosting(
-                $ledger,
                 $postings,
                 $payouts,
                 new PayoutSettler(

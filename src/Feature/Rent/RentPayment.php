@@ -4,145 +4,97 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Rent;
 
+use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\Money;
 
+/**
+ * Reads the Collect rent form into what the person did: the bills they handed
+ * over, the card and check amounts keyed, and the check's number. It decides
+ * no money. post_rent_payment takes from the bills only what is still owed
+ * after the card and the check, refuses more than the open rent, and keeps
+ * the bills given so the change shows.
+ */
 final class RentPayment
 {
     /**
-     * Reads the Collect rent form: cash, card and check are the payment, and a
-     * blank way still uses the amount field. Bills handed over beyond what is
-     * owed are change, not rent. The database decides what can be taken:
-     * post_rent_payment refuses a receipt above the open rent, and
-     * vendor_rent_parts splits what is owed into rent and late fees.
+     * cash is the cash amount typed, or null when the database takes it from
+     * the bills handed over. handed is the bills given, or null when no cash
+     * was given.
      *
      * @param array{cash: string, card: string, checks: string, tendered: string, check: string, way?: string} $tender
-     * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
+     * @return array{cash: ?int, card: int, checks: int, handed: ?int, check: string}
      */
-    public function apply(array $tender, string $amount, int $owed): array
+    public function apply(array $tender, string $amount): array
     {
         $way = trim($tender['way'] ?? '');
         if ($way === 'cash') {
-            return $this->cash($tender['tendered'], $tender['cash'], $owed);
+            return $this->paid(null, 0, 0, $this->minor(trim($tender['tendered']) !== '' ? $tender['tendered'] : $tender['cash']), '');
         }
         if ($way === 'card') {
-            return $this->card($tender['card']);
+            return $this->paid(0, $this->minor($tender['card']), 0, null, '');
         }
         if ($way === 'check') {
-            return $this->check($tender['checks'], $tender['check']);
+            return $this->paid(0, 0, $this->minor($tender['checks']), null, $tender['check']);
         }
         if ($way === 'split') {
-            return $this->split($tender, $owed);
+            return $this->split($tender);
         }
 
-        return [
-            'minor' => Money::parseMinor($amount),
-            'tender' => [
-                'cash' => $tender['cash'],
-                'card' => $tender['card'],
-                'checks' => $tender['checks'],
-                'tendered' => $tender['tendered'],
-                'check' => $tender['check'],
-            ],
-        ];
+        return $this->typed($tender, $amount);
     }
 
     /**
-     * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
-     */
-    private function cash(string $tendered, string $cash, int $owed): array
-    {
-        $handed = $this->minor($tendered !== '' ? $tendered : $cash);
-        $pay = min($handed, max(0, $owed));
-
-        return [
-            'minor' => $pay,
-            'tender' => [
-                'cash' => $this->dollars($pay),
-                'card' => '0.00',
-                'checks' => '0.00',
-                'tendered' => $this->dollars($handed),
-                'check' => '',
-            ],
-        ];
-    }
-
-    /**
-     * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
-     */
-    private function card(string $card): array
-    {
-        return [
-            'minor' => $this->minor($card),
-            'tender' => [
-                'cash' => '0.00',
-                'card' => $this->dollars($this->minor($card)),
-                'checks' => '0.00',
-                'tendered' => '',
-                'check' => '',
-            ],
-        ];
-    }
-
-    /**
-     * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
-     */
-    private function check(string $checks, string $number): array
-    {
-        return [
-            'minor' => $this->minor($checks),
-            'tender' => [
-                'cash' => '0.00',
-                'card' => '0.00',
-                'checks' => $this->dollars($this->minor($checks)),
-                'tendered' => '',
-                'check' => trim($number),
-            ],
-        ];
-    }
-
-    /**
-     * Cash with no separate tendered amount is the bills they handed over.
-     * The cash that pays the rent stops at what is still owed after card and check.
+     * Bills with no separate tendered amount are what they handed over. With
+     * a tendered amount, the cash typed is what pays and the tendered is the
+     * bills given.
      *
      * @param array{cash: string, card: string, checks: string, tendered: string, check: string, way?: string} $tender
-     * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
+     * @return array{cash: ?int, card: int, checks: int, handed: ?int, check: string}
      */
-    private function split(array $tender, int $owed): array
+    private function split(array $tender): array
     {
         $bills = $this->minor($tender['cash']);
         $card = $this->minor($tender['card']);
         $checks = $this->minor($tender['checks']);
-        if (trim($tender['tendered']) !== '') {
-            return [
-                'minor' => $bills + $card + $checks,
-                'tender' => [
-                    'cash' => $this->dollars($bills),
-                    'card' => $this->dollars($card),
-                    'checks' => $this->dollars($checks),
-                    'tendered' => $tender['tendered'],
-                    'check' => trim($tender['check']),
-                ],
-            ];
+        if ($bills < 1) {
+            return $this->paid(0, $card, $checks, null, $tender['check']);
         }
-        $exact = $card + $checks;
-        $over = $exact > $owed;
-        $applied = $over ? 0 : min($bills, max(0, $owed - $exact));
+        if (trim($tender['tendered']) === '') {
+            return $this->paid(null, $card, $checks, $bills, $tender['check']);
+        }
 
-        return [
-            'minor' => $applied + $exact,
-            'tender' => [
-                'cash' => $this->dollars($applied),
-                'card' => $this->dollars($card),
-                'checks' => $this->dollars($checks),
-                'tendered' => !$over && $bills > $applied ? $this->dollars($bills) : '',
-                'check' => trim($tender['check']),
-            ],
-        ];
+        return $this->paid($bills, $card, $checks, $this->minor($tender['tendered']), $tender['check']);
     }
 
-    private function dollars(int $minor): string
+    /**
+     * The older form with no way chosen: the amount field is the receipt, and
+     * the tenders typed must add up to it.
+     *
+     * @param array{cash: string, card: string, checks: string, tendered: string, check: string, way?: string} $tender
+     * @return array{cash: ?int, card: int, checks: int, handed: ?int, check: string}
+     */
+    private function typed(array $tender, string $amount): array
     {
-        return intdiv($minor, 100) . '.' . str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT);
+        $cash = $this->minor($tender['cash']);
+        $card = $this->minor($tender['card']);
+        $checks = $this->minor($tender['checks']);
+        if ($cash + $card + $checks !== $this->minor($amount)) {
+            throw new DatabaseRefusal('a rent receipt needs a tender');
+        }
+        $handed = null;
+        if ($cash > 0) {
+            $handed = trim($tender['tendered']) === '' ? $cash : $this->minor($tender['tendered']);
+        }
+
+        return $this->paid($cash, $card, $checks, $handed, $tender['check']);
+    }
+
+    /**
+     * @return array{cash: ?int, card: int, checks: int, handed: ?int, check: string}
+     */
+    private function paid(?int $cash, int $card, int $checks, ?int $handed, string $check): array
+    {
+        return ['cash' => $cash, 'card' => $card, 'checks' => $checks, 'handed' => $handed, 'check' => trim($check)];
     }
 
     private function minor(string $raw): int
