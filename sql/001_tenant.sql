@@ -6154,6 +6154,135 @@ CREATE FUNCTION public.late_fees_due(today date) RETURNS TABLE(assignment_id uui
     ORDER BY slots.stay, slots.period, slots.ordinal
 $_$;
 
+CREATE FUNCTION public.layaway_balance(target_ticket uuid) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
+    FROM public.journal_lines AS line
+    JOIN public.chart_roles AS role ON role.account_id = line.account_id
+    WHERE role.role = 'layaway_deposit'
+      AND line.subledger_type = 'ticket'
+      AND line.subledger_ref = target_ticket::text
+$$;
+
+
+CREATE FUNCTION public.layaway_cancel(target_ticket uuid, on_date date, drawer_shift uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    deposit record;
+    refunded uuid;
+BEGIN
+    IF drawer_shift IS NULL OR NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.tickets WHERE id = target_ticket AND status = 'layaway' FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'that ticket is not parked'
+            USING ERRCODE = '23514';
+    END IF;
+    FOR deposit IN
+        SELECT journal.id, checks.check_number, role.role AS tender, tender.debit_minor AS amount
+        FROM public.journals AS journal
+        JOIN public.journal_lines AS tender ON tender.journal_id = journal.id AND tender.debit_minor > 0
+        JOIN public.chart_roles AS role ON role.account_id = tender.account_id AND role.role IN ('cash', 'card', 'checks')
+        LEFT JOIN public.register_checks AS checks ON checks.journal_id = journal.id
+        WHERE journal.source_type = 'layaway_deposit'
+          AND journal.source_reference = target_ticket::text
+          AND NOT EXISTS (
+              SELECT 1 FROM public.journals AS refund
+              WHERE refund.source_type = 'layaway_refund' AND refund.source_reference = journal.id::text
+          )
+        ORDER BY journal.id
+    LOOP
+        refunded := public.post_lines(
+            'layaway-refund:' || deposit.id::text, on_date, 'layaway_refund', deposit.id::text, 'Layaway refund',
+            jsonb_build_array(
+                public.posting_line('layaway_deposit', deposit.amount, 0, 'ticket', target_ticket::text),
+                public.posting_line(deposit.tender, 0, deposit.amount)
+            )
+        );
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, refunded);
+        IF deposit.check_number IS NOT NULL THEN
+            INSERT INTO public.register_checks (journal_id, check_number) VALUES (refunded, deposit.check_number);
+        END IF;
+    END LOOP;
+    DELETE FROM public.tickets WHERE id = target_ticket;
+    RETURN target_ticket;
+END;
+$$;
+
+
+CREATE FUNCTION public.layaway_hold(target_ticket uuid, paid jsonb, check_number text, on_date date, drawer_shift uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    tender record;
+    total bigint := 0;
+    taken integer;
+    posted uuid;
+    deposits integer := 0;
+BEGIN
+    IF drawer_shift IS NULL OR NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.tickets
+    WHERE id = target_ticket AND status = 'open' AND session_id = drawer_shift
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'there is no open ticket'
+            USING ERRCODE = '23514';
+    END IF;
+    IF paid IS NULL OR jsonb_typeof(paid) <> 'object' OR EXISTS (
+        SELECT 1 FROM jsonb_each(paid) AS entry
+        WHERE entry.key NOT IN ('cash', 'card', 'checks') OR jsonb_typeof(entry.value) <> 'number' OR (entry.value #>> '{}') !~ '^[0-9]+$'
+    ) THEN
+        RAISE EXCEPTION 'a layaway takes cash, card, or a check'
+            USING ERRCODE = '22023';
+    END IF;
+    SELECT COALESCE(sum((entry.value #>> '{}')::bigint), 0) INTO total FROM jsonb_each(paid) AS entry;
+    IF total < 1 OR total >= public.ticket_due(target_ticket) - public.layaway_balance(target_ticket) THEN
+        RAISE EXCEPTION 'a layaway deposit cannot pass the amount due'
+            USING ERRCODE = '23514';
+    END IF;
+    IF COALESCE((paid ->> 'checks')::bigint, 0) > 0 AND btrim(COALESCE(check_number, '')) = '' THEN
+        RAISE EXCEPTION 'a check sale needs a check number'
+            USING ERRCODE = '22023';
+    END IF;
+    SELECT count(*)::integer INTO taken
+    FROM public.journals
+    WHERE source_type = 'layaway_deposit' AND source_reference = target_ticket::text;
+    FOR tender IN
+        SELECT entry.key AS role, (entry.value #>> '{}')::bigint AS amount
+        FROM jsonb_each(paid) AS entry
+        WHERE (entry.value #>> '{}')::bigint > 0
+        ORDER BY entry.key
+    LOOP
+        deposits := deposits + 1;
+        posted := public.post_lines(
+            'layaway:' || target_ticket::text || ':' || (taken + deposits)::text,
+            on_date, 'layaway_deposit', target_ticket::text, 'Layaway deposit',
+            jsonb_build_array(
+                public.posting_line(tender.role, tender.amount, 0),
+                public.posting_line('layaway_deposit', 0, tender.amount, 'ticket', target_ticket::text)
+            )
+        );
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+        IF tender.role = 'checks' THEN
+            INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
+        END IF;
+    END LOOP;
+    UPDATE public.tickets SET status = 'layaway' WHERE id = target_ticket;
+    RETURN deposits;
+END;
+$$;
+
+
 CREATE FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text DEFAULT NULL::text, ref text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'pg_catalog'
@@ -12423,6 +12552,15 @@ $$;
 -- discount (store deals and a mall-absorbed mall-wide sale), the store take,
 -- and the tax. assert_sale_shape checks a posted sale against the same
 -- rules. PHP shows these figures; it keeps no copy of the math.
+CREATE FUNCTION public.ticket_due(target_ticket uuid) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT COALESCE(sum(quote.price_minor * quote.quantity - quote.discount_minor - quote.store_discount_minor + quote.tax_minor), 0)::bigint
+    FROM public.ticket_quote(target_ticket) AS quote
+$$;
+
+
 CREATE FUNCTION public.ticket_quote(target_ticket uuid) RETURNS TABLE(line_no integer, item_id uuid, price_minor bigint, quantity integer, commission_bps integer, discount_minor bigint, store_discount_minor bigint, commission_minor bigint, tax_minor bigint, tax_exempt boolean)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
@@ -14551,6 +14689,12 @@ REVOKE ALL ON FUNCTION public.items_reject_disabled_attribute() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.items_reject_disabled_attribute() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.items_reject_disabled_brand() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.items_reject_disabled_brand() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.layaway_balance(target_ticket uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.layaway_balance(target_ticket uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.layaway_cancel(target_ticket uuid, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.layaway_cancel(target_ticket uuid, on_date date, drawer_shift uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.layaway_hold(target_ticket uuid, paid jsonb, check_number text, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.layaway_hold(target_ticket uuid, paid jsonb, check_number text, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_assert_journal_balance() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ledger_assert_journal_balance() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ledger_assert_reversal() FROM PUBLIC;
@@ -15149,6 +15293,8 @@ REVOKE ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.ticket_due(target_ticket uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ticket_due(target_ticket uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ticket_quote(target_ticket uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ticket_quote(target_ticket uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.unclaimed_balances(today date) FROM PUBLIC;

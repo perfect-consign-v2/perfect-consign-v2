@@ -126,7 +126,7 @@ final class SaleCheckout
         if ($customer['id'] === '') {
             throw new DatabaseRefusal('Choose a customer to hold a layaway.');
         }
-        $this->basket->holdLayaway($session, $this->mall->today(), $cart['ticket_id'], $cart['due'], $entered);
+        $this->basket->holdLayaway($session, $this->mall->today(), $cart['ticket_id'], $entered);
         $name = $customer['name'] !== '' ? $customer['name'] : 'the customer';
 
         return [

@@ -56,9 +56,9 @@ final class CheckoutBasket
      *     cash: int
      * } $entered
      */
-    public function holdLayaway(string $session, string $today, string $ticketId, int $due, array $entered): void
+    public function holdLayaway(string $session, string $today, string $ticketId, array $entered): void
     {
-        $this->layaways->hold($session, $today, $ticketId, $due, $entered);
+        $this->layaways->hold($session, $today, $ticketId, $entered);
     }
 
     /**

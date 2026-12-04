@@ -13,6 +13,7 @@ use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PHPUnit\Framework\TestCase;
@@ -28,7 +29,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $book = new LayawayBook($statements, $ledger);
+        $book = new LayawayBook($statements, $ledger, new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();
@@ -60,7 +61,7 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, 1000, [
+            $book->hold($sessionId, '2026-06-15', $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,
@@ -92,7 +93,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $book = new LayawayBook($statements, $ledger);
+        $book = new LayawayBook($statements, $ledger, new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)));
         $queue = new TicketQueue($statements, new TicketPricing($statements));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
@@ -158,7 +159,7 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, 1000, [
+            $book->hold($sessionId, '2026-06-15', $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,
@@ -196,7 +197,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $book = new LayawayBook($statements, $ledger);
+        $book = new LayawayBook($statements, $ledger, new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();
@@ -232,7 +233,7 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, 1000, [
+            $book->hold($sessionId, '2026-06-15', $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,

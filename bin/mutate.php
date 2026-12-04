@@ -698,9 +698,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Pos\\TicketTenders.php' && $line === 169 && $from === '<' && $to === '<=') {
         return 'a zero remainder already returned, so this comparison only sees a remainder that is not zero';
     }
-    if ($file === 'src\\Feature\\Pos\\LayawayBook.php' && $line === 244 && $from === '||' && $to === '&&') {
-        return 'hold already refused an empty ticket, a zero amount, and an unknown tender, so this guard is never true';
-    }
     if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 66 && $from === '<' && $to === '<=') {
         return 'the third failed insert throws before the loop condition is tested again';
     }

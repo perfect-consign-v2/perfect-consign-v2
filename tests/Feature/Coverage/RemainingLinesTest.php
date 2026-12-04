@@ -32,7 +32,6 @@ use PerfectConsign\Feature\Pos\CustomerController;
 use PerfectConsign\Feature\Pos\CustomerDirectory;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Party\SellerPaths;
-use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\ReceiptChange;
 use PerfectConsign\Feature\Pos\ReceiptView;
 use PerfectConsign\Feature\Pos\SalePoster;
@@ -362,17 +361,8 @@ final class RemainingLinesTest extends TestCase
         self::assertSame('Declined', $listed[0]['status_label']);
     }
 
-    public function testAZeroLayawayDepositAndAPeriodThatStaysClosedAreRefused(): void
+    public function testAPeriodThatStaysClosedIsRefused(): void
     {
-        $book = new LayawayBook(new RoutedStatements($this->createStub(PDO::class)), $this->createStub(LedgerStore::class));
-        $deposit = new ReflectionMethod(LayawayBook::class, 'postDeposit');
-        try {
-            $deposit->invoke($book, 'session', '2026-01-01', 'ticket', 100, 'cash', 0, null);
-            self::fail('a zero deposit was posted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a layaway deposit is the tender and the deposit', $error->getMessage());
-        }
-
         $pdo = $this->createStub(PDO::class);
         $pdo->method('inTransaction')->willReturn(false);
         $pdo->method('prepare')->willReturnCallback(function (string $sql): PDOStatement {

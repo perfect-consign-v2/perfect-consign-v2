@@ -584,7 +584,7 @@ final class ShopDemo
         $this->tickets->scan($sessionId, $this->shelfBarcode('IRI'));
         $cart = $this->tickets->cart($sessionId);
         $this->nameShopper($cart['ticket_id']);
-        (new LayawayBook($this->statements, $this->ledger))->hold($sessionId, '2026-10-03', $cart['ticket_id'], $cart['due'], [
+        (new LayawayBook($this->statements, $this->ledger, $this->postings))->hold($sessionId, '2026-10-03', $cart['ticket_id'], [
             'lines' => [PostedLines::entry($this->ledger->roleAccount('cash'), 2000, 0, null, null)],
             'sum' => 2000,
             'check' => null,

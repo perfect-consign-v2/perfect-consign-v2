@@ -96,7 +96,7 @@ final class PosPageGapTest extends TestCase
                 $door->mall,
             ),
             new RegisterGate($door->app, $door->register, $tickets),
-            new LayawayBook($statements, $door->ledger),
+            new LayawayBook($statements, $door->ledger, $door->postings),
             new SnapSync($statements),
         );
         $hold = new SaleHold($door->session);
