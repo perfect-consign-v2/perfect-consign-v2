@@ -45,10 +45,10 @@ final class HeldMailHttpTest extends WebTestCase
         self::assertSees('No email has been held yet.', $empty);
 
         $tag = bin2hex(random_bytes(3));
-        ProbeMall::holdMail('mae' . $tag . '@gmail.com', 'Your weekly sales ' . $tag);
+        ProbeMall::holdMail('mae' . $tag . '@mae.example.test', 'Your weekly sales ' . $tag);
         $held = $this->owner->get('/' . self::SLUG . '/settings/mail');
         self::assertSees('Email that was not sent', $held);
-        self::assertSees('mae' . $tag . '@gmail.com', $held);
+        self::assertSees('mae' . $tag . '@mae.example.test', $held);
         self::assertSees('Your weekly sales ' . $tag, $held);
         self::assertStringNotContainsString('No email has been held yet.', $held->body);
     }
