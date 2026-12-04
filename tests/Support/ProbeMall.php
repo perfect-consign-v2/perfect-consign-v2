@@ -324,6 +324,31 @@ final class ProbeMall
         }
     }
 
+    /**
+     * Sets or clears the rule that sends the probe store's mail only to its
+     * owner, as the installer does for a store moving from PC1, and empties
+     * its held mail. Only the installer's own login can do this.
+     */
+    public static function mailOwnerOnly(bool $on): void
+    {
+        $pdo = self::admin();
+        $pdo->prepare('DELETE FROM platform.mail_held WHERE tenant = ?')->execute([self::SLUG]);
+        $pdo->prepare('DELETE FROM platform.mail_owner_only WHERE slug = ?')->execute([self::SLUG]);
+        if ($on) {
+            $pdo->prepare('INSERT INTO platform.mail_owner_only (slug, purpose) VALUES (?, ?)')->execute([self::SLUG, 'web test of owner-only mail']);
+        }
+    }
+
+    /**
+     * Keeps one stopped mail on the probe store's held list, as the mail
+     * check does (sql/prove_mail_owner_only.sql proves the check itself).
+     */
+    public static function holdMail(string $address, string $subject): void
+    {
+        self::admin()->prepare('INSERT INTO platform.mail_held (tenant, address, subject) VALUES (?, ?, ?)')
+            ->execute([self::SLUG, $address, $subject]);
+    }
+
     private static function exists(): bool
     {
         $statement = self::admin()->prepare('SELECT 1 FROM platform.tenants WHERE slug = ?');

@@ -135,12 +135,14 @@ final class StoreProvisionJob
         $taken = $this->pdo->prepare(
             'SELECT 1 FROM platform.tenants WHERE slug = ?
              UNION ALL
-             SELECT 1 FROM platform.reserved_slugs WHERE slug = ?'
+             SELECT 1 FROM platform.reserved_slugs WHERE slug = ?
+             UNION ALL
+             SELECT 1 FROM platform.cutover_rehearsals WHERE slug = ?'
         );
         for ($number = 1; $number <= 99; $number++) {
             $suffix = $number === 1 ? '' : '-' . $number;
             $slug = rtrim(substr($base, 0, 63 - strlen($suffix)), '-') . $suffix;
-            $taken->execute([$slug, $slug]);
+            $taken->execute([$slug, $slug, $slug]);
             if ($taken->fetchColumn() === false) {
                 return $slug;
             }

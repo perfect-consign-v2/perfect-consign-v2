@@ -100,7 +100,7 @@ final class OutboundMail
 
     private function hold(MailMessage $message): ?string
     {
-        $reason = $this->gate->refusal($message->to);
+        $reason = $this->gate->refusal($message->to, $message->subject);
         if ($reason === null) {
             return null;
         }

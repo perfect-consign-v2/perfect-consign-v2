@@ -14,6 +14,7 @@ $settingsTabs = [
     'backup' => 'Backup',
     'counts' => 'Item counts',
     'bad-debts' => 'Bad debts and unclaimed',
+    'mail' => 'Mail',
 ];
 ?>
 <div class="list-show mt-4">

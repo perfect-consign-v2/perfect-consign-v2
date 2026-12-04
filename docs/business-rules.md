@@ -313,3 +313,12 @@ Public Create your store at `/signup` is off until a platform admin turns it on 
 ## Loyalty
 
 Loyalty is not scheduled. Points, an earn rate, and a redemption journal stay unbuilt until the tenant says whether the mall, the vendor, or a split absorbs a redemption. Customers can already be named on a ticket.
+
+## Moving a store from PC1 (the cutover)
+
+A store moving from PC1 is rehearsed first and rebuilt as often as needed (plan: `claude/plan-2026-12-03-becca-cutover.md`). Three rules keep the rehearsal safe:
+
+- **A rehearsed store can be wiped only by the cutover rebuild.** Its address is listed in `platform.cutover_rehearsals` (`platform.start_rehearsal`). `platform.wipe_tenant` refuses it, so the web's Admin delete cannot remove it ("… is moving from PC1; only the cutover rebuild can wipe it"), unless the same transaction holds the rebuild's evidence, which only `platform.wipe_rehearsal` writes. That function, `start_rehearsal` and `end_rehearsal` run only as the installer, never the web. No signup can take a rehearsed address, and signup skips it when it picks an address. Going live runs `platform.end_rehearsal`; from then on the store is a customer's store like any other.
+- **A store's mail can go only to its owner.** While the store's address is in `platform.mail_owner_only` (set by the installer), the one mail check (`platform.mail_refusal`) stops any mail the store sends to anyone but its owner's sign-in email: "only the store owner gets this store's mail for now, not sent". Only the address and subject of each stopped mail are kept (`platform.mail_held`, at most 200 characters of subject, never the words). Settings → Mail shows the owner whether the rule is on and lists the stopped mail, newest first (the last 500). The store reads only its own list; the web outside a store reads neither. Platform mail (sign-in alerts, password resets from the platform) is not held. A wipe removes the store's held mail; the rule stays with the address.
+- **A load day.** A cutover load replays each PC1 event in its own transaction, which opens that event's day (`open_load_day`, schema owner only). While it stands, `business_date()` answers that day, so every rule judges the event on its own day (rent periods, late-fee grace, floor days, expiry), and a replay is opened so postings carry it. Entries keep the real clock time, so the books show it was a load. One load day per transaction; the record is append-only, the web can neither write nor read it, and a load day written in another transaction never counts.
+

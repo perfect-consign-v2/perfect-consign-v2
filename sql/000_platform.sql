@@ -249,7 +249,9 @@ BEGIN
         missing := array_append(missing, 'EXECUTE ON platform.overdue_jobs'::text);
     END IF;
     IF NOT has_function_privilege(poster, 'platform.store_mail_name(text)', 'EXECUTE')
-        OR NOT has_function_privilege(poster, 'platform.mail_refusal(text, boolean)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.mail_refusal(text, boolean, text)', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.held_mail()', 'EXECUTE')
+        OR NOT has_function_privilege(poster, 'platform.mail_owner_only_now()', 'EXECUTE')
         OR NOT has_function_privilege(poster, 'platform.suppress_mail_address(text, text, text)', 'EXECUTE')
         OR NOT has_function_privilege(poster, 'platform.retry_outbound_mail(uuid, text)', 'EXECUTE')
         OR NOT has_function_privilege(poster, 'platform.close_outbound_mail(uuid, text)', 'EXECUTE') THEN
@@ -519,7 +521,9 @@ BEGIN
         'platform.expire_password_resets(uuid, text, uuid), '
         'platform.overdue_jobs(text), '
         'platform.store_mail_name(text), '
-        'platform.mail_refusal(text, boolean), '
+        'platform.mail_refusal(text, boolean, text), '
+        'platform.held_mail(), '
+        'platform.mail_owner_only_now(), '
         'platform.suppress_mail_address(text, text, text), '
         'platform.retry_outbound_mail(uuid, text), '
         'platform.close_outbound_mail(uuid, text) TO %I',
@@ -773,13 +777,18 @@ END;
 $_$;
 
 -- Why a mail to this address must not be sent, in plain words, or NULL when
--- it may go. p_production is true only on the live site.
-CREATE FUNCTION platform.mail_refusal(p_address text, p_production boolean) RETURNS text
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
+-- it may go. p_production is true only on the live site. A store whose mail
+-- goes only to its owner (mail_owner_only) keeps each stopped mail's address
+-- and subject in mail_held, so this check writes that one row.
+CREATE FUNCTION platform.mail_refusal(p_address text, p_production boolean, p_subject text DEFAULT NULL::text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     wanted text;
+    caller_role text := nullif(current_setting('role', true), 'none');
+    store_id uuid;
+    store_slug text;
 BEGIN
     IF p_address IS NULL OR p_production IS NULL THEN
         RAISE EXCEPTION 'the mail check needs an address and the site'
@@ -792,6 +801,22 @@ BEGIN
     IF EXISTS (SELECT 1 FROM platform.mail_suppressions AS kept WHERE kept.address = wanted) THEN
         RETURN 'on the do-not-send list, not sent';
     END IF;
+    -- A store whose mail goes only to its owner for now: any other address is
+    -- kept on the owner's list of mail that was not sent.
+    IF caller_role ~ '^poster_[0-9a-f]{32}$' THEN
+        SELECT tenants.id, tenants.slug INTO store_id, store_slug
+        FROM platform.tenants AS tenants
+        WHERE tenants.id = platform.poster_tenant();
+        IF EXISTS (SELECT 1 FROM platform.mail_owner_only AS rule WHERE rule.slug = store_slug)
+            AND NOT EXISTS (
+                SELECT 1 FROM platform.owners AS owner
+                WHERE owner.tenant_id = store_id AND lower(owner.email) = wanted
+            ) THEN
+            INSERT INTO platform.mail_held (tenant, address, subject)
+            VALUES (store_slug, wanted, left(btrim(COALESCE(p_subject, '')), 200));
+            RETURN 'only the store owner gets this store''s mail for now, not sent';
+        END IF;
+    END IF;
     IF NOT p_production
         AND NOT EXISTS (SELECT 1 FROM platform.mail_dev_recipients AS allowed WHERE allowed.address = wanted) THEN
         RETURN 'not on the dev recipient list, not sent';
@@ -799,6 +824,51 @@ BEGIN
     RETURN NULL;
 END;
 $$;
+
+-- Whether this store's mail goes only to its owner for now. Read by the store's
+-- own poster role.
+CREATE FUNCTION platform.mail_owner_only_now() RETURNS boolean
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    caller_role text := nullif(current_setting('role', true), 'none');
+BEGIN
+    IF caller_role IS NULL OR caller_role !~ '^poster_[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'the mail rule is read by the store'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN EXISTS (
+        SELECT 1
+        FROM platform.mail_owner_only AS rule
+        JOIN platform.tenants AS tenants ON tenants.slug = rule.slug
+        WHERE tenants.id = platform.poster_tenant()
+    );
+END;
+$_$;
+
+-- The mail this store did not send because its mail goes only to its owner
+-- for now: newest first, the last 500. Read by the store's own poster role.
+CREATE FUNCTION platform.held_mail() RETURNS TABLE(address text, subject text, held_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    caller_role text := nullif(current_setting('role', true), 'none');
+BEGIN
+    IF caller_role IS NULL OR caller_role !~ '^poster_[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'held mail is read by the store'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN QUERY
+        SELECT held.address, held.subject, held.held_at
+        FROM platform.mail_held AS held
+        JOIN platform.tenants AS tenants ON tenants.slug = held.tenant
+        WHERE tenants.id = platform.poster_tenant()
+        ORDER BY held.held_at DESC, held.id DESC
+        LIMIT 500;
+END;
+$_$;
 
 CREATE FUNCTION platform.mark_mail_sent(p_id uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2963,6 +3033,14 @@ BEGIN
     IF target_slug IS NULL OR target_slug !~ '^[a-z][a-z0-9-]{0,62}$' THEN
         RAISE EXCEPTION 'refusing to remove %', target_slug;
     END IF;
+    IF EXISTS (SELECT 1 FROM platform.cutover_rehearsals AS rehearsal WHERE rehearsal.slug = target_slug)
+        AND NOT EXISTS (
+            SELECT 1 FROM platform.cutover_rehearsal_wipes AS evidence
+            WHERE evidence.slug = target_slug AND evidence.written_xid = pg_current_xact_id()
+        ) THEN
+        RAISE EXCEPTION '% is moving from PC1; only the cutover rebuild can wipe it', target_slug
+            USING ERRCODE = '42501';
+    END IF;
     SELECT tenants.id, tenants.schema_name INTO mall_id, schema_name
     FROM platform.tenants AS tenants
     WHERE tenants.slug = target_slug;
@@ -2975,6 +3053,7 @@ BEGIN
     poster := 'poster_' || substr(schema_name, length('tenant_') + 1);
     DELETE FROM platform.jobs WHERE tenant = target_slug;
     DELETE FROM platform.mail_outbox WHERE tenant = target_slug;
+    DELETE FROM platform.mail_held WHERE tenant = target_slug;
     DELETE FROM platform.sign_in_directory WHERE tenant_id = mall_id;
     DELETE FROM platform.sign_in_devices WHERE tenant_id = mall_id;
     DELETE FROM platform.password_reset_requests WHERE tenant_id = mall_id;
@@ -3144,6 +3223,19 @@ CREATE TABLE platform.mail_dev_recipients (
 );
 
 -- One outbound mail door: file to platform.mail_outbox, deliver on the worker.
+-- A stopped mail from a store whose mail goes only to its owner for now: who
+-- it was for and what it was about, never its words.
+CREATE TABLE platform.mail_held (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    tenant text NOT NULL,
+    address text NOT NULL,
+    subject text NOT NULL,
+    held_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT mail_held_tenant_chk CHECK ((tenant ~ '^[a-z][a-z0-9-]{0,62}$'::text)),
+    CONSTRAINT mail_held_address_chk CHECK (((address = lower(btrim(address))) AND (char_length(address) <= 200))),
+    CONSTRAINT mail_held_subject_chk CHECK ((char_length(subject) <= 200))
+);
+
 CREATE TABLE platform.mail_outbox (
     id uuid DEFAULT uuidv7() NOT NULL,
     tenant text NOT NULL,
@@ -3161,7 +3253,7 @@ CREATE TABLE platform.mail_outbox (
     closed_reason text,
     CONSTRAINT mail_outbox_address_chk CHECK (((address = btrim(address)) AND (char_length(address) <= 200) AND (address ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
     CONSTRAINT mail_outbox_body_chk CHECK ((((body IS NULL) AND ((sent_at IS NOT NULL) OR (closed_at IS NOT NULL))) OR ((body IS NOT NULL) AND (char_length(body) >= 1) AND (char_length(body) <= 20000) AND (sent_at IS NULL) AND (closed_at IS NULL)))),
-    CONSTRAINT mail_outbox_closed_chk CHECK ((((closed_at IS NULL) AND (closed_reason IS NULL)) OR ((closed_at IS NOT NULL) AND (sent_at IS NULL) AND (closed_reason = ANY (ARRAY['test address, not sent'::text, 'on the do-not-send list, not sent'::text, 'not on the dev recipient list, not sent'::text, 'refused by the receiving mail server, not sent'::text, 'kept failing until the retry time ran out, not sent'::text]))))),
+    CONSTRAINT mail_outbox_closed_chk CHECK ((((closed_at IS NULL) AND (closed_reason IS NULL)) OR ((closed_at IS NOT NULL) AND (sent_at IS NULL) AND (closed_reason = ANY (ARRAY['test address, not sent'::text, 'on the do-not-send list, not sent'::text, 'not on the dev recipient list, not sent'::text, 'only the store owner gets this store''s mail for now, not sent'::text, 'refused by the receiving mail server, not sent'::text, 'kept failing until the retry time ran out, not sent'::text]))))),
     CONSTRAINT mail_outbox_last_error_chk CHECK (((last_error IS NULL) OR (char_length(last_error) <= 500))),
     CONSTRAINT mail_outbox_mailbox_chk CHECK ((mailbox = ANY (ARRAY['mall'::text, 'platform'::text]))),
     CONSTRAINT mail_outbox_purpose_chk CHECK (((purpose = btrim(purpose)) AND (char_length(purpose) >= 1) AND (char_length(purpose) <= 64))),
@@ -3181,6 +3273,17 @@ CREATE TABLE platform.mail_outbox (
 -- person sees.
 -- Domains and endings that never receive mail, on any site (RFC 2606 and
 -- RFC 6761). A name matches itself and every name that ends in it.
+-- A store whose mail goes only to its owner for now: a store being rehearsed
+-- for its move from PC1, until the owner says its vendors and customers may
+-- get mail. Set and cleared by the installer.
+CREATE TABLE platform.mail_owner_only (
+    slug text NOT NULL,
+    purpose text NOT NULL,
+    set_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT mail_owner_only_slug_chk CHECK ((slug ~ '^[a-z][a-z0-9-]{0,62}$'::text)),
+    CONSTRAINT mail_owner_only_purpose_chk CHECK (((purpose = btrim(purpose)) AND (purpose <> ''::text) AND (char_length(purpose) <= 200)))
+);
+
 CREATE TABLE platform.mail_reserved_domains (
     domain text NOT NULL,
     note text NOT NULL,
@@ -3499,7 +3602,8 @@ CREATE TABLE platform.store_time_zones (
 -- itself answers. A demo address belongs to a store that scripts and tests
 -- wipe and rebuild without the two-person rule, so only the installer's own
 -- scripts may build one; the worker that builds a customer's store (as
--- pc2_provisioner) is refused, and signup skips these addresses.
+-- pc2_provisioner) is refused, and signup skips these addresses. The address
+-- of a store being rehearsed for its move from PC1 is kept the same way.
 CREATE FUNCTION platform.tenants_refuse_reserved_slug() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -3516,6 +3620,11 @@ BEGIN
         RAISE EXCEPTION '% is kept for a demo store', NEW.slug
             USING ERRCODE = '23514';
     END IF;
+    IF current_user = 'pc2_provisioner'
+        AND EXISTS (SELECT 1 FROM platform.cutover_rehearsals AS rehearsal WHERE rehearsal.slug = NEW.slug) THEN
+        RAISE EXCEPTION '% is kept for a store moving from PC1', NEW.slug
+            USING ERRCODE = '23514';
+    END IF;
     RETURN NEW;
 END;
 $$;
@@ -3528,6 +3637,68 @@ CREATE TABLE platform.reserved_slugs (
     CONSTRAINT reserved_slugs_slug_chk CHECK ((slug ~ '^[a-z][a-z0-9-]{0,62}$'::text)),
     CONSTRAINT reserved_slugs_purpose_chk CHECK (((purpose = btrim(purpose)) AND (purpose <> ''::text) AND (char_length(purpose) <= 200)))
 );
+
+-- A store being rehearsed for its move from PC1. While its address is here,
+-- only the cutover rebuild can wipe it (wipe_rehearsal, run by the installer),
+-- the web's Admin delete is refused, and no signup can take the address.
+-- end_rehearsal removes the row when the store goes live; from then on it is a
+-- customer's store like any other.
+CREATE TABLE platform.cutover_rehearsals (
+    slug text NOT NULL,
+    purpose text NOT NULL,
+    started_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT cutover_rehearsals_slug_chk CHECK ((slug ~ '^[a-z][a-z0-9-]{0,62}$'::text)),
+    CONSTRAINT cutover_rehearsals_purpose_chk CHECK (((purpose = btrim(purpose)) AND (purpose <> ''::text) AND (char_length(purpose) <= 200)))
+);
+
+-- The evidence a rehearsal wipe leaves for wipe_tenant: good only in the
+-- transaction that wrote it.
+CREATE TABLE platform.cutover_rehearsal_wipes (
+    slug text NOT NULL,
+    written_xid xid8 DEFAULT pg_current_xact_id() NOT NULL,
+    written_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL
+);
+
+-- Marks a store as being rehearsed. Installer only.
+CREATE FUNCTION platform.start_rehearsal(target_slug text, purpose text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    INSERT INTO platform.cutover_rehearsals (slug, purpose)
+    VALUES (target_slug, btrim(COALESCE(purpose, '')))
+    ON CONFLICT (slug) DO NOTHING;
+END;
+$$;
+
+-- The store has gone live: no rebuild can wipe it again. Installer only.
+CREATE FUNCTION platform.end_rehearsal(target_slug text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    DELETE FROM platform.cutover_rehearsals WHERE slug = target_slug;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '% is not being rehearsed', target_slug
+            USING ERRCODE = '23514';
+    END IF;
+END;
+$$;
+
+-- The cutover rebuild's wipe: only for a store being rehearsed. Installer only.
+CREATE FUNCTION platform.wipe_rehearsal(target_slug text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM platform.cutover_rehearsals WHERE slug = target_slug) THEN
+        RAISE EXCEPTION '% is not being rehearsed, so the cutover rebuild cannot wipe it', target_slug
+            USING ERRCODE = '42501';
+    END IF;
+    INSERT INTO platform.cutover_rehearsal_wipes (slug) VALUES (target_slug);
+    PERFORM platform.wipe_tenant(target_slug);
+END;
+$$;
 
 CREATE TABLE platform.tenants (
     id uuid NOT NULL,
@@ -3610,9 +3781,13 @@ REVOKE ALL ON FUNCTION platform.latest_owner_backup(tenant uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.latest_owner_backup(tenant uuid) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.mail_address_reserved(p_address text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.mail_caller_slug() FROM PUBLIC;
-REVOKE ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO pc2_app;
-GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean) TO pc2_worker;
+REVOKE ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean, p_subject text) FROM PUBLIC;
+GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean, p_subject text) TO pc2_app;
+GRANT ALL ON FUNCTION platform.mail_refusal(p_address text, p_production boolean, p_subject text) TO pc2_worker;
+REVOKE ALL ON FUNCTION platform.held_mail() FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.mail_owner_only_now() FROM PUBLIC;
+REVOKE ALL ON TABLE platform.mail_owner_only FROM PUBLIC;
+REVOKE ALL ON TABLE platform.mail_held FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.mark_mail_sent(p_id uuid) TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.migrate_tenant(p_schema text, p_sql text, p_file text, p_checksum text) FROM PUBLIC;
@@ -3859,8 +4034,14 @@ ALTER TABLE ONLY platform.jobs
     ADD CONSTRAINT jobs_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY platform.mail_dev_recipients
     ADD CONSTRAINT mail_dev_recipients_pkey PRIMARY KEY (address);
+ALTER TABLE ONLY platform.mail_held
+    ADD CONSTRAINT mail_held_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY platform.mail_outbox
     ADD CONSTRAINT mail_outbox_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY platform.mail_owner_only
+    ADD CONSTRAINT mail_owner_only_pkey PRIMARY KEY (slug);
+
 ALTER TABLE ONLY platform.mail_reserved_domains
     ADD CONSTRAINT mail_reserved_domains_pkey PRIMARY KEY (domain);
 ALTER TABLE ONLY platform.mail_rules
@@ -3927,9 +4108,20 @@ ALTER TABLE ONLY platform.reserved_slugs
 
 CREATE TRIGGER tenants_reserved_slug BEFORE INSERT OR UPDATE OF slug ON platform.tenants FOR EACH ROW EXECUTE FUNCTION platform.tenants_refuse_reserved_slug();
 
+ALTER TABLE ONLY platform.cutover_rehearsals
+    ADD CONSTRAINT cutover_rehearsals_pkey PRIMARY KEY (slug);
+
+CREATE INDEX cutover_rehearsal_wipes_xid ON platform.cutover_rehearsal_wipes USING btree (written_xid, slug);
+
 REVOKE ALL ON FUNCTION platform.tenants_refuse_reserved_slug() FROM PUBLIC;
 REVOKE ALL ON TABLE platform.reserved_slugs FROM PUBLIC;
 GRANT SELECT ON TABLE platform.reserved_slugs TO pc2_provisioner;
+REVOKE ALL ON TABLE platform.cutover_rehearsals FROM PUBLIC;
+GRANT SELECT ON TABLE platform.cutover_rehearsals TO pc2_provisioner;
+REVOKE ALL ON TABLE platform.cutover_rehearsal_wipes FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.start_rehearsal(target_slug text, purpose text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.end_rehearsal(target_slug text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.wipe_rehearsal(target_slug text) FROM PUBLIC;
 ALTER TABLE ONLY platform.worker_heartbeat
     ADD CONSTRAINT worker_heartbeat_pkey PRIMARY KEY (worker);
 ALTER TABLE ONLY platform.worker_runs

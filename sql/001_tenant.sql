@@ -4497,6 +4497,11 @@ CREATE FUNCTION public.business_date() RETURNS date
 DECLARE
     business date;
 BEGIN
+    -- A cutover load replaying an event answers that event's day.
+    SELECT loaded.day INTO business FROM public.load_days AS loaded WHERE loaded.written_xid = pg_current_xact_id();
+    IF business IS NOT NULL THEN
+        RETURN business;
+    END IF;
     SELECT (statement_timestamp() AT TIME ZONE mall.time_zone)::date
       INTO business
       FROM public.mall AS mall;
@@ -7595,6 +7600,24 @@ BEGIN
         INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, number);
     END IF;
     RETURN posted;
+END;
+$$;
+
+
+-- Opens a cutover load day for this transaction: business_date() answers that
+-- day, and a replay is opened so its postings may carry it. One per
+-- transaction. Only the schema owner runs it; the web's poster role cannot.
+CREATE FUNCTION public.open_load_day(load_day date, reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF load_day IS NULL THEN
+        RAISE EXCEPTION 'Enter the day being loaded.'
+            USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public.load_days (day, reason) VALUES (load_day, btrim(COALESCE(reason, '')));
+    PERFORM public.open_replay(btrim(COALESCE(reason, '')));
 END;
 $$;
 
@@ -14633,6 +14656,18 @@ CREATE TABLE public.ledger_books (
     CONSTRAINT ledger_books_scale_chk CHECK (((currency_scale >= 0) AND (currency_scale <= 4)))
 );
 
+-- The day a cutover load is replaying, good only in the transaction that wrote
+-- it: while it stands, business_date() answers that day, so every rule judges
+-- the replayed event on its own day. Only the schema owner opens one
+-- (open_load_day); the web can neither write nor read it.
+CREATE TABLE public.load_days (
+    day date NOT NULL,
+    reason text NOT NULL,
+    written_xid xid8 DEFAULT pg_current_xact_id() NOT NULL,
+    written_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT load_days_reason_chk CHECK (((reason = btrim(reason)) AND (reason <> ''::text) AND (char_length(reason) <= 200)))
+);
+
 CREATE TABLE public.mall_sales (
     id uuid DEFAULT uuidv7() NOT NULL,
     name text NOT NULL,
@@ -15590,6 +15625,7 @@ GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, 
 REVOKE ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.open_load_day(load_day date, reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.open_period(target_book uuid, on_date date) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.open_replay(reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
@@ -16065,6 +16101,7 @@ GRANT SELECT ON TABLE public.job_mail_sent TO pc2_backup;
 GRANT SELECT ON TABLE public.journal_cash_tendered TO pc2_poster;
 GRANT SELECT ON TABLE public.journal_cash_tendered TO pc2_backup;
 GRANT SELECT ON TABLE public.ledger_books TO pc2_poster;
+GRANT SELECT ON TABLE public.load_days TO pc2_backup;
 GRANT SELECT,INSERT,DELETE ON TABLE public.mall_sales TO pc2_poster;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.map_floors TO pc2_poster;
 GRANT ALL ON TABLE public.markdown_proposals TO pc2_poster;
@@ -16868,6 +16905,10 @@ ALTER TABLE ONLY public.ledger_books
     ADD CONSTRAINT ledger_books_code_key UNIQUE (code);
 ALTER TABLE ONLY public.ledger_books
     ADD CONSTRAINT ledger_books_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.load_days
+    ADD CONSTRAINT load_days_pkey PRIMARY KEY (written_xid);
+
 ALTER TABLE ONLY public.mall
     ADD CONSTRAINT mall_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.mall_sales
@@ -17392,6 +17433,12 @@ CREATE TRIGGER ledger_books_no_truncate BEFORE TRUNCATE ON public.ledger_books F
 ALTER TABLE public.ledger_books ENABLE ALWAYS TRIGGER ledger_books_no_truncate;
 
 CREATE TRIGGER ledger_books_one_book BEFORE INSERT ON public.ledger_books FOR EACH ROW EXECUTE FUNCTION public.reject_second_book();
+
+CREATE TRIGGER load_days_append_only BEFORE DELETE OR UPDATE ON public.load_days FOR EACH ROW EXECUTE FUNCTION public.reject_backdate_rewrite();
+ALTER TABLE public.load_days ENABLE ALWAYS TRIGGER load_days_append_only;
+
+CREATE TRIGGER load_days_no_truncate BEFORE TRUNCATE ON public.load_days FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.load_days ENABLE ALWAYS TRIGGER load_days_no_truncate;
 
 CREATE TRIGGER mall_deposit_switch_transition BEFORE UPDATE OF booth_deposits_enabled ON public.mall FOR EACH ROW EXECUTE FUNCTION public.reject_deposit_switch_off();
 ALTER TABLE public.mall ENABLE ALWAYS TRIGGER mall_deposit_switch_transition;

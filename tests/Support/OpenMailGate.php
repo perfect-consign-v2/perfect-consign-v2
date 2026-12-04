@@ -16,9 +16,9 @@ final class OpenMailGate implements MailGate
     {
     }
 
-    public function refusal(string $address): ?string
+    public function refusal(string $address, string $subject): ?string
     {
-        unset($address);
+        unset($address, $subject);
 
         return $this->reason;
     }
