@@ -50,6 +50,9 @@ final class MailOutbox
     }
 
     /**
+     * A sent or closed mail comes back with an empty body: the database erases
+     * its words once it is finished, so a sign-in link is not kept at rest.
+     *
      * @return array{
      *     id: string,
      *     tenant: string,
@@ -86,7 +89,7 @@ final class MailOutbox
             'purpose' => RowValue::string($row['purpose'] ?? null),
             'address' => RowValue::string($row['address'] ?? null),
             'subject' => RowValue::string($row['subject'] ?? null),
-            'body' => RowValue::string($row['body'] ?? null),
+            'body' => RowValue::optionalString($row['body'] ?? null) ?? '',
             'sent_at' => RowValue::string($row['sent_at'] ?? null),
             'closed_at' => RowValue::string($row['closed_at'] ?? null),
         ];

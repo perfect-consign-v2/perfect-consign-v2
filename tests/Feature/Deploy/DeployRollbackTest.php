@@ -292,7 +292,7 @@ final class DeployRollbackTest extends TestCase
         $work = $root . '/work';
         $this->git($work, 'config', 'core.autocrlf', 'false');
         $this->git($work, 'reset', '-q', '--hard', $a);
-        file_put_contents($work . '/.env', "PC2_ADMIN_PATH=/abcdefghijklmnop-q\nPC2_PUBLIC_ORIGIN=https://demo.example\n");
+        file_put_contents($work . '/.env', "APP_ENV=production\nPC2_ADMIN_PATH=/abcdefghijklmnop-q\nPC2_PUBLIC_ORIGIN=https://demo.example\n");
         file_put_contents($work . '/composer.phar', '');
         file_put_contents($root . '/log', '');
         $shell = self::runProcess($bash, ['-c', 'chmod +x stub/php stub/curl stub/stat && pwd'], $root);

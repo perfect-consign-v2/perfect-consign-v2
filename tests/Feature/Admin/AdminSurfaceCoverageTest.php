@@ -472,7 +472,7 @@ final class AdminSurfaceCoverageTest extends TestCase
 
                 return $statement;
             }
-            $statement->method('fetchColumn')->willReturn(0);
+            $statement->method('fetch')->willReturn(['waiting_mail' => 0, 'due_jobs' => 0]);
 
             return $statement;
         });

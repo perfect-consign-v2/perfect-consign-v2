@@ -611,6 +611,7 @@ final class SurvivorPinsTest extends TestCase
             $row = $outbox->open($id);
             self::assertNotNull($row);
             self::assertNotSame('', $row['sent_at']);
+            self::assertSame('', $row['body'], 'a sent mail keeps no body');
         } finally {
             if (is_string($previous) && $previous !== '') {
                 putenv('PC2_MAIL_FILE=' . $previous);
