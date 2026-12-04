@@ -13,7 +13,7 @@ final class BackupReadTest extends TestCase
     {
         $this->fill('PC2_DB_USER', 'pc2');
         $this->fill('PC2_DB_PASSWORD', 'pc2');
-        $pdo = BackupConnection::stallBackup()->pdo();
+        $pdo = BackupConnection::backupLogin()->pdo();
         $one = $pdo->query('SELECT 1');
         self::assertNotFalse($one);
         self::assertSame(1, (int) $one->fetchColumn());

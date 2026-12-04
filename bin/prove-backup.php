@@ -40,7 +40,7 @@ final class BackupProof
             $role = $this->provisioner->roleName(self::SLUG, $schema);
             $this->owner();
             $this->sale($schema);
-            $archive = $this->archives->create(BackupConnection::stallBackup(), self::SLUG, OwnerSecrets::Kept);
+            $archive = $this->archives->create(BackupConnection::backupLogin(), self::SLUG, OwnerSecrets::Kept);
             $extracted = $archive->directory . DIRECTORY_SEPARATOR . 'out';
             if (!mkdir($extracted, 0700) && !is_dir($extracted)) {
                 throw new RuntimeException('could not read the backup');

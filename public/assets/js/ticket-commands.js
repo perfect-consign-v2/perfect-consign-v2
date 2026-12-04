@@ -54,8 +54,8 @@
             // Only a dropped connection reaches here. An all-cash sale is held
             // and sent when the connection is back; any other tender needs the
             // connection, so the cashier is told instead.
-            if (form.id === 'pos-pay' && window.stallHoldSnap && window.stallCashOnly && window.stallCashOnly(form)) {
-                window.stallHoldSnap(form);
+            if (form.id === 'pos-pay' && window.pcHoldSnap && window.pcCashOnly && window.pcCashOnly(form)) {
+                window.pcHoldSnap(form);
                 return null;
             }
             return { ok: false, payload: { error: 'The connection dropped. Only an all-cash sale can wait for it; try again.' } };

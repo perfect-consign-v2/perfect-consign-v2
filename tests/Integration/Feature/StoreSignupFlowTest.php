@@ -272,7 +272,7 @@ final class StoreSignupFlowTest extends TestCase
             $statement->execute([$slug]);
 
             return array_map(
-                static fn (string $acl): string => (string) preg_replace('/(?<=[{,\/])(?:pc2_provisioner|stall)(?=[=,}\/])/', 'OWNER', $acl),
+                static fn (string $acl): string => (string) preg_replace('/(?<=[{,\/])(?:pc2_provisioner|pc2)(?=[=,}\/])/', 'OWNER', $acl),
                 $statement->fetchAll(PDO::FETCH_COLUMN)
             );
         };

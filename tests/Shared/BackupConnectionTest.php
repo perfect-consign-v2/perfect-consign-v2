@@ -14,7 +14,7 @@ final class BackupConnectionTest extends TestCase
     {
         $this->fill('PC2_DB_USER', 'pc2');
         $this->fill('PC2_DB_PASSWORD', 'pc2');
-        $backup = BackupConnection::stallBackup();
+        $backup = BackupConnection::backupLogin();
         $admin = BackupConnection::admin();
         self::assertNotSame('', $backup->password);
         self::assertNotSame('', $admin->user);
@@ -53,7 +53,7 @@ final class BackupConnectionTest extends TestCase
             if ($key === 'PC2_DB_USER') {
                 BackupConnection::admin();
             } else {
-                BackupConnection::stallBackup();
+                BackupConnection::backupLogin();
             }
             self::fail($key . ' was accepted when blank');
         } catch (BackupException $error) {

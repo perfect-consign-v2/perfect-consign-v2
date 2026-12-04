@@ -39,7 +39,7 @@ final class BackupController
         $return = $this->returnPath($this->app->request()->field('return'));
         $archive = null;
         try {
-            $archive = $this->archives->create(BackupConnection::stallBackup(), $slug);
+            $archive = $this->archives->create(BackupConnection::backupLogin(), $slug);
             if (!$this->archives->send($archive)) {
                 $this->logger->info('owner backup download closed early', ['slug' => $slug]);
                 return;

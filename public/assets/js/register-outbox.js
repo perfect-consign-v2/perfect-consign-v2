@@ -18,7 +18,7 @@
         window.localStorage.setItem(storageKey, JSON.stringify(rows));
     }
 
-    window.stallCashOnly = function (form) {
+    window.pcCashOnly = function (form) {
         const fields = form.querySelectorAll('input[name^="tender_"]');
         for (let index = 0; index < fields.length; index += 1) {
             const field = fields[index];
@@ -33,7 +33,7 @@
         return form.getAttribute('data-held-tenders') !== '1';
     };
 
-    window.stallHoldSnap = function (form) {
+    window.pcHoldSnap = function (form) {
         const posting = document.getElementById('sale-posting');
         let lines = [];
         try {

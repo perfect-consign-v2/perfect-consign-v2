@@ -32,7 +32,7 @@ final class BackupConnection
         }
     }
 
-    public static function stallBackup(): self
+    public static function backupLogin(): self
     {
         return self::fromEnv(
             'PC2_DB_HOST',

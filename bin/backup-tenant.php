@@ -48,8 +48,8 @@ $archives = new TenantBackup(
 );
 $archive = null;
 try {
-    $archive = $archives->create(BackupConnection::stallBackup(), $slug, OwnerSecrets::Kept);
-    $pdo = BackupConnection::stallBackup()->pdo();
+    $archive = $archives->create(BackupConnection::backupLogin(), $slug, OwnerSecrets::Kept);
+    $pdo = BackupConnection::backupLogin()->pdo();
     $statement = $pdo->prepare('SELECT schema_name FROM platform.tenants WHERE slug = ?');
     $statement->execute([$slug]);
     $schema = $statement->fetchColumn();
