@@ -92,7 +92,7 @@ function cutoverPc1Keys(array $settings, string $prefix): array
 }
 
 /**
- * @return array<string, array{rows: int, columns: list<array<string, mixed>>, constraints: list<array<string, string>>}>
+ * @return array<string, array{rows: int, columns: array<mixed>, constraints: array<mixed>}>
  */
 function cutoverPc1Tables(PDO $pdo, string $schema): array
 {
@@ -148,7 +148,7 @@ function cutoverPc1Env(string $name): string
 if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === realpath(__FILE__)) {
     loadDotEnv(dirname(__DIR__) . '/.env');
     $slug = $argv[1] ?? '';
-    if (!is_string($slug) || preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $slug) !== 1) {
+    if (preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $slug) !== 1) {
         fwrite(STDERR, "usage: php bin/cutover-pc1-schema.php <pc1 store slug>\n");
         exit(1);
     }
