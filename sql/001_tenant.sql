@@ -5968,6 +5968,27 @@ CREATE FUNCTION public.item_tax_exempt(p_item_id uuid) RETURNS boolean
     WHERE item.id = p_item_id
 $$;
 
+-- Whether Money record may offer Void on a journal: not a reversal, not
+-- already reversed, and not a kind that has its own way back (a year close,
+-- a payout's settlement or check, which Undo payout reverses as a whole, or a
+-- write-off and its recovery).
+CREATE FUNCTION public.journal_voidable(target_journal uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.journals AS journal
+        WHERE journal.id = target_journal
+          AND NOT journal.is_reversal
+          AND journal.source_type NOT IN (
+              'period_close', 'check_disbursement', 'cash_disbursement', 'safe_disbursement', 'settlement',
+              'rent_write_off', 'clawback_write_off', 'rent_write_off_recovery', 'clawback_write_off_recovery'
+          )
+          AND NOT EXISTS (SELECT 1 FROM public.journals AS reversal WHERE reversal.reverses_journal_id = journal.id)
+    )
+$$;
+
 -- Late fees due on a day: each rent period still unpaid takes a fee each time
 -- grace passes, through the end of the period. The first fee in a period uses
 -- the first amount, each later one the next amount. Grace 0 is one fee a day.
@@ -13058,6 +13079,60 @@ CREATE FUNCTION public.vendor_write_offs(target uuid) RETURNS TABLE(journal_id u
     ORDER BY listed.posting_date, listed.journal_no
 $_$;
 
+-- Voids a journal from Money record with its exact reverse: every line's sides
+-- swapped, dated the original day or today. A journal that was taken at a
+-- register is voided on an open shift, which is named. Each kind's own rules
+-- still apply to the reversal (its asserts run on it).
+CREATE FUNCTION public.void_journal(target_journal uuid, on_date date, drawer_shift uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    original record;
+    dated date;
+    posted uuid := uuidv7();
+BEGIN
+    SELECT journal.* INTO original FROM public.journals AS journal WHERE journal.id = target_journal;
+    IF NOT FOUND OR NOT public.journal_voidable(target_journal) THEN
+        RAISE EXCEPTION 'That entry cannot be voided.'
+            USING ERRCODE = '23514';
+    END IF;
+    dated := COALESCE(on_date, original.posting_date);
+    IF dated <> original.posting_date AND NOT (dated = public.business_date() AND dated >= original.posting_date) THEN
+        RAISE EXCEPTION 'void posting date must be the original date or today'
+            USING ERRCODE = '22023';
+    END IF;
+    SET CONSTRAINTS ALL DEFERRED;
+    INSERT INTO public.journals (
+        id, book_id, posting_key, posting_date, occurred_at, period_id, currency, source_type, source_reference,
+        description, debit_total_minor, credit_total_minor, is_reversal, reverses_journal_id
+    )
+    SELECT posted, original.book_id, 'reversal:' || original.id::text, dated, clock_timestamp(), period.id, original.currency,
+           original.source_type, original.source_reference || ':void', 'Void of ' || original.posting_key,
+           original.credit_total_minor, original.debit_total_minor, true, original.id
+    FROM public.accounting_periods AS period
+    WHERE period.book_id = original.book_id AND period.status = 'open' AND period.period_range @> dated;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'journal posting date must fall inside its period'
+            USING ERRCODE = '23514';
+    END IF;
+    INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref)
+    SELECT posted, line.book_id, line.line_no, line.account_id, line.credit_minor, line.debit_minor, line.subledger_type, line.subledger_ref
+    FROM public.journal_lines AS line
+    WHERE line.journal_id = original.id;
+    IF EXISTS (SELECT 1 FROM public.register_session_posts WHERE journal_id = original.id) THEN
+        IF drawer_shift IS NULL OR NOT EXISTS (
+            SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL
+        ) THEN
+            RAISE EXCEPTION 'a drawer journal needs an open register'
+                USING ERRCODE = '23514';
+        END IF;
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    END IF;
+    RETURN posted;
+END;
+$$;
+
 -- Waives one late fee by reversing it, while it is still unpaid on that stay.
 CREATE FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) RETURNS uuid
     LANGUAGE plpgsql
@@ -14609,6 +14684,8 @@ REVOKE ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.journal_voidable(target_journal uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.journal_voidable(target_journal uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.late_fees_due(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_poster;
 GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_backup;
@@ -15037,6 +15114,8 @@ GRANT ALL ON FUNCTION public.vendor_unpaid(target uuid) TO pc2_backup;
 REVOKE ALL ON FUNCTION public.vendor_write_offs(target uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.vendor_write_offs(target uuid) TO pc2_poster;
 GRANT ALL ON FUNCTION public.vendor_write_offs(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.void_journal(target_journal uuid, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.void_journal(target_journal uuid, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.write_off(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;

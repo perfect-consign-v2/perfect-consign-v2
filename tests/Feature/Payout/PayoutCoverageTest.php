@@ -100,19 +100,6 @@ final class PayoutCoverageTest extends TestCase
         }
     }
 
-    public function testAMissingPayoutJournalCannotBeReversed(): void
-    {
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('journal')->willReturn(null);
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('that payout journal is not in this mall');
-        $statements = $this->createStub(Statements::class);
-        (new PayoutReverser($ledger, $statements, new Actor($this->createStub(Session::class)), QuietAudit::make($statements)))->reverse(
-            '00000000-0000-7000-8000-000000000099',
-            '2026-10-01'
-        );
-    }
-
     public function testASettlementWithNothingAppliedIsEmpty(): void
     {
         $statements = $this->createStub(Statements::class);

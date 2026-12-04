@@ -167,7 +167,7 @@ final class PayoutRunGapTest extends TestCase
             $runs,
             $window,
             $once,
-            new PayoutReverser($door->ledger, $door->statements, $door->actor, QuietAudit::journal($door->statements, $door->actor)),
+            new PayoutReverser($door->statements, $door->actor, QuietAudit::journal($door->statements, $door->actor)),
             $door->register,
             new \PerfectConsign\Feature\Mall\MallClock($door->mall),
             new PrintedChecks($door->app, $runs, $once),

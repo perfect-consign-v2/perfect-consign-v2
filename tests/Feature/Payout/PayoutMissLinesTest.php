@@ -156,7 +156,7 @@ final class PayoutMissLinesTest extends TestCase
                 QuietAudit::journal($statements, MallDoor::open($this, new Request('GET', '/', [], []))->actor),
             ),
             new PayoutRunLines($statements),
-            new PayoutReverser($this->ledger(), $statements, new Actor($this->createStub(Session::class)), QuietAudit::make($statements)),
+            new PayoutReverser($statements, new Actor($this->createStub(Session::class)), QuietAudit::make($statements)),
             new VendorClawback($this->postings(), $statements),
         );
 
@@ -388,7 +388,7 @@ final class PayoutMissLinesTest extends TestCase
                 new PayoutSettler( $door->postings, $payouts, $runs, new PayoutRunLines($statements), QuietAudit::journal($statements, $door->actor), new VendorClawback($door->postings, $statements)),
                 new PayoutDisburser($door->postings, $runs, new PayoutRunLines($statements), new PayoutRunChecks($statements), QuietAudit::journal($statements, $door->actor)),
                 new PayoutRunLines($statements),
-                new PayoutReverser($door->ledger, $statements, $door->actor, QuietAudit::journal($statements, $door->actor)),
+                new PayoutReverser($statements, $door->actor, QuietAudit::journal($statements, $door->actor)),
                 new VendorClawback($door->postings, $statements),
             ),
             $door->mall,
@@ -414,7 +414,7 @@ final class PayoutMissLinesTest extends TestCase
             $runs,
             $window,
             $once,
-            new PayoutReverser($door->ledger, $door->statements, $door->actor, QuietAudit::journal($door->statements, $door->actor)),
+            new PayoutReverser($door->statements, $door->actor, QuietAudit::journal($door->statements, $door->actor)),
             $door->register,
             new MallClock($door->mall),
             new PrintedChecks($door->app, $runs, $once),

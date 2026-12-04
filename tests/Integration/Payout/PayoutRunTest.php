@@ -56,7 +56,7 @@ final class PayoutRunTest extends TestCase
         $lines = new PayoutRunLines($statements);
         $settler = new PayoutSettler( $postings, $payouts, $runs, $lines, $audit, new VendorClawback($postings, $statements));
         $disburser = new PayoutDisburser($postings, $runs, $lines, new PayoutRunChecks($statements), $audit);
-        $reverser = new PayoutReverser($ledger, $statements, $actor, $audit);
+        $reverser = new PayoutReverser($statements, $actor, $audit);
         $mall = new MallPayoutSettings($statements);
         $parties = new PartyStore(
             $statements,
@@ -169,8 +169,8 @@ final class PayoutRunTest extends TestCase
                 [$runId, $vendorId]
             )[0]['disbursement_journal_id'] ?? '';
             self::assertIsString($check);
-            $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
-            $reversed = $reverser->reverse($check, $date);
+            self::assertNotSame('', $check);
+            self::assertFalse($ledger->voidable($check), 'a payout check is undone with its run, not voided alone');
             $idle = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(
                 $statements,
@@ -224,7 +224,6 @@ final class PayoutRunTest extends TestCase
             self::assertSame(90000, $owedRow['owes']);
             self::assertSame(0, $owedRow['check']);
             self::assertSame('', $disburser->disburse($runId, $backdated, $date));
-            self::assertNotSame('', $reversed);
             self::assertNotSame([], $pack);
             // stored( guard( materialize( carryPack( link( attachSettlement( attachDisbursement( checks( assignNumbers( numberChecks( run( envelopes( copySales( copyVendorSales( checksVoided( voidedChecks( source( report( mark( sheets( storedSheets( openSheets( previewSheets( day( tender( stamp( begin( finishedRun( savedChecks( savedPack( openPack(
             self::assertSame([], $payouts->missingCharges($runId, $vendorId));
@@ -272,12 +271,6 @@ final class PayoutRunTest extends TestCase
             }
             self::assertSame($draftStatus, $this->runStatus($statements, $single));
             self::assertNull($singlePayout->lastUndone($vendorId));
-            try {
-                $reverser->reverse($ledger->newId(), $date);
-                self::fail('a missing reversal was accepted');
-            } catch (\InvalidArgumentException $error) {
-                self::assertSame('that payout journal is not in this mall', $error->getMessage());
-            }
             try {
                 $parties->setPayoutMode($ledger->newId(), 'pay');
                 self::fail('a missing vendor mode was accepted');

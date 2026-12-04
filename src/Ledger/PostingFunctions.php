@@ -29,7 +29,7 @@ class PostingFunctions
         'clawback_reclass', 'close_register', 'drop_cash', 'move_to_unclaimed', 'post_adjustment', 'post_booth_charge', 'post_booth_deposit', 'post_disbursement',
         'post_expired_buy', 'post_late_fees', 'post_missed_sale', 'post_opening', 'post_period_close', 'post_rent_charge',
         'post_rent_payment', 'post_settlement', 'post_store_use', 'post_tax_payment', 'post_vendor_memo',
-        'recognize_rent_paid_in_advance', 'return_check', 'unclaimed_pay', 'unclaimed_remit',
+        'recognize_rent_paid_in_advance', 'return_check', 'unclaimed_pay', 'unclaimed_remit', 'void_journal',
         'waive_late_fee', 'write_off', 'write_off_recover',
     ];
 
