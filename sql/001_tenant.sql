@@ -7524,6 +7524,64 @@ BEGIN
 END;
 $_$;
 
+-- The store takes one of a vendor's pieces for its own use at an agreed price:
+-- store purchases to vendor payable, and the store use row naming the piece.
+-- The same form (vendor, tag, price and token) posts once.
+CREATE FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    what text := btrim(COALESCE(piece, ''));
+    note text := btrim(COALESCE(memo, ''));
+    tag text := btrim(COALESCE(tag_code, ''));
+    reference text;
+    piece_id uuid;
+    found integer;
+    posted uuid;
+BEGIN
+    IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'this form has expired'
+            USING ERRCODE = '23514';
+    END IF;
+    IF what = '' OR note = '' THEN
+        RAISE EXCEPTION 'a store use names the piece'
+            USING ERRCODE = '22023';
+    END IF;
+    IF amount IS NULL OR amount < 1 THEN
+        RAISE EXCEPTION 'a store use is a positive amount'
+            USING ERRCODE = '22023';
+    END IF;
+    reference := encode(sha256(convert_to(
+        COALESCE(target_vendor::text, '') || E'\n' || lower(tag) || E'\n' || amount::text || E'\n' || token, 'UTF8'
+    )), 'hex');
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'store-use:' || reference;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    SELECT count(*), min(item.id::text)::uuid INTO found, piece_id
+    FROM public.items AS item
+    WHERE item.vendor_id = target_vendor
+      AND lower(item.code) = lower(tag);
+    IF tag = '' OR found <> 1 THEN
+        RAISE EXCEPTION 'a store use needs an item'
+            USING ERRCODE = '23514';
+    END IF;
+    posted := public.post_lines(
+        'store-use:' || reference, on_date, 'store_use', reference, 'Store use',
+        jsonb_build_array(
+            public.posting_line('store_purchases', amount, 0),
+            public.posting_line('vendor_payable', 0, amount, 'vendor', target_vendor::text)
+        )
+    );
+    INSERT INTO public.store_uses (journal_id, vendor_id, item_id, amount_minor, description, memo)
+    VALUES (posted, target_vendor, piece_id, amount, what, note);
+    RETURN posted;
+END;
+$$;
+
 -- A vendor memo: credit adds to what the store owes the vendor (from vendor
 -- allowance), debit takes from it (to vendor charges). The form token makes a
 -- second press of the button return the same journal.
@@ -14163,6 +14221,8 @@ REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_st
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.propose_markdowns(on_date date) FROM PUBLIC;
