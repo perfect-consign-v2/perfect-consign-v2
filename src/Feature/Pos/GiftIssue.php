@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Pos;
 
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -20,8 +21,9 @@ final class GiftIssue
     public function __construct(
         private readonly Statements $statements,
         private readonly LedgerStore $ledger,
+        PostingFunctions $postings,
     ) {
-        $this->posting = new GiftIssuePosting($statements, $ledger);
+        $this->posting = new GiftIssuePosting($postings);
     }
 
     public function issue(

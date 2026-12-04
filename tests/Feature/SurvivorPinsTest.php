@@ -22,33 +22,33 @@ use PerfectConsign\Feature\Payout\PayoutRunLines;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\RentShortfall;
-use PerfectConsign\Feature\Rent\RentOwed;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\TicketTenders;
 use PerfectConsign\Feature\Register\RegisterActivity;
+use PerfectConsign\Feature\Rent\RentOwed;
 use PerfectConsign\Feature\Vendor\VendorAccount;
 use PerfectConsign\Feature\Vendor\VendorCheck;
 use PerfectConsign\Feature\Vendor\VendorSales;
 use PerfectConsign\Feature\WaitList\WaitListFields;
 use PerfectConsign\Feature\WaitList\WaitListStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Schema\MigrationLock;
 use PerfectConsign\Schema\SchemaCatalog;
 use PerfectConsign\Schema\SchemaMigrator;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Mail\LetterMailbox;
 use PerfectConsign\Shared\Mail\OutboundMail;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\StoreToday;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use ReflectionClass;
 use ReflectionMethod;
-use PerfectConsign\Tests\Support\StoreToday;
 
 final class SurvivorPinsTest extends TestCase
 {
@@ -131,7 +131,7 @@ final class SurvivorPinsTest extends TestCase
 
     public function testACheckWithoutANumberIsRefused(): void
     {
-        $gifts = new GiftIssue($this->createStub(Statements::class), $this->createStub(LedgerStore::class));
+        $gifts = new GiftIssue($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class));
         try {
             $gifts->issue('session', '2026-06-01', 'GC-1', 100, 'checks', null);
             self::fail('a blank check was accepted');
@@ -416,7 +416,7 @@ final class SurvivorPinsTest extends TestCase
         $ledger->method('roleAccount')->willReturn('acct');
         $ledger->method('post')->willReturn('journal');
 
-        $id = (new GiftIssue($statements, $ledger))->issue(
+        $id = (new GiftIssue($statements, $ledger, $this->createStub(PostingFunctions::class)))->issue(
             'session',
             '2026-06-01',
             '1001',

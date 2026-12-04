@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Feature\Pos;
 
-use PerfectConsign\Tests\Support\QuietAudit;
 use PerfectConsign\Bootstrap\AuditLog;
 use PerfectConsign\Bootstrap\SaleCeiling;
+use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Feature\Party\PartyIdentity;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
@@ -37,10 +36,11 @@ use PerfectConsign\Feature\Pos\TicketStore;
 use PerfectConsign\Feature\Pos\TicketTenders;
 use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Register\RegisterStore;
-use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
+use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
 
 final class PosPageGapTest extends TestCase
@@ -103,7 +103,7 @@ final class PosPageGapTest extends TestCase
         $view = new PosCartView(
             $door->app,
             $register,
-            new GiftIssue($statements, $door->ledger),
+            new GiftIssue($statements, $door->ledger, $door->postings),
             $hold,
             new SalePoster(
                 $door->ledger,

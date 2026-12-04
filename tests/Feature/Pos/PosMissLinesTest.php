@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Feature\Pos;
 
-use PerfectConsign\Tests\Support\QuietAudit;
+use PDO;
 use PerfectConsign\Bootstrap\ActiveRegister;
 use PerfectConsign\Bootstrap\Actor;
 use PerfectConsign\Bootstrap\AuditLog;
@@ -39,7 +39,6 @@ use PerfectConsign\Feature\Party\SellerPaths;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Pos\BoothCorrection;
 use PerfectConsign\Feature\Pos\CheckoutBasket;
@@ -49,7 +48,6 @@ use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\GiftIssuePosting;
 use PerfectConsign\Feature\Pos\InstantItem;
-use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\LayawaySlip;
 use PerfectConsign\Feature\Pos\PosAddController;
@@ -90,6 +88,7 @@ use PerfectConsign\Feature\Pos\TicketStore;
 use PerfectConsign\Feature\Pos\TicketTenders;
 use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Register\RegisterStore;
+use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
@@ -105,11 +104,12 @@ use PerfectConsign\Tests\Feature\Coverage\CapturesPage;
 use PerfectConsign\Tests\Feature\Coverage\MallDoor;
 use PerfectConsign\Tests\Feature\Coverage\RoutedStatements;
 use PerfectConsign\Tests\Feature\Password\ReadyMailbox;
-use PDO;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
+use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\StoreToday;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
-use PerfectConsign\Tests\Support\StoreToday;
 
 final class PosMissLinesTest extends TestCase
 {
@@ -350,7 +350,7 @@ final class PosMissLinesTest extends TestCase
 
         $door = $this->door('GET', '/' . MallDoor::SLUG . '/pos/gift-certificate.json', ['number' => '9', 'kind' => 'gift_card'], []);
         $this->capture(function () use ($door): void {
-            (new PosLookupController($door->app, $this->gate($door), new ScanSearch($door->statements), new GiftIssue($door->statements, $door->ledger)))->giftCertificate(MallDoor::SLUG);
+            (new PosLookupController($door->app, $this->gate($door), new ScanSearch($door->statements), new GiftIssue($door->statements, $door->ledger, $door->postings)))->giftCertificate(MallDoor::SLUG);
         });
     }
 
@@ -639,15 +639,11 @@ final class PosMissLinesTest extends TestCase
             self::assertSame('Choose the booth that should have been paid.', $error->getMessage());
         }
 
-        $gifts = new GiftIssuePosting(new RoutedStatements($this->createStub(PDO::class)), $sale);
-        try {
-            $gifts->issue(MallDoor::DRAWER, '2026-11-12', '', 100, 'cash', null, 'gift_card', 'nope');
-            self::fail('a short token must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        $issued = new RoutedStatements($this->createStub(PDO::class));
-        $issued->boundRoutes[] = ['match' => 'posting_key', 'rows' => [['id' => MallDoor::JOURNAL]]];
-        self::assertSame(MallDoor::JOURNAL, (new GiftIssuePosting($issued, $sale))->issue(MallDoor::DRAWER, '2026-11-12', '', 100, 'cash', null, 'gift_card', str_repeat('ab', 16)));
+        $issuing = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
+        $issuing->expects(self::once())->method('post')
+            ->with('2026-11-12', 'issue_stored_value(?, ?, ?, ?, ?, ?::date, ?::uuid, ?)', ['gift_card', '', 100, 'cash', null, '2026-11-12', MallDoor::DRAWER, str_repeat('ab', 16)])
+            ->willReturn(MallDoor::JOURNAL);
+        self::assertSame(MallDoor::JOURNAL, (new GiftIssuePosting($issuing))->issue(MallDoor::DRAWER, '2026-11-12', '', 100, 'cash', null, 'gift_card', str_repeat('ab', 16)));
 
         $snapRows = new RoutedStatements($this->createStub(PDO::class));
         $snapRows->boundRoutes[] = ['match' => 'session_id::text', 'rows' => [['session_id' => MallDoor::DRAWER]]];
@@ -938,7 +934,7 @@ final class PosMissLinesTest extends TestCase
         return new PosPage($door->app, $register, new PosCartView(
             $door->app,
             $register,
-            new GiftIssue($statements, $door->ledger),
+            new GiftIssue($statements, $door->ledger, $door->postings),
             $hold,
             new SalePoster($ledger, new SaleReceipt($ledger, $statements), new ReceiptChange(), new SaleTicketAttach($statements), $this->reversal($ledger, $statements), QuietAudit::make($statements)),
             $payouts,
@@ -1173,7 +1169,7 @@ final class PosMissLinesTest extends TestCase
             $this->page($door, $door->statements),
             $this->store($door->statements, $door->ledger),
             new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall),
-            new GiftIssue($door->statements, $door->ledger),
+            new GiftIssue($door->statements, $door->ledger, $door->postings),
             new LayawayBook($door->statements, $door->ledger),
             new SaleHold($door->session),
         );

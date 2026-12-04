@@ -8,6 +8,7 @@ use PerfectConsign\Feature\Company\CompanyLines;
 use PerfectConsign\Feature\Company\CompanyStore;
 use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Mall\MallSettings;
+use PerfectConsign\Feature\Offer\OfferStore;
 use PerfectConsign\Feature\Party\PartyStore;
 use PerfectConsign\Feature\Party\VendorDraft;
 use PerfectConsign\Feature\Payout\OccupiedPack;
@@ -18,13 +19,12 @@ use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
-use PerfectConsign\Feature\Offer\OfferStore;
+use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\ReceiptChange;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
-use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\TicketBuyer;
 use PerfectConsign\Feature\Pos\TicketCustomer;
 use PerfectConsign\Feature\Pos\TicketPriceChange;
@@ -36,10 +36,10 @@ use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
 use PerfectConsign\Feature\Rent\RentStore;
 use PerfectConsign\Ledger\CashRound;
+use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -1004,7 +1004,7 @@ final class MallDemo
         $this->tickets->scan($sessionId, $this->shelfBarcode('ADA'));
         $this->nameShopper($this->tickets->cart($sessionId)['ticket_id']);
         $this->tickets->park($sessionId, '');
-        (new GiftIssue($this->statements, $this->ledger))->issue(
+        (new GiftIssue($this->statements, $this->ledger, $this->postings))->issue(
             $sessionId,
             '2026-10-03',
             'GC-K7NP4R2WXM',

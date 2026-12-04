@@ -5930,6 +5930,95 @@ CREATE FUNCTION public.half_up(amount bigint, bps bigint) RETURNS bigint
     SELECT (amount * bps + 5000) / 10000;
 $$;
 
+-- Sells a gift certificate, gift card or store credit at a register: the tender
+-- (cash, card, or a check with its number) to the stored value's account, on
+-- the open shift. A number the cashier typed is used as is; with none, the
+-- database makes one that cannot be guessed (GC-, GD- or SC- and ten letters
+-- and digits from a random UUID) and the form token posts it once.
+CREATE FUNCTION public.issue_stored_value(wanted_kind text, typed_number text, amount bigint, tender text, check_number text, on_date date, drawer_shift uuid, token text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    issued text := btrim(COALESCE(typed_number, ''));
+    token_key text;
+    random_bytes bytea;
+    held uuid;
+    posted uuid;
+    tries integer := 0;
+BEGIN
+    IF wanted_kind IS NULL OR wanted_kind NOT IN ('gift_certificate', 'gift_card', 'store_credit') THEN
+        RAISE EXCEPTION 'Choose a gift certificate, a gift card, or store credit.'
+            USING ERRCODE = '22023';
+    END IF;
+    IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'this form has expired'
+            USING ERRCODE = '23514';
+    END IF;
+    IF char_length(issued) > 40 THEN
+        RAISE EXCEPTION 'a stored value number is required'
+            USING ERRCODE = '22023';
+    END IF;
+    IF amount IS NULL OR amount < 1 OR tender IS NULL OR tender NOT IN ('cash', 'card', 'checks') THEN
+        RAISE EXCEPTION 'stored value is issued for cash, card, or a check'
+            USING ERRCODE = '22023';
+    END IF;
+    IF tender = 'checks' AND btrim(COALESCE(check_number, '')) = '' THEN
+        RAISE EXCEPTION 'a check sale needs a check number'
+            USING ERRCODE = '22023';
+    END IF;
+    IF drawer_shift IS NULL OR NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    token_key := replace(wanted_kind, '_', '-') || ':token:' || token;
+    IF issued = '' THEN
+        SELECT journal.id INTO posted FROM public.journals AS journal WHERE journal.posting_key = token_key;
+        IF posted IS NOT NULL THEN
+            RETURN posted;
+        END IF;
+        LOOP
+            tries := tries + 1;
+            random_bytes := uuid_send(gen_random_uuid());
+            issued := CASE wanted_kind WHEN 'gift_card' THEN 'GD' WHEN 'store_credit' THEN 'SC' ELSE 'GC' END || '-' || (
+                SELECT string_agg(substr(alphabet, (get_byte(random_bytes, place) % 32) + 1, 1), '' ORDER BY place)
+                FROM generate_series(0, 9) AS place
+            );
+            EXIT WHEN NOT EXISTS (
+                SELECT 1 FROM public.stored_values AS other
+                WHERE other.kind = wanted_kind AND lower(other.number) = lower(issued)
+            );
+            IF tries >= 5 THEN
+                RAISE EXCEPTION 'That certificate number is already used.'
+                    USING ERRCODE = 'P1003';
+            END IF;
+        END LOOP;
+    ELSIF EXISTS (
+        SELECT 1 FROM public.stored_values AS other
+        WHERE other.kind = wanted_kind AND lower(other.number) = lower(issued)
+    ) THEN
+        RAISE EXCEPTION 'That certificate number is already used.'
+            USING ERRCODE = 'P1003';
+    END IF;
+    INSERT INTO public.stored_values (kind, number) VALUES (wanted_kind, issued) RETURNING id INTO held;
+    posted := public.post_lines(
+        CASE WHEN typed_number IS NULL OR btrim(typed_number) = '' THEN token_key ELSE replace(wanted_kind, '_', '-') || ':' || lower(issued) END,
+        on_date, wanted_kind || '_issue', issued,
+        CASE wanted_kind WHEN 'gift_card' THEN 'Gift card' WHEN 'store_credit' THEN 'Store credit' ELSE 'Gift certificate' END,
+        jsonb_build_array(
+            public.posting_line(tender, amount, 0),
+            public.posting_line(wanted_kind, 0, amount, wanted_kind, held::text)
+        )
+    );
+    INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    IF tender = 'checks' THEN
+        INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
+    END IF;
+    RETURN posted;
+END;
+$$;
+
 -- Days on the floor and the colour band for items on a vendor's items page,
 -- from business_date() and item_age_bands. An item with no intake day has no
 -- days; one with none left on hand has no band.
@@ -14680,6 +14769,8 @@ REVOKE ALL ON FUNCTION public.guard_vendor_letter_copy() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.guard_vendor_letter_copy() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.half_up(amount bigint, bps bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.half_up(amount bigint, bps bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.issue_stored_value(wanted_kind text, typed_number text, amount bigint, tender text, check_number text, on_date date, drawer_shift uuid, token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.issue_stored_value(wanted_kind text, typed_number text, amount bigint, tender text, check_number text, on_date date, drawer_shift uuid, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) FROM PUBLIC;

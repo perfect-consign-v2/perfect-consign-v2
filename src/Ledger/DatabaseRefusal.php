@@ -9,8 +9,6 @@ use RuntimeException;
 
 final class DatabaseRefusal extends RuntimeException
 {
-    public const CERTIFICATE_NUMBER_USED = 'That certificate number is already used.';
-
     public const BARCODE_USED = 'That barcode is already used.';
 
     public const TAG_USED = 'That tag is already used.';
@@ -20,9 +18,6 @@ final class DatabaseRefusal extends RuntimeException
 
     /** Dedicated SQLSTATE for a duplicate barcode. */
     public const BARCODE_SQLSTATE = 'P1002';
-
-    /** Dedicated SQLSTATE for a duplicate stored-value number. */
-    public const CERTIFICATE_SQLSTATE = 'P1003';
 
     public const TICKET_NOT_A_SALE = 'that ticket is not a sale';
 
@@ -78,11 +73,6 @@ final class DatabaseRefusal extends RuntimeException
     public static function isTagUsed(self $error): bool
     {
         return $error->sqlState() === self::TAG_SQLSTATE;
-    }
-
-    public static function isCertificateNumberUsed(self $error): bool
-    {
-        return $error->sqlState() === self::CERTIFICATE_SQLSTATE;
     }
 
     public static function isTicketNotASale(self $error): bool

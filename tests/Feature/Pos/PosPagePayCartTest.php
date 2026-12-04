@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Tests\Feature\Pos;
 
+use PDO;
+use PDOStatement;
 use PerfectApp\Session\Session;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
-use PerfectConsign\Tests\Support\FixedPayoutWindow;
+use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\PosCartView;
 use PerfectConsign\Feature\Pos\PosRegister;
-use PerfectConsign\Feature\Pos\RegisterGate;
 use PerfectConsign\Feature\Pos\ReceiptChange;
+use PerfectConsign\Feature\Pos\RegisterGate;
 use PerfectConsign\Feature\Pos\SaleHold;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
@@ -23,14 +25,13 @@ use PerfectConsign\Feature\Pos\SnapSync;
 use PerfectConsign\Feature\Pos\TicketCustomer;
 use PerfectConsign\Feature\Pos\TicketStore;
 use PerfectConsign\Feature\Pos\TicketTenders;
-use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
-use PerfectConsign\Tests\Support\QuietAudit;
-use PDO;
-use PDOStatement;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Tenant\TenantRecord;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
+use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
@@ -134,7 +135,7 @@ final class PosPagePayCartTest extends TestCase
             }
         );
         $view = $this->view($this->register($statements), true, ['gift' => 'GC-100'], [
-            'gifts' => new GiftIssue($statements, $this->createStub(LedgerStore::class)),
+            'gifts' => new GiftIssue($statements, $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class)),
         ]);
         $panel = $view->salePanel('demo', 'session-1', [
             'ticket_id' => 'ticket-1',

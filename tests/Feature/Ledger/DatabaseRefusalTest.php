@@ -81,13 +81,6 @@ final class DatabaseRefusalTest extends TestCase
 
         self::assertTrue(DatabaseRefusal::isBarcodeUsed($refusal));
         self::assertFalse(DatabaseRefusal::isTagUsed($refusal));
-        self::assertFalse(DatabaseRefusal::isCertificateNumberUsed($refusal));
-        self::assertTrue(DatabaseRefusal::isCertificateNumberUsed(new DatabaseRefusal(
-            DatabaseRefusal::CERTIFICATE_NUMBER_USED,
-            0,
-            null,
-            DatabaseRefusal::CERTIFICATE_SQLSTATE,
-        )));
         self::assertTrue(DatabaseRefusal::isTicketNotASale(new DatabaseRefusal(DatabaseRefusal::TICKET_NOT_A_SALE)));
         self::assertFalse(DatabaseRefusal::isTicketNotASale($refusal));
     }
