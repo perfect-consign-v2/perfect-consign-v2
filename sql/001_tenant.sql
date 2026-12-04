@@ -7599,6 +7599,63 @@ END;
 $$;
 
 
+CREATE FUNCTION public.open_period(target_book uuid, on_date date) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    found uuid;
+    starts date;
+    ends date;
+    tries integer := 0;
+BEGIN
+    IF on_date IS NULL THEN
+        RAISE EXCEPTION 'Enter the posting date.'
+            USING ERRCODE = '22023';
+    END IF;
+    LOOP
+        SELECT accounting.id INTO found
+        FROM public.accounting_periods AS accounting
+        WHERE accounting.book_id = target_book AND accounting.status = 'open' AND accounting.period_range @> on_date;
+        IF found IS NOT NULL THEN
+            RETURN found;
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM public.accounting_periods AS accounting
+            WHERE accounting.book_id = target_book AND accounting.status <> 'open' AND accounting.period_range @> on_date
+        ) THEN
+            RAISE EXCEPTION 'That day is already closed.'
+                USING ERRCODE = '23514';
+        END IF;
+        -- The calendar year, trimmed to the days between its neighbours.
+        starts := GREATEST(
+            date_trunc('year', on_date)::date,
+            COALESCE((SELECT max(accounting.ends_on) + 1 FROM public.accounting_periods AS accounting
+                      WHERE accounting.book_id = target_book AND accounting.ends_on < on_date), '-infinity'::date)
+        );
+        ends := LEAST(
+            (date_trunc('year', on_date) + interval '1 year - 1 day')::date,
+            COALESCE((SELECT min(accounting.starts_on) - 1 FROM public.accounting_periods AS accounting
+                      WHERE accounting.book_id = target_book AND accounting.starts_on > on_date), 'infinity'::date)
+        );
+        BEGIN
+            INSERT INTO public.accounting_periods (book_id, starts_on, ends_on, status)
+            VALUES (target_book, starts, ends, 'open')
+            RETURNING id INTO found;
+            RETURN found;
+        EXCEPTION
+            WHEN exclusion_violation OR unique_violation THEN
+                tries := tries + 1;
+                IF tries >= 3 THEN
+                    RAISE EXCEPTION 'That day could not be opened.'
+                        USING ERRCODE = '23514';
+                END IF;
+        END;
+    END LOOP;
+END;
+$$;
+
+
 CREATE FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
@@ -8023,15 +8080,7 @@ BEGIN
         RAISE EXCEPTION 'the mall book is missing'
             USING ERRCODE = '23514';
     END IF;
-    SELECT accounting.id INTO period
-    FROM public.accounting_periods AS accounting
-    WHERE accounting.book_id = book
-      AND accounting.status = 'open'
-      AND accounting.period_range @> on_date;
-    IF period IS NULL THEN
-        RAISE EXCEPTION 'journal posting date must fall inside its period'
-            USING ERRCODE = '23514';
-    END IF;
+    period := public.open_period(book, on_date);
     SELECT COALESCE(sum((listed->>'debit')::bigint), 0), COALESCE(sum((listed->>'credit')::bigint), 0)
     INTO total_debit, total_credit
     FROM jsonb_array_elements(lines) AS listed;
@@ -12045,15 +12094,7 @@ BEGIN
         composed, original.id, btrim(actor), btrim(reason)
     ) RETURNING id INTO reversal_id;
 
-    SELECT id INTO period
-    FROM public.accounting_periods
-    WHERE book_id = original.book_id
-      AND status = 'open'
-      AND period_range @> entry_day;
-    IF period IS NULL THEN
-        RAISE EXCEPTION 'journal posting date must fall inside its period'
-            USING ERRCODE = '23514';
-    END IF;
+    period := public.open_period(original.book_id, entry_day);
 
     SET CONSTRAINTS ALL DEFERRED;
 
@@ -13797,15 +13838,12 @@ BEGIN
         id, book_id, posting_key, posting_date, occurred_at, period_id, currency, source_type, source_reference,
         description, debit_total_minor, credit_total_minor, is_reversal, reverses_journal_id
     )
-    SELECT posted, original.book_id, 'reversal:' || original.id::text, dated, clock_timestamp(), period.id, original.currency,
-           original.source_type, original.source_reference || ':void', 'Void of ' || original.posting_key,
-           original.credit_total_minor, original.debit_total_minor, true, original.id
-    FROM public.accounting_periods AS period
-    WHERE period.book_id = original.book_id AND period.status = 'open' AND period.period_range @> dated;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'journal posting date must fall inside its period'
-            USING ERRCODE = '23514';
-    END IF;
+    VALUES (
+        posted, original.book_id, 'reversal:' || original.id::text, dated, clock_timestamp(),
+        public.open_period(original.book_id, dated), original.currency,
+        original.source_type, original.source_reference || ':void', 'Void of ' || original.posting_key,
+        original.credit_total_minor, original.debit_total_minor, true, original.id
+    );
     INSERT INTO public.journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref)
     SELECT posted, line.book_id, line.line_no, line.account_id, line.credit_minor, line.debit_minor, line.subledger_type, line.subledger_ref
     FROM public.journal_lines AS line
@@ -13869,18 +13907,12 @@ BEGIN
         currency, source_type, source_reference, description, is_reversal, reverses_journal_id,
         debit_total_minor, credit_total_minor
     )
-    SELECT reversal, fee.book_id, 'reversal:' || fee.id::text, entry_day, clock_timestamp(), accounting.id,
-           fee.currency, 'late_fee', fee.source_reference || ':waive',
-           CASE WHEN trimmed = '' THEN 'Late fee waived' ELSE 'Late fee waived. ' || trimmed END,
-           true, fee.id, fee.credit_total_minor, fee.debit_total_minor
-    FROM public.accounting_periods AS accounting
-    WHERE accounting.book_id = fee.book_id
-      AND accounting.status = 'open'
-      AND accounting.period_range @> entry_day;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'journal posting date must fall inside its period'
-            USING ERRCODE = '23514';
-    END IF;
+    VALUES (
+        reversal, fee.book_id, 'reversal:' || fee.id::text, entry_day, clock_timestamp(), public.open_period(fee.book_id, entry_day),
+        fee.currency, 'late_fee', fee.source_reference || ':waive',
+        CASE WHEN trimmed = '' THEN 'Late fee waived' ELSE 'Late fee waived. ' || trimmed END,
+        true, fee.id, fee.credit_total_minor, fee.debit_total_minor
+    );
     INSERT INTO public.journal_lines (
         journal_id, book_id, line_no, account_id, debit_minor, credit_minor, subledger_type, subledger_ref
     )
@@ -15423,6 +15455,7 @@ GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, 
 REVOKE ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.open_period(target_book uuid, on_date date) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
