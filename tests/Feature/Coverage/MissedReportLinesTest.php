@@ -775,17 +775,17 @@ final class MissedReportLinesTest extends TestCase
             'credit' => 'bank',
             'posting_date' => '2026-11-20',
         ]));
-        $taxEmpty = true;
-        $taxLedger = $this->ledger($taxEmpty);
+        $taxPostings = $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class);
+        $taxPostings->method('post')->willThrowException(new DatabaseRefusal('a tax payment cannot be more than the sales tax the store holds'));
         $taxQuery = $this->createStub(PDOStatement::class);
         $taxQuery->method('fetchColumn')->willReturn(0);
         $taxPdo = $this->createStub(PDO::class);
         $taxPdo->method('query')->willReturn($taxQuery);
-        $tax = new TaxController($taxDoor->app, $taxLedger, new TaxStore($taxPdo), QuietAudit::journal($statements, $taxDoor->actor));
+        $tax = new TaxController($taxDoor->app, $taxPostings, new TaxStore($taxPdo), QuietAudit::journal($statements, $taxDoor->actor));
         $taxPage = $this->capture(static function () use ($tax): void {
             $tax->submit(MallDoor::SLUG);
         });
-        self::assertStringContainsString('the tax payment was not posted', $taxPage);
+        self::assertStringContainsString('a tax payment cannot be more than the sales tax the store holds', $taxPage);
 
         $asked = [];
         $postings = $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class);
@@ -809,9 +809,10 @@ final class MissedReportLinesTest extends TestCase
             $asked,
         );
 
+        $dropEmpty = true;
         $register = new RegisterSession(
             new BranchStatements($this->createStub(PDO::class), $this->openRegister()),
-            $this->ledger($taxEmpty),
+            $this->ledger($dropEmpty),
             new MallClock($door->mall),
             new RegisterActivity($statements, new MallClock($door->mall)),
             QuietAudit::journal($statements, $door->actor),

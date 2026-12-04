@@ -7639,6 +7639,44 @@ BEGIN
 END;
 $$;
 
+-- Paying the state its sales tax: sales tax payable to the bank, never more
+-- than the store holds. The reference (the state's confirmation number) names
+-- the payment and is used once.
+CREATE FUNCTION public.post_tax_payment(reference text, amount bigint, on_date date) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    named text := btrim(COALESCE(reference, ''));
+    held bigint;
+BEGIN
+    IF named = '' THEN
+        RAISE EXCEPTION 'a source reference is required'
+            USING ERRCODE = '22023';
+    END IF;
+    IF amount IS NULL OR amount < 1 THEN
+        RAISE EXCEPTION 'a tax payment is a positive amount'
+            USING ERRCODE = '22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.journals WHERE posting_key = 'tax-payment:' || named) THEN
+        RAISE EXCEPTION 'That reference is already on a tax payment.'
+            USING ERRCODE = '23505';
+    END IF;
+    held := public.sales_tax_held();
+    IF amount > held THEN
+        RAISE EXCEPTION 'a tax payment cannot be more than the sales tax the store holds'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN public.post_lines(
+        'tax-payment:' || named, on_date, 'tax_payment', named, 'Sales tax payment',
+        jsonb_build_array(
+            public.posting_line('sales_tax_payable', amount, 0),
+            public.posting_line('bank', 0, amount)
+        )
+    );
+END;
+$$;
+
 -- A vendor memo: credit adds to what the store owes the vendor (from vendor
 -- allowance), debit takes from it (to vendor charges). The form token makes a
 -- second press of the button return the same journal.
@@ -11026,6 +11064,19 @@ CREATE FUNCTION public.sales_tax_collected(starts_on date, ends_on date) RETURNS
       AND journal.source_type IN ('sale', 'item_return');
 $$;
 
+-- The sales tax the store holds for the state: what sales and adjustments put
+-- on sales tax payable, less what was paid. The Sales tax page shows it, and a
+-- tax payment can never be more.
+CREATE FUNCTION public.sales_tax_held() RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT COALESCE(sum(line.credit_minor - line.debit_minor), 0)::bigint
+    FROM public.journal_lines AS line
+    JOIN public.chart_roles AS role ON role.account_id = line.account_id
+    WHERE role.role = 'sales_tax_payable'
+$$;
+
 CREATE FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) RETURNS TABLE(section text, label text, sale_count bigint, items_sold bigint, subtotal_minor bigint, discount_minor bigint, tax_minor bigint, total_minor bigint)
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
@@ -14282,6 +14333,8 @@ REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor b
 GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_tax_payment(reference text, amount bigint, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_tax_payment(reference text, amount bigint, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.propose_markdowns(on_date date) FROM PUBLIC;
@@ -14481,6 +14534,8 @@ REVOKE ALL ON FUNCTION public.sale_ticket(p_journal uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sale_ticket(p_journal uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.sales_tax_collected(starts_on date, ends_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sales_tax_collected(starts_on date, ends_on date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.sales_tax_held() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sales_tax_held() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sales_tax_sheet(starts_on date, ends_on date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.seed_assignment_rent_rate() FROM PUBLIC;

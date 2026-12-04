@@ -519,17 +519,15 @@ final class CoverageRemainderTest extends WebTestCase
         $tax = $this->client->post('/' . self::SLUG . '/tax', [
             'source_reference' => '',
             'amount' => '1.00',
-            'credit' => 'bank',
             'posting_date' => '2026-06-15',
         ]);
         self::assertSees('a source reference is required', $tax);
-        $cashCredit = $this->client->post('/' . self::SLUG . '/tax', [
+        $tooMuch = $this->client->post('/' . self::SLUG . '/tax', [
             'source_reference' => 'tax' . bin2hex(random_bytes(2)),
-            'amount' => '0.01',
-            'credit' => 'cash',
+            'amount' => '999999.99',
             'posting_date' => '2026-06-15',
         ]);
-        self::assertSees('a tax payment credits the bank', $cashCredit);
+        self::assertSees('a tax payment cannot be more than the sales tax the store holds', $tooMuch);
 
         $money = [
             'settings_part' => 'money',

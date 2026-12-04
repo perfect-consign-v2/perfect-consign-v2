@@ -627,11 +627,9 @@ final class ListedLineCoverageTest extends TestCase
             'credit' => 'bank',
             'posting_date' => '2026-06-15',
         ]));
-        $ledger = $this->createStub(LedgerStore::class);
         $postings = $this->createStub(PostingFunctions::class);
-        $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
-        $ledger->method('post')->willReturn(MallDoor::JOURNAL);
-        $controller = new TaxController($door->app, $ledger, new TaxStore($door->pdo), QuietAudit::journal($door->statements, $door->actor));
+        $postings->method('post')->willReturn(MallDoor::JOURNAL);
+        $controller = new TaxController($door->app, $postings, new TaxStore($door->pdo), QuietAudit::journal($door->statements, $door->actor));
         $html = $this->capture(static function () use ($controller): void {
             $controller->submit(MallDoor::SLUG);
         });

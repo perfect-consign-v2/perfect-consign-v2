@@ -8,16 +8,14 @@ use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
-use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\Money;
+use PerfectConsign\Ledger\PostingFunctions;
 
 final class TaxController
 {
     public function __construct(
         private readonly MallApp $app,
-        private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly TaxStore $tax,
         private readonly JournalAudit $audit,
     ) {
@@ -35,42 +33,17 @@ final class TaxController
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
         $reference = $this->app->request()->field('source_reference');
+        $date = $this->app->request()->field('posting_date');
         try {
-            if ($reference === '') {
-                throw new DatabaseRefusal('a source reference is required');
-            }
             $amount = Money::parseMinor($this->app->request()->field('amount'));
-            $credit = $this->app->request()->field('credit');
-            if ($credit !== 'bank') {
-                throw new DatabaseRefusal('a tax payment credits the bank');
-            }
-            $journalId = $this->ledger->post(new JournalDraft(
-                postingKey: 'tax-payment:' . $reference,
-                postingDate: $this->app->request()->field('posting_date'),
-                source: new JournalSource('tax_payment', $reference, 'Sales tax payment'),
-                lines: [
-                    [
-                        'account_id' => $this->ledger->roleAccount('sales_tax_payable'),
-                        'debit' => $amount,
-                        'credit' => 0,
-                        'subledger_type' => null,
-                        'subledger_ref' => null,
-                    ],
-                    [
-                        'account_id' => $this->ledger->roleAccount($credit),
-                        'debit' => 0,
-                        'credit' => $amount,
-                        'subledger_type' => null,
-                        'subledger_ref' => null,
-                    ],
-                ],
-                beforeCommit: function (string $journalId) use ($tenant): void {
-                    if ($journalId === '') {
-                        throw new DatabaseRefusal('the tax payment was not posted');
-                    }
+            $journalId = $this->postings->post(
+                $date,
+                'post_tax_payment(?, ?, ?::date)',
+                [$reference, $amount, $date],
+                beforeCommit: function () use ($tenant): void {
                     $this->audit->record('tax.save', 'mall', $tenant->id);
                 },
-            ));
+            );
         } catch (DatabaseRefusal $refusal) {
             $this->render($slug, $this->app->catchRefusal($refusal));
             return;
