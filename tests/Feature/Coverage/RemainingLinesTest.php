@@ -387,7 +387,6 @@ final class RemainingLinesTest extends TestCase
         /** @var LedgerStore&Stub $ledger */
         $ledger = $this->createStub(LedgerStore::class);
         $ledger->method('roleAccount')->willReturn(MallDoor::ACCOUNT);
-        $ledger->method('post')->willReturn(MallDoor::JOURNAL);
         $ledger->method('journal')->willReturn([
             'source_type' => 'sale',
             'is_reversal' => false,
@@ -409,12 +408,16 @@ final class RemainingLinesTest extends TestCase
         $statements->boundRoutes[] = ['match' => 'AS total', 'rows' => [['total' => 0]]];
         $signed = QuietAudit::session();
         $actor = new Actor($signed);
+        $voids = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
+        $voids->expects(self::once())->method('post')
+            ->with('2026-11-12', 'void_journal(?::uuid, ?::date, ?::uuid)', [MallDoor::JOURNAL, '2026-11-12', MallDoor::DRAWER])
+            ->willReturn(MallDoor::JOURNAL);
         $reversal = new SaleReversal(
             $ledger,
             $statements,
             new SaleCeiling($statements, $actor, QuietAudit::journal($statements, $actor, $signed), new Request('GET', '/', [], [])),
             new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
-            $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
+            $voids,
         );
         self::assertSame(MallDoor::JOURNAL, $reversal->voidSale(MallDoor::DRAWER, '2026-11-12', MallDoor::JOURNAL));
 
