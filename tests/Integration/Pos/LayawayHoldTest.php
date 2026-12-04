@@ -29,6 +29,8 @@ final class LayawayHoldTest extends TestCase
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo));
+        // The layaway is taken today: the store's own day, which needs no replay.
+        $today = \PerfectConsign\Shared\Scalar\RowValue::string($statements->bound('SELECT business_date()::text AS today', [])[0]['today'] ?? null);
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();
@@ -60,14 +62,14 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, [
+            $book->hold($sessionId, $today, $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,
                 'cash' => 400,
             ]);
             self::assertSame(400, $book->balance($ticketId));
-            $book->cancel($sessionId, '2026-06-15', $ticketId);
+            $book->cancel($sessionId, $today, $ticketId);
             self::assertSame(0, $book->balance($ticketId));
         } finally {
             $statements->change(
@@ -93,6 +95,8 @@ final class LayawayHoldTest extends TestCase
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo));
+        // The layaway is taken today: the store's own day, which needs no replay.
+        $today = \PerfectConsign\Shared\Scalar\RowValue::string($statements->bound('SELECT business_date()::text AS today', [])[0]['today'] ?? null);
         $queue = new TicketQueue($statements, new TicketPricing($statements));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
@@ -158,7 +162,7 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, [
+            $book->hold($sessionId, $today, $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,
@@ -172,7 +176,7 @@ final class LayawayHoldTest extends TestCase
             self::assertSame($shopper, $named[0]['customer']);
             self::assertSame('555-0100', $named[0]['phone']);
             self::assertSame('shopper@example.test', $named[0]['email']);
-            $book->cancel($sessionId, '2026-06-15', $ticketId);
+            $book->cancel($sessionId, $today, $ticketId);
         } finally {
             $statements->change(
                 'UPDATE register_sessions
@@ -197,6 +201,8 @@ final class LayawayHoldTest extends TestCase
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo));
+        // The layaway is taken today: the store's own day, which needs no replay.
+        $today = \PerfectConsign\Shared\Scalar\RowValue::string($statements->bound('SELECT business_date()::text AS today', [])[0]['today'] ?? null);
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();
@@ -232,7 +238,7 @@ final class LayawayHoldTest extends TestCase
         );
         $cash = $ledger->roleAccount('cash');
         try {
-            $book->hold($sessionId, '2026-06-15', $ticketId, [
+            $book->hold($sessionId, $today, $ticketId, [
                 'lines' => [PostedLines::entry($cash, 400, 0, null, null)],
                 'sum' => 400,
                 'check' => null,

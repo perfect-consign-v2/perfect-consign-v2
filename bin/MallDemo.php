@@ -43,6 +43,8 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 
+require_once __DIR__ . '/ReplayPostings.php';
+
 final class MallDemo
 {
     private const REGISTER = '01900000-0000-7000-8000-000000000d10';
@@ -159,7 +161,8 @@ final class MallDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo));
-        $this->postings = new PostingFunctions($pdo);
+        // The demo's history happened on earlier days: each posting opens a replay.
+        $this->postings = new ReplayPostings($pdo, $schema, TenantRecord::roleFor($schema));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -254,24 +257,11 @@ final class MallDemo
         \PerfectConsign\Feature\Dev\DemoSubject::stamp($this->pdo, $this->schema, $this->session);
         $tenant = $this->tenant();
         $roles = new DatabaseRole($this->pdo);
-        // The demo's history happened on earlier days, so the whole load is one
-        // replay, opened by the schema owner before it acts as the store.
-        $this->pdo->beginTransaction();
+        $roles->assume($tenant->role);
         try {
-            $this->statements->bound('SELECT ' . $tenant->schema . '.open_replay(?)::text AS opened', ['demo mall load']);
-            $roles->assume($tenant->role);
-            try {
-                $this->loadBooks($tenant);
-            } finally {
-                $roles->reset();
-            }
-            $this->pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
-            $this->pdo->commit();
-        } catch (\Throwable $error) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $error;
+            $this->loadBooks($tenant);
+        } finally {
+            $roles->reset();
         }
     }
 
