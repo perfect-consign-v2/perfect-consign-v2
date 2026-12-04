@@ -4249,7 +4249,7 @@ $$;
 -- later is paid ahead and held for the vendor until its period arrives. The
 -- start can be no earlier than the first day of the current rent period.
 -- Returns the journal that took the money.
-CREATE FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) RETURNS uuid
+CREATE FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, drawer_shift uuid DEFAULT NULL::uuid, check_number text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4309,18 +4309,18 @@ BEGIN
     END IF;
     IF first_period <= earliest THEN
         PERFORM public.post_rent_charge(stay, first_period, today);
-        RETURN public.post_lines(
+        RETURN public.on_drawer(public.post_lines(
             'rent-payment:' || receipt, today, 'rent_payment', receipt, 'Rent receipt',
             public.tender_lines(cash_minor, card_minor, checks_minor, false)
                 || public.posting_line('booth_rent_receivable', 0, due, 'assignment', stay::text)
-        );
+        ), drawer_shift, check_number);
     END IF;
-    RETURN public.post_lines(
+    RETURN public.on_drawer(public.post_lines(
         'rent-advance:' || stay::text, today, 'rent_advance', stay::text,
         'Rent paid ahead for Booth ' || code,
         public.tender_lines(cash_minor, card_minor, checks_minor, false)
             || public.posting_line('rent_paid_in_advance', 0, due, 'assignment', stay::text)
-    );
+    ), drawer_shift, check_number);
 END;
 $$;
 
@@ -4506,7 +4506,7 @@ $$;
 -- Cancelling a reservation before it starts: the money paid ahead is given
 -- back (refund) or kept by the store (keep), with a reason. The stay never
 -- begins. Returns the journal.
-CREATE FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) RETURNS uuid
+CREATE FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text, drawer_shift uuid DEFAULT NULL::uuid, check_number text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -4557,11 +4557,11 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
     UPDATE public.booth_assignments SET cancelled_on = today WHERE id = target_assignment;
-    RETURN public.post_lines(
+    RETURN public.on_drawer(public.post_lines(
         'rent-advance-' || outcome || ':' || target_assignment::text, today, 'rent_advance', target_assignment::text,
         CASE WHEN outcome = 'refund' THEN 'Reservation refunded. ' ELSE 'Reservation kept. ' END || btrim(reason),
         lines
-    );
+    ), drawer_shift, check_number);
 END;
 $$;
 
@@ -7523,6 +7523,28 @@ CREATE VIEW public.payout_pack AS
           ORDER BY booth.code
          LIMIT 1) spot ON (true));
 
+CREATE FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) RETURNS uuid
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    number text := NULLIF(btrim(COALESCE(check_number, '')), '');
+BEGIN
+    IF drawer_shift IS NOT NULL THEN
+        IF NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+            RAISE EXCEPTION 'a drawer journal needs an open register'
+                USING ERRCODE = '23514';
+        END IF;
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    END IF;
+    IF number IS NOT NULL THEN
+        INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, number);
+    END IF;
+    RETURN posted;
+END;
+$$;
+
+
 CREATE FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
@@ -7691,7 +7713,7 @@ END;
 $$;
 
 -- A booth deposit taken in cash, or returned in cash, on one stay.
-CREATE FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) RETURNS uuid
+CREATE FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean, drawer_shift uuid DEFAULT NULL::uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -7716,23 +7738,23 @@ BEGIN
             USING ERRCODE = '23505';
     END IF;
     IF releasing THEN
-        RETURN public.post_lines(
+        RETURN public.on_drawer(public.post_lines(
             'booth-deposit-release:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
             on_date, 'booth_deposit', btrim(reference), 'Booth deposit returned: ' || btrim(reference),
             jsonb_build_array(
                 public.posting_line('booth_deposit_held', amount, 0, 'assignment', target_assignment::text),
                 public.posting_line('cash', 0, amount)
             )
-        );
+        ), drawer_shift, NULL);
     END IF;
-    RETURN public.post_lines(
+    RETURN public.on_drawer(public.post_lines(
         'booth-deposit:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
         on_date, 'booth_deposit', btrim(reference), 'Booth deposit: ' || btrim(reference),
         jsonb_build_array(
             public.posting_line('cash', amount, 0),
             public.posting_line('booth_deposit_held', 0, amount, 'assignment', target_assignment::text)
         )
-    );
+    ), drawer_shift, NULL);
 END;
 $$;
 
@@ -8124,7 +8146,7 @@ $$;
 -- decides which stays they pay.
 -- form_key is the rent form's one-time key: the same form sent again names
 -- the same posting key, so the journals' unique key refuses a second receipt.
-CREATE FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text) RETURNS uuid
+CREATE FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text, drawer_shift uuid DEFAULT NULL::uuid, check_number text DEFAULT NULL::text, handed bigint DEFAULT NULL::bigint) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -8134,6 +8156,8 @@ DECLARE
     lines jsonb := '[]'::jsonb;
     share record;
     receipt text := COALESCE(form_key, uuidv7()::text);
+    number text := NULLIF(btrim(COALESCE(check_number, '')), '');
+    posted uuid;
 BEGIN
     IF form_key IS NOT NULL AND form_key !~ '^[0-9a-f]{32}$' THEN
         RAISE EXCEPTION 'a rent form key is 32 hex characters'
@@ -8148,6 +8172,18 @@ BEGIN
     IF total < 1 THEN
         RAISE EXCEPTION 'a rent receipt needs a tender'
             USING ERRCODE = '22023';
+    END IF;
+    IF checks_minor > 0 AND drawer_shift IS NOT NULL AND number IS NULL THEN
+        RAISE EXCEPTION 'a rent check needs a check number'
+            USING ERRCODE = '22023';
+    END IF;
+    IF checks_minor = 0 AND number IS NOT NULL THEN
+        RAISE EXCEPTION 'a cash or card rent receipt has no check number'
+            USING ERRCODE = '22023';
+    END IF;
+    IF handed IS NOT NULL AND cash_minor > 0 AND handed < cash_minor THEN
+        RAISE EXCEPTION 'the cash tendered does not cover the cash amount'
+            USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock_shared(87401, hashtext(target_vendor::text));
     owed := public.vendor_open_rent(target_vendor);
@@ -8168,7 +8204,13 @@ BEGIN
     LOOP
         lines := lines || public.posting_line('booth_rent_receivable', 0, share.amount_minor, 'assignment', share.assignment_id::text);
     END LOOP;
-    RETURN public.post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines);
+    posted := public.on_drawer(
+        public.post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines), drawer_shift, number
+    );
+    IF handed IS NOT NULL AND cash_minor > 0 THEN
+        INSERT INTO public.journal_cash_tendered (journal_id, tendered_minor) VALUES (posted, handed);
+    END IF;
+    RETURN posted;
 END;
 $_$;
 
@@ -12919,7 +12961,7 @@ $$;
 
 -- The vendor turns up: pay them from unclaimed money, in cash on the open
 -- register (PHP links the drawer) or by check from the bank.
-CREATE FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) RETURNS uuid
+CREATE FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text, drawer_shift uuid DEFAULT NULL::uuid) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
@@ -12937,6 +12979,12 @@ BEGIN
     END IF;
     IF way = 'check' AND number IS NULL THEN
         RAISE EXCEPTION 'Enter the check number.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF way = 'cash' AND (drawer_shift IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL
+    )) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
             USING ERRCODE = '23514';
     END IF;
     PERFORM pg_advisory_xact_lock(87401, hashtext(target_vendor::text));
@@ -12961,6 +13009,9 @@ BEGIN
     );
     INSERT INTO public.unclaimed_events (journal_id, vendor_id, kind, reason, reference, owner_account, owner_username)
     VALUES (posted, target_vendor, 'payout', 'They came back', number, owner_account, owner_username);
+    IF way = 'cash' THEN
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    END IF;
     RETURN posted;
 END;
 $$;
@@ -15131,8 +15182,8 @@ REVOKE ALL ON FUNCTION public.assert_wait_list_party_required(p_party_id uuid) F
 GRANT ALL ON FUNCTION public.assert_wait_list_party_required(p_party_id uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.assert_wait_list_role() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.assert_wait_list_role() TO pc2_poster;
-REVOKE ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, drawer_shift uuid, check_number text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, drawer_shift uuid, check_number text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.assign_payout_run_no() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.assign_payout_run_no() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.assignment_open_rent(target_assignment uuid) FROM PUBLIC;
@@ -15152,8 +15203,8 @@ GRANT ALL ON FUNCTION public.booth_due(target_booth uuid, start_on date, end_on 
 REVOKE ALL ON FUNCTION public.business_date() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.business_date() TO pc2_poster;
 GRANT ALL ON FUNCTION public.business_date() TO pc2_vendor;
-REVOKE ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text, drawer_shift uuid, check_number text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text, drawer_shift uuid, check_number text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.cash_round_delta(exact_cents bigint, step integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cash_round_delta(exact_cents bigint, step integer) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.change_item_quantity(target uuid, new_count integer, reason uuid, who_kind text, who text, acting_vendor uuid) FROM PUBLIC;
@@ -15241,6 +15292,7 @@ GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_poster;
 GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_backup;
 REVOKE ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
@@ -15337,8 +15389,8 @@ REVOKE ALL ON FUNCTION public.post_adjustment(reference text, said text, on_date
 GRANT ALL ON FUNCTION public.post_adjustment(reference text, said text, on_date date, entered jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO pc2_poster;
-REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_disbursement(target_run uuid, target_vendor uuid, on_date date, drawer_shift uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_disbursement(target_run uuid, target_vendor uuid, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) FROM PUBLIC;
@@ -15355,8 +15407,8 @@ REVOKE ALL ON FUNCTION public.post_period_close(target_period uuid, on_date date
 GRANT ALL ON FUNCTION public.post_period_close(target_period uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
-REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text, drawer_shift uuid, check_number text, handed bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text, drawer_shift uuid, check_number text, handed bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_number text, handed bigint, offered_key text, on_date date, drawer_shift uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_number text, handed bigint, offered_key text, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) FROM PUBLIC;
@@ -15602,8 +15654,8 @@ GRANT ALL ON FUNCTION public.ticket_quote(target_ticket uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.unclaimed_balances(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.unclaimed_balances(today date) TO pc2_poster;
 GRANT ALL ON FUNCTION public.unclaimed_balances(today date) TO pc2_backup;
-REVOKE ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.unclaimed_pay(target_vendor uuid, amount_minor bigint, way text, check_number text, owner_account uuid, owner_username text, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.unclaimed_remit(target_vendor uuid, amount_minor bigint, state_reference text, owner_account uuid, owner_username text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.vendor_debts(target uuid, today date) FROM PUBLIC;

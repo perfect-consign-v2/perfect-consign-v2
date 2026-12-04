@@ -118,7 +118,7 @@ final class VoidSecondSignatureTest extends TestCase
                     $this->request(),
                 ),
                 new VendorClawback($this->createStub(PostingFunctions::class), $statements),
-                new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)),
+                new PostingFunctions($pdo, new LedgerPeriods($pdo)),
             );
             try {
                 $reversals->voidSale($sessionId, $date, $saleId, '', '');

@@ -220,10 +220,20 @@ DECLARE
     taken uuid;
     returned uuid;
 BEGIN
-    taken := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-take', '2098-05-01', false);
-    INSERT INTO register_session_posts (session_id, journal_id)
-    VALUES ('01900000-0000-7000-8000-00000000e950', taken);
+    BEGIN
+        PERFORM post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-shut', '2098-05-01', false, uuidv7());
+        RAISE EXCEPTION 'a deposit on a shift that is not open was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '23514' THEN
+            IF SQLERRM NOT LIKE '%needs an open register%' THEN
+                RAISE;
+            END IF;
+    END;
+    taken := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-take', '2098-05-01', false, '01900000-0000-7000-8000-00000000e950');
     SET CONSTRAINTS ALL IMMEDIATE;
+    IF NOT EXISTS (SELECT 1 FROM register_session_posts WHERE session_id = '01900000-0000-7000-8000-00000000e950' AND journal_id = taken) THEN
+        RAISE EXCEPTION 'the function deposit is not on its shift';
+    END IF;
     IF vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 2500 THEN
         RAISE EXCEPTION 'the function deposit did not land on the stay';
     END IF;
@@ -237,9 +247,7 @@ BEGIN
             END IF;
     END;
     SET CONSTRAINTS ALL DEFERRED;
-    returned := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-return', '2098-05-03', true);
-    INSERT INTO register_session_posts (session_id, journal_id)
-    VALUES ('01900000-0000-7000-8000-00000000e950', returned);
+    returned := post_booth_deposit('01900000-0000-7000-8000-00000000e9a2', 2500, 'fn-return', '2098-05-03', true, '01900000-0000-7000-8000-00000000e950');
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
     IF vendor_deposit_held('01900000-0000-7000-8000-00000000e960') <> 0 THEN

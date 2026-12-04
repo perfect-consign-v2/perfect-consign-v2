@@ -36,32 +36,23 @@ class PostingFunctions
     public function __construct(
         private readonly PDO $pdo,
         private readonly LedgerPeriods $periods,
-        private readonly JournalCash $cash,
     ) {
     }
 
     /**
      * Posts one journal and returns its id. The call is a fixed SQL expression
      * from the caller, never user text; every value a person chose is bound.
+     * The function links its own drawer, check and cash handed over.
      *
      * @param list<string|int|null> $values
      * @param (callable(string): void)|null $beforeCommit
      */
-    public function post(
-        string $postingDate,
-        string $call,
-        array $values,
-        ?string $sessionId = null,
-        ?string $checkNumber = null,
-        ?int $tenderedMinor = null,
-        ?callable $beforeCommit = null,
-    ): string {
-        $journalId = $this->run([$postingDate], $call, $values, function (mixed $posted) use ($sessionId, $checkNumber, $tenderedMinor, $beforeCommit): void {
+    public function post(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): string
+    {
+        $journalId = $this->run([$postingDate], $call, $values, static function (mixed $posted) use ($beforeCommit): void {
             if (!is_string($posted) || $posted === '') {
                 throw new DatabaseRefusal('the posting function returned no journal');
             }
-            $this->cash->linkDrawer($posted, $sessionId, $checkNumber);
-            $this->cash->storeTendered($posted, $tenderedMinor);
             if ($beforeCommit !== null) {
                 $beforeCommit($posted);
             }

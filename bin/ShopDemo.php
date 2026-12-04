@@ -137,7 +137,7 @@ final class ShopDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(

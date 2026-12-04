@@ -49,9 +49,8 @@ final class UnclaimedMoney
 
         return $this->posted('vendor.unclaimed_pay', $vendorId, fn (): string => $this->postings->post(
             $today,
-            'unclaimed_pay(?::uuid, ?, ?, ?, ?::uuid, ?)',
-            [$vendorId, $amountMinor, $way, $checkNumber, $account, $username],
-            $way === 'cash' ? $sessionId : null,
+            'unclaimed_pay(?::uuid, ?, ?, ?, ?::uuid, ?, ?::uuid)',
+            [$vendorId, $amountMinor, $way, $checkNumber, $account, $username, $way === 'cash' ? $sessionId : null],
         ));
     }
 

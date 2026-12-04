@@ -73,7 +73,7 @@ final class BoothBooking
 
         return $this->postings->post(
             $today,
-            'assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, ?, ?, ?, ?::date)',
+            'assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, ?, ?, ?, ?::date, ?::uuid, ?)',
             [
                 $stay['booth'],
                 $stay['vendor'],
@@ -84,11 +84,10 @@ final class BoothBooking
                 $card,
                 $checks,
                 $today,
+                $payment['session'],
+                $payment['way'] === 'check' ? $payment['check'] : null,
             ],
-            $payment['session'],
-            $payment['way'] === 'check' ? $payment['check'] : null,
-            null,
-            function (string $journalId): void {
+            beforeCommit: function (string $journalId): void {
                 $this->audit->record('assignment.create', 'assignment', $this->stayOf($journalId));
             },
         );
@@ -122,12 +121,19 @@ final class BoothBooking
 
         return $this->postings->post(
             $today,
-            'cancel_reservation(?::uuid, ?, ?, ?, ?, ?::date, ?)',
-            [$assignmentId, $outcome, $cash, $card, $checks, $today, $reason],
-            $outcome === 'refund' ? $payment['session'] : null,
-            $outcome === 'refund' && $payment['way'] === 'check' ? $payment['check'] : null,
-            null,
-            function () use ($assignmentId): void {
+            'cancel_reservation(?::uuid, ?, ?, ?, ?, ?::date, ?, ?::uuid, ?)',
+            [
+                $assignmentId,
+                $outcome,
+                $cash,
+                $card,
+                $checks,
+                $today,
+                $reason,
+                $outcome === 'refund' ? $payment['session'] : null,
+                $outcome === 'refund' && $payment['way'] === 'check' ? $payment['check'] : null,
+            ],
+            beforeCommit: function () use ($assignmentId): void {
                 $this->audit->record('assignment.cancel', 'assignment', $assignmentId);
             },
         );

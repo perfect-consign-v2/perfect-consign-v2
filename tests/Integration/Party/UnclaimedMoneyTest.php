@@ -12,7 +12,6 @@ use PerfectConsign\Feature\Party\UnclaimedMoney;
 use PerfectConsign\Feature\Party\VendorMoveOut;
 use PerfectConsign\Feature\Report\VendorMoney;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
@@ -40,7 +39,7 @@ final class UnclaimedMoneyTest extends TestCase
         $actor = new Actor($session);
         $statements = new Statements($pdo);
         $periods = new LedgerPeriods($pdo);
-        $unclaimed = new UnclaimedMoney($statements, new PostingFunctions($pdo, $periods, new JournalCash($pdo)), QuietAudit::journal($statements, $actor, $session), $actor);
+        $unclaimed = new UnclaimedMoney($statements, new PostingFunctions($pdo, $periods), QuietAudit::journal($statements, $actor, $session), $actor);
         $moveOut = new VendorMoveOut($statements);
         $pdo->beginTransaction();
         try {

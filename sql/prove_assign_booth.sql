@@ -89,9 +89,15 @@ DECLARE
     receipt uuid;
     stay uuid;
 BEGIN
-    receipt := pg_temp.at_desk(assign_booth(
+    receipt := assign_booth(
         '01900000-0000-7000-8000-00000000a201', '01900000-0000-7000-8000-00000000a101',
-        '2026-11-01', NULL, NULL, 0, 5000, 0, '2026-11-15'));
+        '2026-11-01', NULL, NULL, 0, 0, 5000, '2026-11-15', '01900000-0000-7000-8000-00000000ad22', ' 3301 ');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
+    IF NOT EXISTS (SELECT 1 FROM register_session_posts WHERE session_id = '01900000-0000-7000-8000-00000000ad22' AND journal_id = receipt)
+       OR (SELECT check_number FROM register_checks WHERE journal_id = receipt) IS DISTINCT FROM '3301' THEN
+        RAISE EXCEPTION 'the booth paid by check is not on its shift with its number';
+    END IF;
     stay := pg_temp.stay_of('01900000-0000-7000-8000-00000000a201');
     IF assignment_open_rent(stay) <> 0
        OR live_journal('rent-charge:' || stay || ':2026-11') IS NULL
@@ -304,7 +310,9 @@ BEGIN
         'Give back $28.38.');
     PERFORM pg_temp.refused(format('SELECT cancel_reservation(%L, %L, 0, 0, 0, %L, %L)', refunded, 'gift', '2026-11-16', 'Moving away'),
         'Choose to refund or keep the reservation.');
-    PERFORM pg_temp.at_desk(cancel_reservation(refunded, 'refund', 2838, 0, 0, '2026-11-16', 'Moving away'));
+    PERFORM cancel_reservation(refunded, 'refund', 2838, 0, 0, '2026-11-16', 'Moving away', '01900000-0000-7000-8000-00000000ad22');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    SET CONSTRAINTS ALL DEFERRED;
     IF rent_paid_ahead(refunded) <> 0 OR (SELECT cancelled_on FROM booth_assignments WHERE id = refunded) <> '2026-11-16' THEN
         RAISE EXCEPTION 'the refund did not give back the money held and cancel the stay';
     END IF;

@@ -159,7 +159,7 @@ final class MallDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -860,11 +860,8 @@ final class MallDemo
         }
         $this->postings->post(
             $date,
-            'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
-            [RowValue::string($rows[0]['vendor_id'] ?? null), $open, 0, 0, $date],
-            $sessionId,
-            null,
-            $open,
+            'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?, ?)',
+            [RowValue::string($rows[0]['vendor_id'] ?? null), $open, 0, 0, $date, null, $sessionId, null, $open],
         );
     }
 
@@ -955,10 +952,8 @@ final class MallDemo
         );
         $this->postings->post(
             $date,
-            'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
-            [RowValue::string($vendor[0]['vendor_id'] ?? null), 0, 0, $amount, $date],
-            $sessionId,
-            $check,
+            'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?)',
+            [RowValue::string($vendor[0]['vendor_id'] ?? null), 0, 0, $amount, $date, null, $sessionId, $check],
         );
     }
 

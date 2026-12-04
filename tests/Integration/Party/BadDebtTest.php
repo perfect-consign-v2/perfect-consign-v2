@@ -14,7 +14,6 @@ use PerfectConsign\Feature\Party\BadDebts;
 use PerfectConsign\Feature\Party\VendorMoveOut;
 use PerfectConsign\Feature\Report\VendorMoney;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
@@ -43,7 +42,7 @@ final class BadDebtTest extends TestCase
         $actor = new Actor($session);
         $statements = new Statements($pdo);
         $audit = QuietAudit::journal($statements, $actor, $session);
-        $badDebts = new BadDebts($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)), $audit, $actor);
+        $badDebts = new BadDebts($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)), $audit, $actor);
         $moveOut = new VendorMoveOut($statements);
         $money = new VendorMoney($statements);
         $rules = new BadDebtRules($statements, $audit);

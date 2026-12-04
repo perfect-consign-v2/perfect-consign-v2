@@ -161,9 +161,12 @@ BEGIN
     PERFORM unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 3000, 'check', '1001', '01900000-0000-7000-8000-00000000ec01', 'owner');
     PERFORM pg_temp.refused('SELECT unclaimed_pay(''01900000-0000-7000-8000-00000000ec11'', 2000, ''cash'', NULL, ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
         '23514', 'a drawer journal needs an open register');
-    cash := unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 2000, 'cash', NULL, '01900000-0000-7000-8000-00000000ec01', 'owner');
-    INSERT INTO register_session_posts (session_id, journal_id) VALUES ('01900000-0000-7000-8000-00000000ec22', cash);
+    cash := unclaimed_pay('01900000-0000-7000-8000-00000000ec11', 2000, 'cash', NULL, '01900000-0000-7000-8000-00000000ec01', 'owner',
+                          '01900000-0000-7000-8000-00000000ec22');
     SET CONSTRAINTS ALL IMMEDIATE;
+    IF NOT EXISTS (SELECT 1 FROM register_session_posts WHERE session_id = '01900000-0000-7000-8000-00000000ec22' AND journal_id = cash) THEN
+        RAISE EXCEPTION 'the cash payout is not on the open shift';
+    END IF;
     SET CONSTRAINTS ALL DEFERRED;
     IF vendor_unclaimed('01900000-0000-7000-8000-00000000ec11') <> 4000 THEN
         RAISE EXCEPTION 'the payouts did not come off what is held';

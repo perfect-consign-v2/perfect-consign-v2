@@ -50,7 +50,7 @@ final class PayoutRunTest extends TestCase
         $statements = new Statements($pdo);
         $audit = QuietAudit::journal($statements, $actor, $session);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $lines = new PayoutRunLines($statements);

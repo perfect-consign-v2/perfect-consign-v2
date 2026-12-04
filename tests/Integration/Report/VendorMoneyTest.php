@@ -45,7 +45,7 @@ final class VendorMoneyTest extends TestCase
         $periods = new LedgerPeriods($pdo);
         $cash = new JournalCash($pdo);
         $ledger = new LedgerStore($pdo, $statements, $periods, $cash);
-        $postings = new PostingFunctions($pdo, $periods, $cash);
+        $postings = new PostingFunctions($pdo, $periods);
         $money = new VendorMoney($statements);
         $pdo->beginTransaction();
         try {
@@ -79,12 +79,10 @@ final class VendorMoneyTest extends TestCase
             $session = $this->session($statements, $ledger);
             $receipt = $postings->post(
                 '2026-04-30',
-                'post_rent_payment(?::uuid, ?, ?, ?, ?::date)',
-                [$vendorId, 0, 3000, 0, '2026-04-30'],
-                $session,
+                'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid)',
+                [$vendorId, 0, 3000, 0, '2026-04-30', null, $session],
             );
-            // Posting with a shift links the receipt to it once; linking nothing more adds nothing.
-            $cash->linkDrawer($receipt, null, null);
+            // Posting with a shift links the receipt to it once, and a card receipt has no check.
             $linked = $statements->bound(
                 'SELECT (SELECT count(*) FROM register_session_posts WHERE journal_id = ?::uuid) AS links,
                         (SELECT count(*) FROM register_checks WHERE journal_id = ?::uuid) AS checks',
@@ -148,9 +146,8 @@ final class VendorMoneyTest extends TestCase
             self::assertTrue($choices->depositsEnabled());
             $deposit = $postings->post(
                 '2026-04-30',
-                'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
-                [$stayId, 1500, 'Key', '2026-04-30', 'false'],
-                $session,
+                'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean, ?::uuid)',
+                [$stayId, 1500, 'Key', '2026-04-30', 'false', $session],
             );
             self::assertNotSame('', $deposit);
             self::assertContains(['id' => $stayId, 'label' => 'Booth q' . $tag . ', Mona ' . $tag . ' (holding $15.00)'], $choices->depositsHeld());

@@ -23,7 +23,7 @@ final class LateFeeTest extends TestCase
     {
         $pdo = $this->createStub(PDO::class);
         $statements = new Statements($pdo);
-        $fee = new LateFee(new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)));
+        $fee = new LateFee(new PostingFunctions($pdo, new LedgerPeriods($pdo)));
 
         try {
             $fee->waive('00000000-0000-7000-8000-000000000099', 'October', 'Rain check');
@@ -44,7 +44,7 @@ final class LateFeeTest extends TestCase
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $fee = new LateFee($postings);
         $due = new LateFeeDue($statements, $postings, $fee);
         $pdo->beginTransaction();

@@ -775,4 +775,48 @@ EXCEPTION
         END IF;
 END $$;
 
+-- At the register the receipt links itself: the open shift, the check's
+-- number, and the cash handed over. A till check needs its number, a cash or
+-- card receipt has none, and the cash handed over covers the cash.
+DO $$
+DECLARE
+    receipt uuid;
+BEGIN
+    BEGIN
+        PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 0, 500, '2026-04-03', NULL, '01900000-0000-7000-8000-000000000d22', ' ');
+        RAISE EXCEPTION 'a till check without a number was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%a rent check needs a check number%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 0, 500, 0, '2026-04-03', NULL, '01900000-0000-7000-8000-000000000d22', '77');
+        RAISE EXCEPTION 'a card receipt with a check number was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '22023' THEN
+            IF SQLERRM NOT LIKE '%has no check number%' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM post_rent_payment('01900000-0000-7000-8000-000000000101', 500, 0, 0, '2026-04-03', NULL, '01900000-0000-7000-8000-000000000d22', NULL, 400);
+        RAISE EXCEPTION 'cash handed over below the cash was accepted';
+    EXCEPTION
+        WHEN SQLSTATE '23514' THEN
+            IF SQLERRM NOT LIKE '%does not cover the cash amount%' THEN
+                RAISE;
+            END IF;
+    END;
+    receipt := post_rent_payment('01900000-0000-7000-8000-000000000101', 300, 0, 200, '2026-04-03', NULL,
+                                 '01900000-0000-7000-8000-000000000d22', ' 1150 ', 1000);
+    SET CONSTRAINTS ALL IMMEDIATE;
+    IF NOT EXISTS (SELECT 1 FROM register_session_posts WHERE session_id = '01900000-0000-7000-8000-000000000d22' AND journal_id = receipt)
+       OR (SELECT check_number FROM register_checks WHERE journal_id = receipt) IS DISTINCT FROM '1150'
+       OR (SELECT tendered_minor FROM journal_cash_tendered WHERE journal_id = receipt) IS DISTINCT FROM 1000 THEN
+        RAISE EXCEPTION 'the till receipt did not link its shift, check and cash';
+    END IF;
+END $$;
+
 ROLLBACK;

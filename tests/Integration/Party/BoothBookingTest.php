@@ -41,7 +41,7 @@ final class BoothBookingTest extends TestCase
         DemoSubject::stamp($pdo, $schema, $session);
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
-        $booking = new BoothBooking($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)), QuietAudit::journal($statements, new Actor($session), $session));
+        $booking = new BoothBooking($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)), QuietAudit::journal($statements, new Actor($session), $session));
         $book = new AssignmentBook($statements);
         $pdo->beginTransaction();
         try {

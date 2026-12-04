@@ -47,10 +47,7 @@ final class BoothExtraController
                 $today,
                 'post_booth_charge(?::uuid, ?, ?, ?::date)',
                 [$stay, $amount, $reference, $today],
-                null,
-                null,
-                null,
-                $this->audited('booth_charge'),
+                beforeCommit: $this->audited('booth_charge'),
             );
         });
     }
@@ -106,12 +103,9 @@ final class BoothExtraController
 
         return $this->postings->post(
             $today,
-            'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean)',
-            [$stay, $amount, $reference, $today, $releasing ? 'true' : 'false'],
-            $session,
-            null,
-            null,
-            $this->audited('booth_deposit'),
+            'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean, ?::uuid)',
+            [$stay, $amount, $reference, $today, $releasing ? 'true' : 'false', $session],
+            beforeCommit: $this->audited('booth_deposit'),
         );
     }
 
