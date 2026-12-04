@@ -45,6 +45,9 @@ final class PostedLines
     }
 
     /**
+     * The filled lines of the form. How many a journal needs, and whether they
+     * balance, is the database's answer (entered_lines and post_lines).
+     *
      * @return list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>
      */
     public static function read(Request $request, int $slots, bool $withSubledger): array
@@ -55,9 +58,6 @@ final class PostedLines
             if ($line !== null) {
                 $lines[] = $line;
             }
-        }
-        if (count($lines) < 2) {
-            throw new DatabaseRefusal('a journal needs at least two lines');
         }
 
         return $lines;

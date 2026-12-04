@@ -65,13 +65,7 @@ final class PostedLinesTest extends TestCase
 
     public function testBlankSlotsAreSkippedAndSidesKeepTheirAmount(): void
     {
-        $blank = new Request('POST', '/adjustment', [], []);
-        try {
-            PostedLines::read($blank, 2, false);
-            self::fail('empty lines were posted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a journal needs at least two lines', $error->getMessage());
-        }
+        self::assertSame([], PostedLines::read(new Request('POST', '/adjustment', [], []), 2, false), 'blank slots are left for the database to refuse');
 
         $lines = PostedLines::read(new Request('POST', '/adjustment', [], [
             'line_account_1' => '01900000-0000-7000-8000-000000000001',

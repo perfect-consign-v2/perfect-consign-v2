@@ -4250,8 +4250,8 @@ $$;
 -- start can be no earlier than the first day of the current rent period.
 -- Returns the journal that took the money.
 CREATE FUNCTION public.assign_booth(target_booth uuid, target_vendor uuid, start_on date, end_on date, rent_minor bigint, cash_minor bigint, card_minor bigint, checks_minor bigint, today date) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     earliest date;
@@ -4507,8 +4507,8 @@ $$;
 -- back (refund) or kept by the store (keep), with a reason. The stay never
 -- begins. Returns the journal.
 CREATE FUNCTION public.cancel_reservation(target_assignment uuid, outcome text, cash_minor bigint, card_minor bigint, checks_minor bigint, today date, reason text) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     stay record;
@@ -4679,8 +4679,8 @@ $$;
 -- Rent charged at the desk: a person chooses the stay and the period; the
 -- database dates it and computes it. A period that has not started is refused.
 CREATE FUNCTION public.charge_rent(target_assignment uuid, period_start date) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     today date;
@@ -7657,8 +7657,8 @@ $$;
 
 -- A charge for an extra (electricity, a sign) on one stay. The amount is typed.
 CREATE FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF amount IS NULL OR amount < 1 THEN
@@ -7692,8 +7692,8 @@ $$;
 
 -- A booth deposit taken in cash, or returned in cash, on one stay.
 CREATE FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF amount IS NULL OR amount < 1 THEN
@@ -7864,8 +7864,8 @@ END;
 $$;
 
 CREATE FUNCTION public.post_late_fees(today date) RETURNS integer
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     fee record;
@@ -8082,8 +8082,8 @@ $$;
 
 -- Charges one rent period on one assignment. Posting it twice returns the first.
 CREATE FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     suffix text;
@@ -8125,8 +8125,8 @@ $$;
 -- form_key is the rent form's one-time key: the same form sent again names
 -- the same posting key, so the journals' unique key refuses a second receipt.
 CREATE FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text DEFAULT NULL::text) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
 DECLARE
     total bigint;
@@ -8760,8 +8760,8 @@ $$;
 -- The nightly run: each reserved stay whose first period has arrived is charged
 -- its first rent, which the money paid ahead then pays. Returns how many.
 CREATE FUNCTION public.recognize_rent_paid_in_advance(today date) RETURNS integer
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     stay record;
@@ -13660,8 +13660,8 @@ $$;
 
 -- Waives one late fee by reversing it, while it is still unpaid on that stay.
 CREATE FUNCTION public.waive_late_fee(fee_journal uuid, on_date date, note text) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     fee record;

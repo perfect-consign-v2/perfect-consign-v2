@@ -258,10 +258,12 @@ final class BookMoneyCoverageTest extends WebTestCase
             'for the office',
             $token,
         ));
-        self::assertSees('That could not be saved.', $duplicate);
-        self::assertSees('value="' . $vendorId . '" selected', $duplicate);
-        self::assertSees('value="Lamp"', $duplicate);
-        self::assertSees('value="' . ProbeMall::POSTING_DATE . '"', $duplicate);
+        self::assertSees('Store use posted.', $duplicate);
+        self::assertSame(
+            $this->match($posted->body, '#Posted entry (\d+)#'),
+            $this->match($duplicate->body, '#Posted entry (\d+)#'),
+            'sending the same form again shows the first store use, not a second',
+        );
     }
 
     public function testConsignmentCopyOnTheBookForms(): void
