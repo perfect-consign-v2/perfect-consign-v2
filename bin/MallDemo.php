@@ -231,7 +231,6 @@ final class MallDemo
         $payouts = new PayoutStore($pdo, $this->statements, $this->runs, new PayoutWindow($this->statements));
         $lines = new PayoutRunLines($this->statements);
         $this->settler = new PayoutSettler(
-            $this->ledger,
             $this->postings,
             $payouts,
             $this->runs,
@@ -240,8 +239,7 @@ final class MallDemo
             new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
         );
         $this->disburser = new PayoutDisburser(
-            $this->ledger,
-            $payouts,
+            $this->postings,
             $this->runs,
             $lines,
             new PayoutRunChecks($this->statements),
