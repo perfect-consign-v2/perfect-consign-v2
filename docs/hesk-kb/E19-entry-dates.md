@@ -1,7 +1,7 @@
 ---
 title: The date on an entry (and dating one earlier)
 category: Money spine
-hesk: pending
+hesk: published 2026-12-03
 as_of: 2026-12-03
 ---
 
