@@ -7524,6 +7524,62 @@ BEGIN
 END;
 $_$;
 
+-- A vendor memo: credit adds to what the store owes the vendor (from vendor
+-- allowance), debit takes from it (to vendor charges). The form token makes a
+-- second press of the button return the same journal.
+CREATE FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    why text := btrim(COALESCE(reason, ''));
+    posted uuid;
+BEGIN
+    IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'this form has expired'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'vendor-memo:' || token;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    IF target_vendor IS NULL OR NOT EXISTS (SELECT 1 FROM public.vendors WHERE id = target_vendor) THEN
+        RAISE EXCEPTION 'a vendor memo needs a vendor'
+            USING ERRCODE = '23514';
+    END IF;
+    IF direction IS NULL OR direction NOT IN ('credit', 'debit') THEN
+        RAISE EXCEPTION 'a vendor memo credits or debits the vendor'
+            USING ERRCODE = '22023';
+    END IF;
+    IF amount IS NULL OR amount < 1 THEN
+        RAISE EXCEPTION 'a vendor memo is a positive amount'
+            USING ERRCODE = '22023';
+    END IF;
+    IF why = '' THEN
+        RAISE EXCEPTION 'a vendor memo needs a reason'
+            USING ERRCODE = '22023';
+    END IF;
+    posted := public.post_lines(
+        'vendor-memo:' || token, on_date, 'vendor_memo', token, 'Vendor memo',
+        CASE direction
+            WHEN 'credit' THEN jsonb_build_array(
+                public.posting_line('vendor_allowance', amount, 0),
+                public.posting_line('vendor_payable', 0, amount, 'vendor', target_vendor::text)
+            )
+            ELSE jsonb_build_array(
+                public.posting_line('vendor_payable', amount, 0, 'vendor', target_vendor::text),
+                public.posting_line('vendor_charge', 0, amount)
+            )
+        END
+    );
+    INSERT INTO public.vendor_memos (journal_id, vendor_id, direction, amount_minor, reason)
+    VALUES (posted, target_vendor, direction, amount, why);
+    RETURN posted;
+END;
+$$;
+
 CREATE FUNCTION public.propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'public', 'pg_temp'
@@ -14107,6 +14163,8 @@ REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_st
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_vendor_memo(target_vendor uuid, direction text, amount bigint, reason text, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.propose_markdowns(on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.propose_markdowns(on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.quantity_deal(item uuid, units integer, tag bigint) FROM PUBLIC;

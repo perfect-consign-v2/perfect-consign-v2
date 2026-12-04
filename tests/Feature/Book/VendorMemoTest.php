@@ -7,8 +7,7 @@ namespace PerfectConsign\Tests\Feature\Book;
 use InvalidArgumentException;
 use PerfectConsign\Feature\Book\VendorMemo;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
@@ -52,79 +51,36 @@ final class VendorMemoTest extends TestCase
         $this->memo($statements)->openPayable(self::VENDOR);
     }
 
-    public function testRecordRefusesABadMemo(): void
-    {
-        $memo = $this->memo($this->createStub(Statements::class));
-        $cases = [
-            ['credit', 100, '   ', self::TOKEN, 'a vendor memo needs a reason'],
-            ['sideways', 100, 'rent fix', self::TOKEN, 'a vendor memo credits or debits the vendor'],
-            ['debit', 0, 'rent fix', self::TOKEN, 'a vendor memo is a positive amount'],
-            ['credit', 100, 'rent fix', 'short', 'this form has expired'],
-        ];
-        foreach ($cases as [$direction, $amount, $reason, $token, $message]) {
-            try {
-                $memo->record(self::VENDOR, $direction, $amount, '2026-06-15', $reason, $token);
-                self::fail($message);
-            } catch (InvalidArgumentException $error) {
-                self::assertSame($message, $error->getMessage());
-            }
-        }
-    }
-
-    public function testARepeatedMemoReturnsTheJournal(): void
+    public function testRecordAsksTheDatabaseToPostTheMemo(): void
     {
         $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([['id' => self::JOURNAL]]);
-        $ledger = $this->createMock(LedgerStore::class);
-        $ledger->expects(self::never())->method('post');
+        $statements->method('bound')->willReturn([['fresh' => 'true']]);
+        $calls = [];
+        $postings = $this->createMock(PostingFunctions::class);
+        $postings->expects(self::once())->method('post')->willReturnCallback(
+            static function (string $date, string $call, array $values, ?string $session = null, ?string $check = null, ?int $tendered = null, ?callable $beforeCommit = null) use (&$calls): string {
+                $calls[] = [$date, $call, $values];
+                if ($beforeCommit !== null) {
+                    $beforeCommit(self::JOURNAL);
+                }
 
-        self::assertSame(self::JOURNAL, $this->memo($statements, $ledger)->record(
+                return self::JOURNAL;
+            },
+        );
+
+        self::assertSame(self::JOURNAL, $this->memo($statements, $postings)->record(
             self::VENDOR,
-            'credit',
-            100,
+            'debit',
+            250,
             '2026-06-15',
-            'rent fix',
+            ' rent fix ',
             self::TOKEN,
         ));
-    }
-
-    public function testARepeatedMemoWithoutAnIdIsRefused(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('bound')->willReturn([[]]);
-        $this->expectException(InvalidArgumentException::class);
-        $this->memo($statements)->record(self::VENDOR, 'credit', 100, '2026-06-15', 'rent fix', self::TOKEN);
-    }
-
-    public function testACreditMemoIncreasesWhatTheStoreOwes(): void
-    {
-        $posted = $this->post('credit');
-
-        self::assertSame('vendor-memo:' . self::TOKEN, $posted->postingKey);
-        self::assertSame('vendor_memo', $posted->source->type);
-        self::assertSame(self::TOKEN, $posted->source->reference);
-        self::assertSame('vendor_allowance', $posted->lines[0]['account_id']);
-        self::assertSame(250, $posted->lines[0]['debit']);
-        self::assertSame(0, $posted->lines[0]['credit']);
-        self::assertNull($posted->lines[0]['subledger_type']);
-        self::assertSame('vendor_payable', $posted->lines[1]['account_id']);
-        self::assertSame(0, $posted->lines[1]['debit']);
-        self::assertSame(250, $posted->lines[1]['credit']);
-        self::assertSame(self::VENDOR, $posted->lines[1]['subledger_ref']);
-    }
-
-    public function testADebitMemoChargesTheVendor(): void
-    {
-        $posted = $this->post('debit');
-
-        self::assertSame('vendor_payable', $posted->lines[0]['account_id']);
-        self::assertSame(250, $posted->lines[0]['debit']);
-        self::assertSame('vendor', $posted->lines[0]['subledger_type']);
-        self::assertSame(self::VENDOR, $posted->lines[0]['subledger_ref']);
-        self::assertSame('vendor_charge', $posted->lines[1]['account_id']);
-        self::assertSame(250, $posted->lines[1]['credit']);
-        self::assertSame(0, $posted->lines[1]['debit']);
-        self::assertNull($posted->lines[1]['subledger_ref']);
+        self::assertSame([[
+            '2026-06-15',
+            'post_vendor_memo(?::uuid, ?, ?, ?, ?::date, ?)',
+            [self::VENDOR, 'debit', 250, ' rent fix ', '2026-06-15', self::TOKEN],
+        ]], $calls);
     }
 
     public function testVendorsAreListed(): void
@@ -151,44 +107,8 @@ final class VendorMemoTest extends TestCase
         $this->memo($statements)->vendors();
     }
 
-    private function post(string $direction): JournalDraft
+    private function memo(Statements $statements, ?PostingFunctions $postings = null): VendorMemo
     {
-        $statements = $this->createMock(Statements::class);
-        $statements->method('bound')->willReturn([]);
-        $statements->method('affected')->willReturn(1);
-        $statements->expects(self::once())->method('change')->with(
-            self::callback(static fn (string $sql): bool => str_contains($sql, 'INSERT INTO vendor_memos')),
-            [self::JOURNAL, self::VENDOR, $direction, 250, 'rent fix'],
-        );
-        $posted = null;
-        $ledger = $this->createMock(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturnArgument(0);
-        $ledger->expects(self::once())->method('post')->willReturnCallback(
-            static function (JournalDraft $draft) use (&$posted): string {
-                $posted = $draft;
-                if ($draft->beforeCommit !== null) {
-                    ($draft->beforeCommit)(self::JOURNAL);
-                }
-
-                return self::JOURNAL;
-            },
-        );
-        $journalId = $this->memo($statements, $ledger)->record(
-            self::VENDOR,
-            $direction,
-            250,
-            '2026-06-15',
-            ' rent fix ',
-            self::TOKEN,
-        );
-        self::assertSame(self::JOURNAL, $journalId);
-        self::assertInstanceOf(JournalDraft::class, $posted);
-
-        return $posted;
-    }
-
-    private function memo(Statements $statements, ?LedgerStore $ledger = null): VendorMemo
-    {
-        return new VendorMemo($ledger ?? $this->createStub(LedgerStore::class), $statements, QuietAudit::owner($statements));
+        return new VendorMemo($postings ?? $this->createStub(PostingFunctions::class), $statements, QuietAudit::owner($statements));
     }
 }
