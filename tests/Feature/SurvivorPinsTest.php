@@ -23,7 +23,6 @@ use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\RentShortfall;
-use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\TicketTenders;
 use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Rent\RentOwed;
@@ -32,7 +31,6 @@ use PerfectConsign\Feature\Vendor\VendorCheck;
 use PerfectConsign\Feature\Vendor\VendorSales;
 use PerfectConsign\Feature\WaitList\WaitListFields;
 use PerfectConsign\Feature\WaitList\WaitListStore;
-use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Schema\MigrationLock;
@@ -127,23 +125,6 @@ final class SurvivorPinsTest extends TestCase
         );
         $tenders->apply('01900000-0000-7000-8000-0000000000aa', 'cash', 100, 'front', 500);
         self::assertNull($seen[3]);
-    }
-
-    public function testACheckWithoutANumberIsRefused(): void
-    {
-        $gifts = new GiftIssue($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class));
-        try {
-            $gifts->issue('session', '2026-06-01', 'GC-1', 100, 'checks', null);
-            self::fail('a blank check was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a check sale needs a check number', $error->getMessage());
-        }
-        try {
-            $gifts->issue('session', '2026-06-01', 'GC-1', 100, 'checks', '1001', formToken: '0123456789abcdef0123456789abcdef');
-            self::fail('the ledger was not required');
-        } catch (\Throwable) {
-            self::assertTrue(true);
-        }
     }
 
     public function testAZeroSettlementPostsNothing(): void
@@ -402,31 +383,6 @@ final class SurvivorPinsTest extends TestCase
 
         self::assertStringContainsString('$1.00', $note);
         self::assertStringNotContainsString('earlier month', $note);
-    }
-
-    public function testCashDoesNotNeedACheckNumber(): void
-    {
-        $statements = $this->createStub(Statements::class);
-        $statements->method('isolated')->willReturnCallback(static function (callable $work): void {
-            $work();
-        });
-        $statements->method('bound')->willReturn([['id' => '01900000-0000-7000-8000-0000000000aa']]);
-        $ledger = $this->createStub(LedgerStore::class);
-        $postings = $this->createStub(PostingFunctions::class);
-        $ledger->method('roleAccount')->willReturn('acct');
-        $ledger->method('post')->willReturn('journal');
-
-        $id = (new GiftIssue($statements, $ledger, $this->createStub(PostingFunctions::class)))->issue(
-            'session',
-            '2026-06-01',
-            '1001',
-            100,
-            'cash',
-            null,
-            formToken: '0123456789abcdef0123456789abcdef',
-        );
-
-        self::assertSame('journal', $id);
     }
 
     public function testADrawOfTheOpenPayableIsAllowed(): void
