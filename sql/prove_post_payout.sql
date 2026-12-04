@@ -3,7 +3,8 @@
 -- the open booth rent, the disbursement pays the stored check amount from the
 -- bank, safe or drawer, and each links itself to the run and its line. Both
 -- post once; a draft run, a changed payable and a drawer pay without an open
--- shift are refused. The script rolls back.
+-- shift are refused. A paid check run numbers its checks once; a draft run
+-- takes links to its own rent charges and clawbacks. The script rolls back.
 
 BEGIN;
 
@@ -158,6 +159,21 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM payout_run_journals WHERE run_id = run AND journal_id = paid AND role = 'disbursement') THEN
         RAISE EXCEPTION 'the check is not linked to the run';
     END IF;
+
+    PERFORM pg_temp.refused(format('SELECT number_run_checks(%L, 1001)', run), '23514', 'not ready to print');
+    UPDATE payout_runs SET status = 'paid', paid_at = clock_timestamp() WHERE id = run;
+    PERFORM pg_temp.refused(format('SELECT number_run_checks(%L, 0)', run), '22023', 'first check');
+    IF number_run_checks(run, 1001) <> 1 THEN
+        RAISE EXCEPTION 'the paid check run did not number one check';
+    END IF;
+    IF (SELECT check_number FROM payout_run_lines WHERE run_id = run AND vendor_id = vendor) IS DISTINCT FROM '1001'
+       OR (SELECT check_number FROM register_checks WHERE journal_id = paid) IS DISTINCT FROM '1001' THEN
+        RAISE EXCEPTION 'the paid check was not numbered with its journal';
+    END IF;
+    IF number_run_checks(run, 2001) <> 0 THEN
+        RAISE EXCEPTION 'a numbered check was numbered again';
+    END IF;
+    PERFORM pg_temp.refused(format('SELECT payout_run_link(%L, %L, %L)', run, paid, 'rent_charge'), '23514', 'only while it is a draft');
 END $$;
 
 -- A drawer payout with no rent: nothing to settle, and the cash leaves an open shift.
@@ -185,6 +201,18 @@ SELECT run_id, vendor_id, mode, sales_minor, commission_minor, tax_minor, discou
        settled_minor, check_minor, owes_minor, net_minor
 FROM payout_pack
 WHERE run_id = '01900000-0000-7000-8000-00000000e902' AND vendor_id = '01900000-0000-7000-8000-00000000e202';
+DO $$
+DECLARE
+    charge uuid := (SELECT id FROM journals WHERE source_type = 'rent_charge' ORDER BY journal_no DESC LIMIT 1);
+    memo uuid := (SELECT id FROM journals WHERE source_type = 'vendor_memo' ORDER BY journal_no DESC LIMIT 1);
+BEGIN
+    PERFORM pg_temp.refused(format('SELECT payout_run_link(%L, %L, %L)', '01900000-0000-7000-8000-00000000e902', charge, 'settlement'), '22023', 'only its rent charges and clawbacks');
+    PERFORM pg_temp.refused(format('SELECT payout_run_link(%L, %L, %L)', '01900000-0000-7000-8000-00000000e902', memo, 'rent_charge'), '23514', 'not a rent charge');
+    PERFORM payout_run_link('01900000-0000-7000-8000-00000000e902', charge, 'rent_charge');
+    IF NOT EXISTS (SELECT 1 FROM payout_run_journals WHERE run_id = '01900000-0000-7000-8000-00000000e902' AND journal_id = charge AND role = 'rent_charge') THEN
+        RAISE EXCEPTION 'the draft run did not take its rent charge';
+    END IF;
+END $$;
 UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp() WHERE id = '01900000-0000-7000-8000-00000000e902';
 
 DO $$

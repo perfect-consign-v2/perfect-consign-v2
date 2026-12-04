@@ -34,11 +34,6 @@ final class PayoutDisburser
 
     public function numberChecks(string $runId, int $start): int
     {
-        $run = $this->runs->run($runId);
-        if ($run['status'] !== 'paid' || $run['tender'] !== 'check') {
-            throw new DatabaseRefusal('Those checks are not ready to print.');
-        }
-
         return $this->checks->assignNumbers($runId, $start);
     }
 

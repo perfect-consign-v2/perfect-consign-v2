@@ -109,12 +109,10 @@ final class PayoutRunLines
         );
     }
 
+    /** Ties a rent charge or clawback posted for the run to it; payout_run_link checks both. */
     public function link(string $runId, string $journalId, string $role): void
     {
-        $this->statements->change(
-            'INSERT INTO payout_run_journals (run_id, journal_id, role) VALUES (?::uuid, ?::uuid, ?)',
-            [$runId, $journalId, $role]
-        );
+        $this->statements->bound('SELECT payout_run_link(?::uuid, ?::uuid, ?)', [$runId, $journalId, $role]);
     }
 
     public function mark(string $runId, string $status): void

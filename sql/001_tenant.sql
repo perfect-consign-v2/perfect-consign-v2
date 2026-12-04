@@ -7523,6 +7523,47 @@ CREATE VIEW public.payout_pack AS
           ORDER BY booth.code
          LIMIT 1) spot ON (true));
 
+CREATE FUNCTION public.number_run_checks(target_run uuid, first_number bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    waiting record;
+    number bigint := first_number;
+    written integer := 0;
+BEGIN
+    IF first_number IS NULL OR first_number < 1 THEN
+        RAISE EXCEPTION 'Type the number on the first check.'
+            USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.payout_runs WHERE id = target_run AND status = 'paid' AND tender = 'check' FOR UPDATE) THEN
+        RAISE EXCEPTION 'Those checks are not ready to print.'
+            USING ERRCODE = '23514';
+    END IF;
+    FOR waiting IN
+        SELECT line.vendor_id, line.disbursement_journal_id
+        FROM public.payout_run_lines AS line
+        JOIN public.vendors AS vendor ON vendor.id = line.vendor_id
+        JOIN public.journals AS journal ON journal.id = line.disbursement_journal_id
+        WHERE line.run_id = target_run
+          AND line.mode = 'pay'
+          AND line.check_minor > 0
+          AND line.check_number IS NULL
+          AND NOT journal.is_reversal
+          AND NOT EXISTS (SELECT 1 FROM public.journals AS reversal WHERE reversal.reverses_journal_id = journal.id)
+        ORDER BY vendor.code
+    LOOP
+        UPDATE public.payout_run_lines SET check_number = number::text
+        WHERE run_id = target_run AND vendor_id = waiting.vendor_id AND check_number IS NULL;
+        INSERT INTO public.register_checks (journal_id, check_number) VALUES (waiting.disbursement_journal_id, number::text);
+        number := number + 1;
+        written := written + 1;
+    END LOOP;
+    RETURN written;
+END;
+$$;
+
+
 CREATE FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -7599,6 +7640,31 @@ BEGIN
     PERFORM set_config('pc2.pack_run', '', true);
 END;
 $$;
+
+CREATE FUNCTION public.payout_run_link(target_run uuid, target_journal uuid, link_role text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF link_role IS NULL OR link_role NOT IN ('rent_charge', 'clawback_apply') THEN
+        RAISE EXCEPTION 'a payout run links only its rent charges and clawbacks'
+            USING ERRCODE = '22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.payout_runs WHERE id = target_run AND status = 'draft') THEN
+        RAISE EXCEPTION 'a payout run takes links only while it is a draft'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM public.journals
+        WHERE id = target_journal AND source_type = link_role AND NOT is_reversal
+    ) THEN
+        RAISE EXCEPTION 'that journal is not a % for this run', replace(link_role, '_', ' ')
+            USING ERRCODE = '23514';
+    END IF;
+    INSERT INTO public.payout_run_journals (run_id, journal_id, role) VALUES (target_run, target_journal, link_role);
+END;
+$$;
+
 
 CREATE FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
@@ -11911,8 +11977,8 @@ $$;
 
 
 CREATE FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) RETURNS uuid
-    LANGUAGE plpgsql
-    SET search_path TO 'pg_catalog'
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
     original public.payout_runs%ROWTYPE;
@@ -15292,6 +15358,8 @@ GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_poster;
 GRANT ALL ON FUNCTION public.money_text(amount_minor bigint) TO pc2_backup;
 REVOKE ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_to_unclaimed(target_vendor uuid, reason text, owner_account uuid, owner_username text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
@@ -15357,14 +15425,14 @@ GRANT UPDATE(cost_minor) ON TABLE public.items TO pc2_poster;
 GRANT UPDATE(held) ON TABLE public.items TO pc2_poster;
 GRANT UPDATE(sticker_printed_at) ON TABLE public.items TO pc2_poster;
 GRANT UPDATE(tax_exempt) ON TABLE public.items TO pc2_poster;
-GRANT SELECT,INSERT ON TABLE public.journal_lines TO pc2_poster;
-GRANT SELECT,INSERT ON TABLE public.journals TO pc2_poster;
+GRANT SELECT ON TABLE public.journal_lines TO pc2_poster;
+GRANT SELECT ON TABLE public.journals TO pc2_poster;
 GRANT SELECT,UPDATE ON TABLE public.mall TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_backup;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_run_journals TO pc2_poster;
+GRANT SELECT ON TABLE public.payout_run_journals TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_run_journals TO pc2_backup;
-GRANT SELECT,INSERT ON TABLE public.sale_lines TO pc2_poster;
+GRANT SELECT ON TABLE public.sale_lines TO pc2_poster;
 GRANT SELECT ON TABLE public.sale_lines TO pc2_backup;
 GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_backup;
@@ -15379,6 +15447,8 @@ REVOKE ALL ON FUNCTION public.payout_pack_rows(target_run uuid, window_from date
 GRANT ALL ON FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.payout_run_link(target_run uuid, target_journal uuid, link_role text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_run_link(target_run uuid, target_journal uuid, link_role text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_window(on_date date) FROM PUBLIC;
@@ -15398,7 +15468,6 @@ GRANT ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, o
 REVOKE ALL ON FUNCTION public.post_late_fees(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_late_fees(today date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_opening(on_date date, entered jsonb) FROM PUBLIC;
@@ -15742,7 +15811,7 @@ GRANT SELECT,INSERT ON TABLE public.floor_findings TO pc2_poster;
 GRANT SELECT,INSERT ON TABLE public.pickups TO pc2_poster;
 GRANT SELECT ON TABLE public.held_pieces TO pc2_poster;
 GRANT SELECT ON TABLE public.held_pieces TO pc2_backup;
-GRANT SELECT,INSERT ON TABLE public.item_buys TO pc2_poster;
+GRANT SELECT ON TABLE public.item_buys TO pc2_poster;
 GRANT SELECT ON TABLE public.item_quantity_changes TO pc2_poster;
 GRANT SELECT ON TABLE public.item_quantity_changes TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.quantity_reasons TO pc2_poster;
@@ -15755,11 +15824,11 @@ GRANT SELECT ON TABLE public.item_floors TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.item_photos TO pc2_poster;
 GRANT SELECT ON TABLE public.item_photos TO pc2_backup;
 GRANT SELECT,INSERT ON TABLE public.item_price_events TO pc2_poster;
-GRANT SELECT,INSERT ON TABLE public.item_returns TO pc2_poster;
+GRANT SELECT ON TABLE public.item_returns TO pc2_poster;
 GRANT SELECT ON TABLE public.item_returns TO pc2_backup;
 GRANT SELECT,INSERT ON TABLE public.job_mail_sent TO pc2_poster;
 GRANT SELECT ON TABLE public.job_mail_sent TO pc2_backup;
-GRANT SELECT,INSERT ON TABLE public.journal_cash_tendered TO pc2_poster;
+GRANT SELECT ON TABLE public.journal_cash_tendered TO pc2_poster;
 GRANT SELECT ON TABLE public.journal_cash_tendered TO pc2_backup;
 GRANT SELECT ON TABLE public.ledger_books TO pc2_poster;
 GRANT SELECT,INSERT,DELETE ON TABLE public.mall_sales TO pc2_poster;
@@ -15794,9 +15863,9 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_runs TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_runs TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.persons TO pc2_poster;
 GRANT SELECT ON TABLE public.persons TO pc2_backup;
-GRANT SELECT,INSERT ON TABLE public.register_checks TO pc2_poster;
+GRANT SELECT ON TABLE public.register_checks TO pc2_poster;
 GRANT SELECT ON TABLE public.register_checks TO pc2_backup;
-GRANT SELECT,INSERT ON TABLE public.register_session_posts TO pc2_poster;
+GRANT SELECT ON TABLE public.register_session_posts TO pc2_poster;
 GRANT SELECT ON TABLE public.register_session_posts TO pc2_backup;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.register_sessions TO pc2_poster;
 GRANT SELECT ON TABLE public.register_sessions TO pc2_backup;
@@ -15820,8 +15889,8 @@ GRANT SELECT ON TABLE public.vendor_items TO pc2_vendor;
 GRANT SELECT ON TABLE public.vendor_statement TO pc2_poster;
 GRANT SELECT ON TABLE public.vendor_payable TO pc2_vendor;
 GRANT SELECT ON TABLE public.vendor_sales TO pc2_vendor;
-GRANT SELECT,INSERT ON TABLE public.store_uses TO pc2_poster;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.stored_values TO pc2_poster;
+GRANT SELECT ON TABLE public.store_uses TO pc2_poster;
+GRANT SELECT ON TABLE public.stored_values TO pc2_poster;
 GRANT SELECT ON TABLE public.stored_values TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.ticket_lines TO pc2_poster;
 GRANT SELECT ON TABLE public.ticket_lines TO pc2_backup;
@@ -15841,7 +15910,7 @@ GRANT INSERT ON TABLE public.vendor_entry_tokens TO pc2_vendor_entry;
 GRANT SELECT,INSERT ON TABLE public.vendor_letter_copies TO pc2_poster;
 GRANT UPDATE(sent_at) ON TABLE public.vendor_letter_copies TO pc2_poster;
 GRANT SELECT,INSERT ON TABLE public.vendor_letters TO pc2_poster;
-GRANT SELECT,INSERT ON TABLE public.vendor_memos TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_memos TO pc2_poster;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.wait_list TO pc2_poster;
 GRANT SELECT ON TABLE public.wait_list TO pc2_backup;
 

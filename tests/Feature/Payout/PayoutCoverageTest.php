@@ -61,12 +61,6 @@ final class PayoutCoverageTest extends TestCase
         } catch (DatabaseRefusal $error) {
             self::assertSame('a check is written only while the run is settled', $error->getMessage());
         }
-        try {
-            $pay->numberChecks('00000000-0000-7000-8000-000000000020', 100);
-            self::fail('draft checks were numbered');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('Those checks are not ready to print.', $error->getMessage());
-        }
         self::assertSame('', $pay->disburse(
             '00000000-0000-7000-8000-000000000020',
             '00000000-0000-7000-8000-0000000000a1',
@@ -437,6 +431,9 @@ final class PayoutCoverageTest extends TestCase
 
             public function bound(string $sql, array $params): array
             {
+                if (str_contains($sql, 'number_run_checks')) {
+                    return [['written' => 0]];
+                }
                 if (str_contains($sql, 'payout_run_lines')) {
                     return $this->checks;
                 }
