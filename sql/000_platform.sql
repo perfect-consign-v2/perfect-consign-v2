@@ -298,7 +298,8 @@ BEGIN
     caller := platform.mail_caller_slug();
     UPDATE platform.mail_outbox AS mail
     SET closed_at = clock_timestamp(),
-        closed_reason = p_reason
+        closed_reason = p_reason,
+        body = NULL
     WHERE mail.id = p_id
       AND mail.sent_at IS NULL
       AND mail.closed_at IS NULL
@@ -808,7 +809,8 @@ DECLARE
 BEGIN
     caller := platform.mail_caller_slug();
     UPDATE platform.mail_outbox AS mail
-    SET sent_at = clock_timestamp()
+    SET sent_at = clock_timestamp(),
+        body = NULL
     WHERE mail.id = p_id
       AND mail.sent_at IS NULL
       AND mail.closed_at IS NULL
@@ -1208,6 +1210,30 @@ BEGIN
     END IF;
 END;
 $_$;
+
+-- The two counts on Admin -> Mail worker: mail still waiting to go, and jobs
+-- due now. The web login reads them here instead of reading the outbox and the
+-- job queue, which hold every store's mail. A store's poster is refused.
+CREATE FUNCTION platform.queue_status() RETURNS TABLE(waiting_mail integer, due_jobs integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF nullif(current_setting('role', true), 'none') IS NOT NULL THEN
+        RAISE EXCEPTION 'the queue is read by the platform, not a store'
+            USING ERRCODE = '42501';
+    END IF;
+    SELECT count(*)::integer INTO waiting_mail
+    FROM platform.mail_outbox AS mail
+    WHERE mail.sent_at IS NULL
+      AND mail.closed_at IS NULL;
+    SELECT count(*)::integer INTO due_jobs
+    FROM platform.jobs AS job
+    WHERE platform.job_open(job)
+      AND job.run_at <= clock_timestamp();
+    RETURN NEXT;
+END;
+$$;
 
 CREATE FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -2023,7 +2049,8 @@ BEGIN
             first_failed_at = mail.first_failed_at,
             last_error = mail.last_error,
             closed_at = now_at,
-            closed_reason = 'kept failing until the retry time ran out, not sent'
+            closed_reason = 'kept failing until the retry time ran out, not sent',
+            body = NULL
         WHERE outbox.id = mail.id;
         next_try_at := NULL;
         RETURN NEXT;
@@ -3124,7 +3151,7 @@ CREATE TABLE platform.mail_outbox (
     purpose text NOT NULL,
     address text NOT NULL,
     subject text NOT NULL,
-    body text NOT NULL,
+    body text,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     sent_at timestamp with time zone,
     tries integer DEFAULT 0 NOT NULL,
@@ -3133,7 +3160,7 @@ CREATE TABLE platform.mail_outbox (
     closed_at timestamp with time zone,
     closed_reason text,
     CONSTRAINT mail_outbox_address_chk CHECK (((address = btrim(address)) AND (char_length(address) <= 200) AND (address ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
-    CONSTRAINT mail_outbox_body_chk CHECK (((char_length(body) >= 1) AND (char_length(body) <= 20000))),
+    CONSTRAINT mail_outbox_body_chk CHECK ((((body IS NULL) AND ((sent_at IS NOT NULL) OR (closed_at IS NOT NULL))) OR ((body IS NOT NULL) AND (char_length(body) >= 1) AND (char_length(body) <= 20000) AND (sent_at IS NULL) AND (closed_at IS NULL)))),
     CONSTRAINT mail_outbox_closed_chk CHECK ((((closed_at IS NULL) AND (closed_reason IS NULL)) OR ((closed_at IS NOT NULL) AND (sent_at IS NULL) AND (closed_reason = ANY (ARRAY['test address, not sent'::text, 'on the do-not-send list, not sent'::text, 'not on the dev recipient list, not sent'::text, 'refused by the receiving mail server, not sent'::text, 'kept failing until the retry time ran out, not sent'::text]))))),
     CONSTRAINT mail_outbox_last_error_chk CHECK (((last_error IS NULL) OR (char_length(last_error) <= 500))),
     CONSTRAINT mail_outbox_mailbox_chk CHECK ((mailbox = ANY (ARRAY['mall'::text, 'platform'::text]))),
@@ -3576,7 +3603,6 @@ GRANT ALL ON FUNCTION platform.grant_poster_platform(poster text) TO pc2_provisi
 REVOKE ALL ON FUNCTION platform.job_attention(p_bucket text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO pc2_app;
 GRANT ALL ON FUNCTION platform.job_attention(p_bucket text) TO pc2_worker;
-GRANT SELECT,INSERT ON TABLE platform.jobs TO pc2_app;
 GRANT SELECT,INSERT,UPDATE ON TABLE platform.jobs TO pc2_worker;
 REVOKE ALL ON FUNCTION platform.job_open(job platform.jobs) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.job_open(job platform.jobs) TO pc2_worker;
@@ -3607,6 +3633,8 @@ REVOKE ALL ON FUNCTION platform.probe_hit(p_address text, p_agent text, p_path t
 GRANT ALL ON FUNCTION platform.probe_hit(p_address text, p_agent text, p_path text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.probe_rules_reject_zone() FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.put_sign_in_directory(p_email text, p_tenant_id uuid, p_kind text, p_account_id uuid, p_username text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.queue_status() FROM PUBLIC;
+GRANT ALL ON FUNCTION platform.queue_status() TO pc2_app;
 REVOKE ALL ON FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) FROM PUBLIC;
 GRANT ALL ON FUNCTION platform.record_owner_backup(tenant uuid, backup uuid, bytes bigint, digest text) TO pc2_app;
 REVOKE ALL ON FUNCTION platform.reject_admin_mfa_recovery_mutation() FROM PUBLIC;
@@ -3688,7 +3716,6 @@ GRANT UPDATE(mfa_confirmed_at) ON TABLE platform.admins TO pc2_app;
 GRANT UPDATE(mfa_last_used_step) ON TABLE platform.admins TO pc2_app;
 GRANT SELECT,INSERT ON TABLE platform.email_changes TO pc2_app;
 GRANT UPDATE(used_at) ON TABLE platform.email_changes TO pc2_app;
-GRANT SELECT,INSERT ON TABLE platform.mail_outbox TO pc2_app;
 GRANT SELECT,UPDATE ON TABLE platform.mail_outbox TO pc2_worker;
 GRANT SELECT ON TABLE platform.mail_rules TO pc2_app;
 GRANT SELECT ON TABLE platform.mail_rules TO pc2_worker;

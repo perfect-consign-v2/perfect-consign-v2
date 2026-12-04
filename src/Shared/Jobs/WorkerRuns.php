@@ -147,16 +147,7 @@ final class WorkerRuns
              LIMIT 1'
         );
         $row = $last === false ? false : $last->fetch(PDO::FETCH_ASSOC);
-        $waiting = $this->countQuery(
-            'SELECT count(*) FROM platform.mail_outbox WHERE sent_at IS NULL AND closed_at IS NULL'
-        );
-        $overdue = $this->countQuery(
-            'SELECT count(*)
-             FROM platform.jobs AS job
-             WHERE ' . JobQueue::OPEN_JOB . '
-               AND job.run_at <= clock_timestamp()'
-        );
-
+        $queues = $this->queues();
         return [
             'password_configured' => is_string($password) && $password !== '',
             'last_seen_at' => is_array($row) ? RowValue::string($row['seen_at'] ?? null) : '',
@@ -168,20 +159,30 @@ final class WorkerRuns
             'last_jobs_failed' => is_array($row)
                 ? RowValue::integer($row['last_jobs_failed'] ?? 0)
                 : 0,
-            'waiting_mail' => $waiting,
-            'overdue_jobs' => $overdue,
+            'waiting_mail' => $queues['waiting_mail'],
+            'overdue_jobs' => $queues['due_jobs'],
             'auto_prune_days' => self::AUTO_PRUNE_DAYS,
         ];
     }
 
-    private function countQuery(string $sql): int
+    /**
+     * The web login cannot read the outbox or the job queue: they hold every
+     * store's mail. platform.queue_status() gives it the two counts.
+     *
+     * @return array{waiting_mail: int, due_jobs: int}
+     */
+    private function queues(): array
     {
-        $statement = $this->pdo->query($sql);
-        if ($statement === false) {
+        $statement = $this->pdo->query('SELECT waiting_mail, due_jobs FROM platform.queue_status()');
+        $row = $statement === false ? false : $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
             throw new RuntimeException('the worker status count failed');
         }
 
-        return RowValue::integer($statement->fetchColumn());
+        return [
+            'waiting_mail' => RowValue::integer($row['waiting_mail'] ?? null),
+            'due_jobs' => RowValue::integer($row['due_jobs'] ?? null),
+        ];
     }
 
     private function workerName(string $worker): string

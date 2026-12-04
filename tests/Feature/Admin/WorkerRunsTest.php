@@ -256,10 +256,9 @@ final class WorkerRunsTest extends TestCase
 
                 return $statement;
             }
+            self::assertSame('SELECT waiting_mail, due_jobs FROM platform.queue_status()', $sql);
             $statement = $this->createStub(PDOStatement::class);
-            $statement->method('fetchColumn')->willReturn(
-                str_contains($sql, 'mail_outbox WHERE sent_at') ? $waiting : $overdue
-            );
+            $statement->method('fetch')->willReturn(['waiting_mail' => $waiting, 'due_jobs' => (string) $overdue]);
 
             return $statement;
         });

@@ -9,8 +9,6 @@ use PerfectConsign\Shared\Scalar\RowValue;
 
 final class JobQueue
 {
-    public const OPEN_JOB = 'platform.job_open(job)';
-
     public const CLAIM = <<<'SQL'
         UPDATE platform.jobs AS job
         SET locked_by = ?, locked_at = clock_timestamp(), attempts = job.attempts + 1
