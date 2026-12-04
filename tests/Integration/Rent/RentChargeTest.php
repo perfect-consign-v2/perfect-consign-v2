@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace PerfectConsign\Tests\Integration\Rent;
 
 use PDO;
+use PerfectApp\Session\Session;
+use PerfectConsign\Bootstrap\Actor;
 use PerfectConsign\Bootstrap\DatabaseRole;
+use PerfectConsign\Bootstrap\SaleCeiling;
 use PerfectConsign\Feature\Company\CompanyLines;
+use PerfectConsign\Feature\Dev\DemoSubject;
 use PerfectConsign\Feature\Company\CompanyStore;
 use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Mall\MallSettings;
@@ -32,6 +36,7 @@ use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
+use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
@@ -258,7 +263,11 @@ final class RentChargeTest extends TestCase
         $root = dirname(__DIR__, 3);
         ProbeMall::ensure($root);
         $pdo = $this->connection();
-        $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
+        $schema = $this->schema($pdo);
+        $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
+        $session = new Session(null, false);
+        DemoSubject::stamp($pdo, $schema, $session);
+        $actor = new Actor($session);
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo);
@@ -288,7 +297,8 @@ final class RentChargeTest extends TestCase
             new RentSlip($statements),
             new RentPayment(),
             $fees,
-            $this->createStub(\PerfectConsign\Bootstrap\SaleCeiling::class),
+            // The owner signs in; the waive writes its own sign-off, as at the till.
+            new SaleCeiling($statements, $actor, QuietAudit::journal($statements, $actor, $session), new Request('POST', '/', [], [])),
         );
         $rent = new RentStore($statements, $this->mall($pdo, $statements), $postings);
         $pdo->beginTransaction();
