@@ -21,8 +21,6 @@ use PerfectConsign\Feature\Activity\ActivityPhrase;
 use PerfectConsign\Feature\Admin\AdminPath;
 use PerfectConsign\Feature\Admin\AdminRouter;
 use PerfectConsign\Feature\Admin\AdminSession;
-use PerfectConsign\Feature\Close\CloseController;
-use PerfectConsign\Feature\Close\CloseStore;
 use PerfectConsign\Feature\Dev\DemoSubject;
 use PerfectConsign\Feature\Mall\MallClock;
 use PerfectConsign\Feature\Offer\OfferStore;
@@ -743,30 +741,8 @@ final class MissedReportLinesTest extends TestCase
     {
         $door = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/close', [], [
             'csrf' => 'csrf-token',
-            'period_id' => MallDoor::ACCOUNT,
-            'ends_on' => '2026-12-31',
         ]));
-        $rows = new BranchRows();
-        $rows->bound = [['ends_on' => '2026-12-31']];
-        $rows->listed = [['account_id' => MallDoor::ACCOUNT, 'net_minor' => 10]];
-        $statements = new BranchStatements($this->createStub(PDO::class), $rows);
-        $empty = true;
-        $ledger = $this->ledger($empty);
-        $close = new CloseController(
-            $door->app,
-            $ledger,
-            new CloseStore($door->pdo, $statements),
-            $door->mall,
-            QuietAudit::journal($statements, $door->actor),
-        );
-        $html = $this->capture(static function () use ($close): void {
-            $close->submit(MallDoor::SLUG);
-        });
-        self::assertStringContainsString('the period was not closed', $html);
-        $empty = false;
-        $this->capture(static function () use ($close): void {
-            $close->submit(MallDoor::SLUG);
-        });
+        $statements = new BranchStatements($this->createStub(PDO::class), new BranchRows());
 
         $taxDoor = MallDoor::open($this, new Request('POST', '/' . MallDoor::SLUG . '/tax', [], [
             'csrf' => 'csrf-token',

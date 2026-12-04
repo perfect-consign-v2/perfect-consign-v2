@@ -27,7 +27,7 @@ class PostingFunctions
     private const POSTING = [
         'assign_booth', 'booth_correction', 'cancel_reservation', 'charge_rent', 'clawback_apply',
         'clawback_reclass', 'move_to_unclaimed', 'post_adjustment', 'post_booth_charge', 'post_booth_deposit',
-        'post_expired_buy', 'post_late_fees', 'post_missed_sale', 'post_opening', 'post_rent_charge',
+        'post_expired_buy', 'post_late_fees', 'post_missed_sale', 'post_opening', 'post_period_close', 'post_rent_charge',
         'post_rent_payment', 'post_store_use', 'post_tax_payment', 'post_vendor_memo',
         'recognize_rent_paid_in_advance', 'return_check', 'unclaimed_pay', 'unclaimed_remit',
         'waive_late_fee', 'write_off', 'write_off_recover',
@@ -68,6 +68,28 @@ class PostingFunctions
         });
 
         return is_string($journalId) ? $journalId : '';
+    }
+
+    /**
+     * Posts through a function that may find nothing to post (closing a year
+     * with no movement closes it quietly). Returns the journal id, or null
+     * when the function posted none. The before-commit step runs either way.
+     *
+     * @param list<string|int|null> $values
+     * @param (callable(?string): void)|null $beforeCommit
+     */
+    public function postOrNothing(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): ?string
+    {
+        $posted = $this->run([$postingDate], $call, $values, static function (mixed $posted) use ($beforeCommit): void {
+            if ($posted !== null && (!is_string($posted) || $posted === '')) {
+                throw new DatabaseRefusal('the posting function returned no journal');
+            }
+            if ($beforeCommit !== null) {
+                $beforeCommit($posted);
+            }
+        });
+
+        return is_string($posted) ? $posted : null;
     }
 
     /**

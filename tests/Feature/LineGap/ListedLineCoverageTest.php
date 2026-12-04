@@ -857,16 +857,6 @@ final class ListedLineCoverageTest extends TestCase
         }
         self::assertSame('Red', $lists->named($colors, self::ACCOUNT)['name'] ?? null);
 
-        $movement = new ScriptPdo();
-        $movement->onPrepare('net_minor', [
-            ['account_id' => self::ACCOUNT, 'net_minor' => '40'],
-            ['account_id' => self::OTHER, 'net_minor' => '-15'],
-        ]);
-        $close = new \PerfectConsign\Feature\Close\CloseStore($movement, new Statements($movement));
-        $rows = $close->periodMovement(self::TENANT);
-        self::assertSame(40, $rows[0]['net_minor'] ?? null);
-        self::assertSame(-15, $rows[1]['net_minor'] ?? null);
-
         $fields = [
             'name' => 'Gap',
             'street' => str_repeat('s', 201),

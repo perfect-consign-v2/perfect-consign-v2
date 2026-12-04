@@ -7614,6 +7614,65 @@ BEGIN
 END;
 $$;
 
+-- Close the year: every revenue and expense account's movement in the period
+-- moves to retained earnings, and the period closes. A period with nothing in
+-- it closes quietly with no journal (NULL). The close is dated the period's
+-- last day, or today when today is inside the period.
+CREATE FUNCTION public.post_period_close(target_period uuid, on_date date) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    period record;
+    dated date;
+    lines jsonb := '[]'::jsonb;
+    net bigint := 0;
+    moved record;
+BEGIN
+    SELECT accounting.id, accounting.starts_on, accounting.ends_on, accounting.status INTO period
+    FROM public.accounting_periods AS accounting
+    WHERE accounting.id = target_period;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'journal period does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+    IF period.status <> 'open' THEN
+        RAISE EXCEPTION 'That period is already closed.'
+            USING ERRCODE = '23514';
+    END IF;
+    dated := COALESCE(on_date, period.ends_on);
+    IF dated <> period.ends_on AND NOT (dated = public.business_date() AND dated BETWEEN period.starts_on AND period.ends_on) THEN
+        RAISE EXCEPTION 'A year close is dated its last day, or today while today is in it.'
+            USING ERRCODE = '22023';
+    END IF;
+    FOR moved IN
+        SELECT role.role, sum(line.credit_minor - line.debit_minor)::bigint AS net_minor
+        FROM public.journal_lines AS line
+        JOIN public.journals AS posted ON posted.id = line.journal_id
+        JOIN public.accounts AS account ON account.id = line.account_id
+        JOIN public.chart_roles AS role ON role.account_id = account.id
+        WHERE posted.period_id = target_period
+          AND account.account_type IN ('revenue', 'expense')
+        GROUP BY role.role
+        HAVING sum(line.credit_minor - line.debit_minor) <> 0
+        ORDER BY role.role
+    LOOP
+        net := net + moved.net_minor;
+        lines := lines || public.posting_line(moved.role, GREATEST(moved.net_minor, 0), GREATEST(-moved.net_minor, 0));
+    END LOOP;
+    IF jsonb_array_length(lines) = 0 THEN
+        PERFORM public.close_quiet_period(target_period);
+        RETURN NULL;
+    END IF;
+    IF net <> 0 THEN
+        lines := lines || public.posting_line('retained_earnings', GREATEST(-net, 0), GREATEST(net, 0));
+    END IF;
+    RETURN public.post_lines(
+        'period-close:' || target_period::text, dated, 'period_close', target_period::text, 'Period close', lines
+    );
+END;
+$$;
+
 -- Charges one rent period on one assignment. Posting it twice returns the first.
 CREATE FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) RETURNS uuid
     LANGUAGE plpgsql
@@ -14460,6 +14519,8 @@ REVOKE ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_d
 GRANT ALL ON FUNCTION public.post_missed_sale(tag_code text, price bigint, on_date date, said text, token text, owner_account uuid, owner_username text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_opening(on_date date, entered jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_opening(on_date date, entered jsonb) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_period_close(target_period uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_period_close(target_period uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
