@@ -14,6 +14,7 @@ use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
+use PerfectConsign\Tests\Support\Replay;
 use PHPUnit\Framework\TestCase;
 
 final class LateFeeTest extends TestCase
@@ -47,6 +48,7 @@ final class LateFeeTest extends TestCase
         $fee = new LateFee($postings);
         $due = new LateFeeDue($statements, $postings, $fee);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $vendorId = $ledger->newId();
             $boothId = $ledger->newId();
