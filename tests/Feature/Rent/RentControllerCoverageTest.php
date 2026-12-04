@@ -333,13 +333,6 @@ final class RentControllerCoverageTest extends TestCase
         $ledger = $this->createStub(LedgerStore::class);
         $postings = $this->createStub(PostingFunctions::class);
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
-        $ledger->method('post')->willReturnCallback(function (): string {
-            if ($this->refusePost) {
-                throw new DatabaseRefusal('That late fee is already waived.');
-            }
-
-            return self::FEE;
-        });
         $postings->method('post')->willReturnCallback(function (): string {
             if ($this->refusePost) {
                 throw new DatabaseRefusal('That late fee is already waived.');

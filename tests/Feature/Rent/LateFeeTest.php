@@ -43,7 +43,7 @@ final class LateFeeTest extends TestCase
         $pdo = $this->connection();
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $fee = new LateFee($postings);
         $due = new LateFeeDue($statements, $postings, $fee);

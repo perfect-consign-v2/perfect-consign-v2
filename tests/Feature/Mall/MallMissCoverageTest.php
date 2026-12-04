@@ -28,7 +28,6 @@ use PerfectConsign\Feature\Opening\OpeningStore;
 use PerfectConsign\Feature\Party\PartyStore;
 use PerfectConsign\Feature\Vendor\VendorPreview;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Http\Request;
@@ -374,11 +373,6 @@ final class MallMissCoverageTest extends TestCase
         $ledger = new class extends LedgerStore {
             public function __construct()
             {
-            }
-
-            public function post(JournalDraft $draft): string
-            {
-                return MallMissCoverageTest::journal();
             }
 
             public function postableAccounts(bool $nonControlOnly): array

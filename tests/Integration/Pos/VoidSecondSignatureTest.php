@@ -14,12 +14,8 @@ use PerfectConsign\Feature\Dev\LocalAdmin;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Pos\SaleReversal;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
-use PerfectConsign\Ledger\PostedLines;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
@@ -36,7 +32,7 @@ final class VoidSecondSignatureTest extends TestCase
         $tenantId = $this->tenantId($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $pdo->beginTransaction();
         try {
             $statements->change(
@@ -74,38 +70,19 @@ final class VoidSecondSignatureTest extends TestCase
                  VALUES (?::uuid, ?, ?::uuid, ?, 1000, ?, ?::date, 1, 5000)',
                 [$itemId, $code, $vendorId, 'Void coat', 'BC-' . $code, $date]
             );
-            $take = $statements->bound(
-                'SELECT half_up(1000, commission_for(?::uuid, 1000, ?::date)) AS commission',
-                [$itemId, $date]
+            $ticketId = $ledger->newId();
+            $statements->change('INSERT INTO tickets (id, session_id) VALUES (?::uuid, ?::uuid)', [$ticketId, $sessionId]);
+            $statements->change(
+                'INSERT INTO ticket_lines (ticket_id, line_no, item_id, price_minor) VALUES (?::uuid, 1, ?::uuid, 1000)',
+                [$ticketId, $itemId]
             );
-            $commissionMinor = (int) ($take[0]['commission'] ?? 0);
-            $payableMinor = 1000 - $commissionMinor;
-            $cash = $ledger->roleAccount('cash');
-            $commission = $ledger->roleAccount('commission_revenue');
-            $payable = $ledger->roleAccount('vendor_payable');
-            $lines = [
-                PostedLines::entry($cash, 1000, 0, null, null),
-            ];
-            if ($commissionMinor > 0) {
-                $lines[] = PostedLines::entry($commission, 0, $commissionMinor, null, null);
-            }
-            if ($payableMinor > 0) {
-                $lines[] = PostedLines::entry($payable, 0, $payableMinor, 'vendor', $vendorId);
-            }
-            $saleId = $ledger->post(new JournalDraft(
-                postingKey: 'void-proof:' . $itemId,
-                postingDate: $date,
-                source: new JournalSource('sale', 'void-proof:' . $itemId, 'Void proof sale'),
-                lines: $lines,
-                sessionId: $sessionId,
-                beforeCommit: function (string $journalId) use ($statements, $itemId, $commissionMinor): void {
-                    $statements->change(
-                        'INSERT INTO sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor)
-                         VALUES (?::uuid, 1, ?::uuid, 1000, 1, ?, 0)',
-                        [$journalId, $itemId, $commissionMinor]
-                    );
-                },
-            ));
+            $due = $statements->bound('SELECT ticket_due(?::uuid) AS due', [$ticketId]);
+            $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
+            $saleId = $postings->post(
+                $date,
+                'post_sale(?::uuid, ?::jsonb, ?, ?, ?, ?::date, ?::uuid)',
+                [$ticketId, json_encode([['role' => 'card', 'amount' => (int) ($due[0]['due'] ?? 0)]], JSON_THROW_ON_ERROR), null, null, null, $date, $sessionId],
+            );
             $onHand = $this->quantity($statements, $itemId);
             $cashierActor = $this->actor(ProbeMall::SLUG, $tenantId, $cashier['id'], 'cashier', $cashier['username'], 'Cash');
             $reversals = new SaleReversal(
@@ -118,7 +95,7 @@ final class VoidSecondSignatureTest extends TestCase
                     $this->request(),
                 ),
                 new VendorClawback($this->createStub(PostingFunctions::class), $statements),
-                new PostingFunctions($pdo, new LedgerPeriods($pdo)),
+                $postings,
             );
             try {
                 $reversals->voidSale($sessionId, $date, $saleId, '', '');

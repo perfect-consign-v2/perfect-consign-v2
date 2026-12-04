@@ -1102,7 +1102,6 @@ final class PosMissLinesTest extends TestCase
         /** @var LedgerStore&Stub $ledger */
         $ledger = $this->createStub(LedgerStore::class);
         $ledger->method('roleAccount')->willReturn(MallDoor::ACCOUNT);
-        $ledger->method('post')->willReturn(MallDoor::JOURNAL);
         $ledger->method('journal')->willReturn([
             'source_type' => 'sale',
             'is_reversal' => false,

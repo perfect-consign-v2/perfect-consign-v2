@@ -22,13 +22,10 @@ use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\PayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
-use PerfectConsign\Ledger\PostedLines;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
@@ -49,7 +46,7 @@ final class PayoutRunTest extends TestCase
         $actor = new Actor($session);
         $statements = new Statements($pdo);
         $audit = QuietAudit::journal($statements, $actor, $session);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
@@ -125,16 +122,17 @@ final class PayoutRunTest extends TestCase
             self::assertNotNull($quoted);
             self::assertSame($runId, $quoted['run_id']);
             self::assertSame(1000, $quoted['rent']);
-            $purchaseReference = 'buy-' . substr($vendorId, 0, 8);
-            $purchase = $ledger->post(new JournalDraft(
-                postingKey: 'store-purchase:' . $purchaseReference,
-                postingDate: $date,
-                source: new JournalSource('store_purchase', $vendorId, 'Store purchase'),
-                lines: [
-                    PostedLines::entry($ledger->roleAccount('store_purchases'), 2500, 0, null, null),
-                    PostedLines::entry($ledger->roleAccount('vendor_payable'), 0, 2500, 'vendor', $vendorId),
-                ],
-            ));
+            $pieceCode = 'use' . substr($vendorId, 0, 6);
+            $statements->change(
+                'INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
+                 VALUES (?::uuid, ?, ?::uuid, ?, 2500, ?, ?::date, 1)',
+                [$ledger->newId(), $pieceCode, $vendorId, 'Office lamp', 'BC-' . $pieceCode, $date]
+            );
+            $purchase = $postings->post(
+                $date,
+                'post_store_use(?::uuid, ?, ?, ?, ?, ?::date, ?)',
+                [$vendorId, $pieceCode, 2500, 'Office lamp', 'for the office', $date, bin2hex(random_bytes(16))],
+            );
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
             $stay = $statements->bound(
                 "SELECT id::text AS id, to_char(rent_period_start(?::date), 'YYYY-MM-DD') AS period_start

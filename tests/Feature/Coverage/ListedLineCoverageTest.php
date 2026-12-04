@@ -700,20 +700,6 @@ final class ListedLineCoverageTest extends TestCase
 
     public function testLedgerRefusesAMissingBook(): void
     {
-        $store = $this->ledger(false, null);
-        try {
-            $store->post($this->draft());
-            self::fail('a missing query posted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the mall book is missing', $error->getMessage());
-        }
-        $empty = $this->ledger(true, false);
-        try {
-            $empty->post($this->draft());
-            self::fail('an empty book posted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the mall book is missing', $error->getMessage());
-        }
         try {
             $this->ledger(false, null)->addPeriod('2026-01-01', '2026-12-31');
             self::fail('a missing book opened a period');
@@ -1354,7 +1340,6 @@ final class ListedLineCoverageTest extends TestCase
         $postings = $this->createStub(PostingFunctions::class);
         $ledger->method('newId')->willReturn(self::VENDOR);
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
-        $ledger->method('post')->willReturn(self::VENDOR);
         $payouts = new PayoutStore($this->createStub(PDO::class), $quoted, $runs, new FixedPayoutWindow());
 
         return new RentPosting(
@@ -1722,17 +1707,7 @@ final class ListedLineCoverageTest extends TestCase
         $pdo->method('exec')->willReturn(0);
         $pdo->method('query')->willReturn($statement ? new ScriptedResult(column: $column) : false);
 
-        return new LedgerStore($pdo, new Statements($pdo), new LedgerPeriods($pdo), new JournalCash($pdo));
-    }
-
-    private function draft(): \PerfectConsign\Ledger\JournalDraft
-    {
-        return new \PerfectConsign\Ledger\JournalDraft(
-            'listed',
-            '2026-06-15',
-            new \PerfectConsign\Ledger\JournalSource('rent_payment', 'listed', 'Listed'),
-            [],
-        );
+        return new LedgerStore($pdo, new Statements($pdo), new LedgerPeriods($pdo));
     }
 
     /**

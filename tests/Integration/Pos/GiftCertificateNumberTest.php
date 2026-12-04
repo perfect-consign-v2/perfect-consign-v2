@@ -24,7 +24,7 @@ final class GiftCertificateNumberTest extends TestCase
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $gifts = new GiftIssue($statements, $ledger, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();

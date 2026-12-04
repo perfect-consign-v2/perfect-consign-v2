@@ -45,7 +45,7 @@ final class RentChargeTest extends TestCase
         $pdo = $this->connection();
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $rent = new RentStore($statements, $this->mall($pdo, $statements), $postings);
         $pdo->beginTransaction();
@@ -89,7 +89,7 @@ final class RentChargeTest extends TestCase
         $pdo = $this->connection();
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
@@ -139,7 +139,7 @@ final class RentChargeTest extends TestCase
             self::assertNotSame([], $explained);
             $sessionId = $this->session($statements, $ledger);
             $before = $this->expected($statements, $sessionId);
-            // packFigure( openFigure( postReceipt( credits( tenders( requireCheck( handed( debitLines( minor( dollars( rollbackOwned( party( tenderLines( tenderName( checkOn( boothOf( figures( form( rates( filled( sessionStale( older( links( ids( writeJournal( storeTendered( abortJournal( due( owed( amount( begin( lateCharged( apply( parts( cash( card( check( split( share( charges( moves( uncovered( clearFees( unpaid( take( commitOwned( vendorOn( owedOn( vendorName( openBooths( picked( codes( booths( assigned( checked( filled(
+            // packFigure( openFigure( postReceipt( credits( tenders( requireCheck( handed( debitLines( minor( dollars( rollbackOwned( party( tenderLines( tenderName( checkOn( boothOf( figures( form( rates( filled( sessionStale( older( links( ids(  due( owed( amount( begin( lateCharged( apply( parts( cash( card( check( split( share( charges( moves( uncovered( clearFees( unpaid( take( commitOwned( vendorOn( owedOn( vendorName( openBooths( picked( codes( booths( assigned( checked( filled(
             $figure = $receipts->figure('', $boothId, '2026-06-15');
             self::assertNotNull($figure);
             self::assertSame(4800, $figure['owed']);
@@ -260,7 +260,7 @@ final class RentChargeTest extends TestCase
         $pdo = $this->connection();
         $pdo->exec('SET search_path TO ' . $this->schema($pdo) . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));

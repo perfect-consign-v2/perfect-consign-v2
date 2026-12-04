@@ -35,8 +35,6 @@ use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
 use PerfectConsign\Feature\Rent\RentStore;
 use PerfectConsign\Ledger\JournalCash;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
@@ -158,7 +156,7 @@ final class MallDemo
             throw new InvalidArgumentException('refusing an unexpected schema');
         }
         $this->statements = new Statements($pdo);
-        $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo));
         $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
@@ -740,25 +738,25 @@ final class MallDemo
         return $id;
     }
 
+    /**
+     * Closes the month's drawer at 6 pm on its last day, as the history it
+     * loads. A drawer that counts short closes through close_register, which
+     * posts the short itself; that one closes when the demo runs.
+     */
     private function closeDrawer(string $sessionId, string $month, int $short = 0): void
     {
         $end = (new DateTimeImmutable($month . '-01'))->modify('last day of this month')->format('Y-m-d');
-        if ($short > 0) {
-            $key = $this->ledger->newId();
-            $this->ledger->post(new JournalDraft(
-                postingKey: 'register-variance:' . $key,
-                postingDate: $end,
-                source: new JournalSource('register_variance', $key, 'Register over/short'),
-                lines: [
-                    PostedLines::entry($this->ledger->roleAccount('cash_over_short'), $short, 0, null, null),
-                    PostedLines::entry($this->ledger->roleAccount('cash'), 0, $short, null, null),
-                ],
-                sessionId: $sessionId,
-            ));
-        }
         $rows = $this->statements->bound('SELECT register_expected_cash(?::uuid) AS cash', [$sessionId]);
-        $expected = RowValue::integer($rows[0]['cash'] ?? null);
-        $counted = $expected - $short;
+        $counted = RowValue::integer($rows[0]['cash'] ?? null) - $short;
+        if ($short > 0) {
+            $this->postings->perform(
+                $end,
+                'close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)',
+                [self::REGISTER, DenominationCount::json(DenominationCount::forAmount($counted)), $counted, 0, 0, 'true', $end],
+            );
+
+            return;
+        }
         $updated = $this->statements->affected(
             'UPDATE register_sessions
              SET closing_counts = ?::jsonb, counted_cash_minor = ?, counted_card_minor = 0, counted_checks_minor = 0, closed_at = ?::timestamptz
@@ -907,41 +905,23 @@ final class MallDemo
 
     private function opening(): void
     {
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'opening',
-            postingDate: '2026-03-31',
-            source: new JournalSource('opening', 'opening', 'Opening balance'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('bank'), 2000000, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 2000000, null, null),
-            ],
-        ));
+        $this->postings->post('2026-03-31', 'post_opening(?::date, ?::jsonb)', ['2026-03-31', PostedLines::entered([
+            PostedLines::entry($this->ledger->roleAccount('bank'), 2000000, 0, null, null),
+            PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 2000000, null, null),
+        ])]);
     }
 
     private function taxPayment(): void
     {
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'tax-payment:2026-q2',
-            postingDate: '2026-07-02',
-            source: new JournalSource('tax_payment', '2026-q2', 'Sales tax payment'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('sales_tax_payable'), 15000, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('bank'), 0, 15000, null, null),
-            ],
-        ));
+        $this->postings->post('2026-07-02', 'post_tax_payment(?, ?, ?::date)', ['2026-q2', 15000, '2026-07-02']);
     }
 
     private function adjustment(): void
     {
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'adjustment:supplies-aug',
-            postingDate: '2026-08-12',
-            source: new JournalSource('adjustment', 'supplies-aug', 'Shop supplies'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('operating_expense'), 4500, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('bank'), 0, 4500, null, null),
-            ],
-        ));
+        $this->postings->post('2026-08-12', 'post_adjustment(?, ?, ?::date, ?::jsonb)', ['supplies-aug', 'Shop supplies', '2026-08-12', PostedLines::entered([
+            PostedLines::entry($this->ledger->roleAccount('operating_expense'), 4500, 0, null, null),
+            PostedLines::entry($this->ledger->roleAccount('bank'), 0, 4500, null, null),
+        ])]);
     }
 
     private function collectRent(string $sessionId, string $booth, string $date, int $amount, string $check): void
@@ -1007,17 +987,7 @@ final class MallDemo
             'gift_certificate',
             '01900000000070008000000000c0ffee',
         );
-        $drop = $this->ledger->newId();
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'cash-drop:' . $drop,
-            postingDate: '2026-10-03',
-            source: new JournalSource('cash_drop', $drop, 'Cash drop'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('cash_in_safe'), 10000, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('cash'), 0, 10000, null, null),
-            ],
-            sessionId: $sessionId,
-        ));
+        $this->postings->post('2026-10-03', 'drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
     }
 
     private function directory(): void

@@ -177,7 +177,6 @@ final class MallDoor
         /** @var LedgerStore&Stub $ledger */
         $ledger = self::stub($test, LedgerStore::class);
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
-        $ledger->method('post')->willReturn(self::JOURNAL);
         $ledger->method('periods')->willReturn([]);
         /** @var PostingFunctions&Stub $postings */
         $postings = self::stub($test, PostingFunctions::class);

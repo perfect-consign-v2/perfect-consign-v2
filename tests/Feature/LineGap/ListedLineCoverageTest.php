@@ -759,7 +759,6 @@ final class ListedLineCoverageTest extends TestCase
         $ledger = $this->createStub(\PerfectConsign\Ledger\LedgerStore::class);
         $ledger->method('addPeriod');
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
-        $ledger->method('post')->willReturn(self::TENANT);
         $ledger->method('journal')->willReturn([
             'source_type' => 'sale',
             'source_reference' => 'sale-1',

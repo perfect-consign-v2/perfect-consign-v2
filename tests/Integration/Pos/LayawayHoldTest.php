@@ -28,7 +28,7 @@ final class LayawayHoldTest extends TestCase
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
@@ -92,7 +92,7 @@ final class LayawayHoldTest extends TestCase
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
         $queue = new TicketQueue($statements, new TicketPricing($statements));
         $registerId = $ledger->newId();
@@ -196,7 +196,7 @@ final class LayawayHoldTest extends TestCase
         $schema = $this->schema($pdo);
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
-        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();

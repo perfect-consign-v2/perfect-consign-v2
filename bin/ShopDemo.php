@@ -30,8 +30,6 @@ use PerfectConsign\Feature\Pos\TicketQueue;
 use PerfectConsign\Feature\Pos\TicketStore;
 use PerfectConsign\Feature\Register\DenominationCount;
 use PerfectConsign\Ledger\JournalCash;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
@@ -136,7 +134,7 @@ final class ShopDemo
             throw new InvalidArgumentException('refusing an unexpected schema');
         }
         $this->statements = new Statements($pdo);
-        $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo), new JournalCash($pdo));
+        $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo));
         $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
@@ -493,15 +491,10 @@ final class ShopDemo
 
     private function opening(): void
     {
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'opening',
-            postingDate: '2026-07-31',
-            source: new JournalSource('opening', 'opening', 'Opening balance'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('bank'), 500000, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 500000, null, null),
-            ],
-        ));
+        $this->postings->post('2026-07-31', 'post_opening(?::date, ?::jsonb)', ['2026-07-31', PostedLines::entered([
+            PostedLines::entry($this->ledger->roleAccount('bank'), 500000, 0, null, null),
+            PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 500000, null, null),
+        ])]);
     }
 
     private function month(string $month): void
@@ -600,17 +593,7 @@ final class ShopDemo
             'gift_certificate',
             '01900000000070008000000000c0ffee',
         );
-        $drop = $this->ledger->newId();
-        $this->ledger->post(new JournalDraft(
-            postingKey: 'cash-drop:' . $drop,
-            postingDate: '2026-10-03',
-            source: new JournalSource('cash_drop', $drop, 'Cash drop'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('cash_in_safe'), 10000, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('cash'), 0, 10000, null, null),
-            ],
-            sessionId: $sessionId,
-        ));
+        $this->postings->post('2026-10-03', 'drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
     }
 
     private function openDrawer(string $day): string

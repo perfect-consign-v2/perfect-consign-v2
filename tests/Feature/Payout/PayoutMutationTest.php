@@ -57,7 +57,6 @@ final class PayoutMutationTest extends TestCase
     {
         $ledger = $this->createStub(LedgerStore::class);
         $postings = $this->createStub(PostingFunctions::class);
-        $ledger->method('post')->willReturn('jid');
         $statements = $this->createStub(Statements::class);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $pay = new PayoutDisburser(

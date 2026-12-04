@@ -129,14 +129,9 @@ final class SurvivorPinsTest extends TestCase
 
     public function testAZeroSettlementPostsNothing(): void
     {
-        $posts = 0;
-        $ledger = $this->createStub(LedgerStore::class);
-        $postings = $this->createStub(PostingFunctions::class);
-        $ledger->method('post')->willReturnCallback(static function () use (&$posts): string {
-            $posts++;
-
-            return 'journal';
-        });
+        $postings = $this->createMock(PostingFunctions::class);
+        $postings->expects(self::once())->method('postOrNothing')->willReturn(null);
+        $postings->expects(self::never())->method('post');
         $settler = new PayoutSettler(
             $postings,
             (new ReflectionClass(PayoutStore::class))->newInstanceWithoutConstructor(),
@@ -147,7 +142,6 @@ final class SurvivorPinsTest extends TestCase
         );
 
         self::assertSame('', $settler->settle('run', 'vendor', '2026-06-01'));
-        self::assertSame(0, $posts);
     }
 
     public function testMoveInDaysAreWordedOnTheNote(): void

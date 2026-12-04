@@ -311,7 +311,6 @@ final class PayoutMissLinesTest extends TestCase
     {
         $ledger = $this->createStub(LedgerStore::class);
         $ledger->method('roleAccount')->willReturn(MallDoor::ACCOUNT);
-        $ledger->method('post')->willReturn(MallDoor::JOURNAL);
 
         return $ledger;
     }

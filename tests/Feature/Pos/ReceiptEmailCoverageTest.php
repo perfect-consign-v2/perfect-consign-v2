@@ -333,7 +333,7 @@ final class ReceiptEmailCoverageTest extends TestCase
             $door,
         );
         $cash = new JournalCash($pdo);
-        $ledger = new LedgerStore($pdo, $rows, new LedgerPeriods($pdo), $cash);
+        $ledger = new LedgerStore($pdo, $rows, new LedgerPeriods($pdo));
         $actor = new Actor($session);
         $poster = new SalePoster(
             $ledger,

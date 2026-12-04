@@ -44,7 +44,7 @@ final class VendorMoneyTest extends TestCase
         $statements = new Statements($pdo);
         $periods = new LedgerPeriods($pdo);
         $cash = new JournalCash($pdo);
-        $ledger = new LedgerStore($pdo, $statements, $periods, $cash);
+        $ledger = new LedgerStore($pdo, $statements, $periods);
         $postings = new PostingFunctions($pdo, $periods);
         $money = new VendorMoney($statements);
         $pdo->beginTransaction();

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PerfectConsign\Tests\Feature\Ledger;
 
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
@@ -16,27 +15,6 @@ use ReflectionMethod;
 
 final class LedgerBoundaryTest extends TestCase
 {
-    public function testACentIsStoredAndZeroIsNot(): void
-    {
-        $calls = 0;
-        $statement = $this->createStub(PDOStatement::class);
-        $statement->method('execute')->willReturnCallback(static function () use (&$calls): bool {
-            $calls++;
-
-            return true;
-        });
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('prepare')->willReturn($statement);
-        $cash = new JournalCash($pdo);
-        $id = '01900000-0000-7000-8000-0000000000d1';
-
-        $cash->storeTendered($id, null);
-        $cash->storeTendered($id, 0);
-        self::assertSame(0, $calls);
-        $cash->storeTendered($id, 1);
-        self::assertSame(1, $calls);
-    }
-
     public function testAnEmptyRoleAccountIsRefused(): void
     {
         $statement = $this->createStub(PDOStatement::class);
@@ -113,6 +91,6 @@ final class LedgerBoundaryTest extends TestCase
 
     private function ledger(PDO $pdo): LedgerStore
     {
-        return new LedgerStore($pdo, new Statements($pdo), new LedgerPeriods($pdo), new JournalCash($pdo));
+        return new LedgerStore($pdo, new Statements($pdo), new LedgerPeriods($pdo));
     }
 }
