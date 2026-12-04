@@ -692,15 +692,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Pos\\TicketTenders.php' && $line === 169 && $from === '<' && $to === '<=') {
         return 'a zero remainder already returned, so this comparison only sees a remainder that is not zero';
     }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 66 && $from === '<' && $to === '<=') {
-        return 'the third failed insert throws before the loop condition is tested again';
-    }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 101 && $from === '>' && $to === '>=') {
-        return 'the day after the previous period is already the start, so assigning it changes nothing';
-    }
-    if ($file === 'src\\Ledger\\LedgerPeriods.php' && $line === 114 && $from === '<' && $to === '<=') {
-        return 'the day before the next period is already the end, so assigning it changes nothing';
-    }
     if ($file === 'src\\Shared\\Web\\layout.php' && $line === 220 && $from === '&&' && $to === '||') {
         return 'a vendor preview only lists vendor links, and an empty preview leaves the address unchanged';
     }

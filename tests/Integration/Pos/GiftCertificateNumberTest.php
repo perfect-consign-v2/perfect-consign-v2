@@ -6,7 +6,6 @@ namespace PerfectConsign\Tests\Feature\Pos;
 
 use PDO;
 use PerfectConsign\Feature\Pos\GiftIssue;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -25,7 +24,7 @@ final class GiftCertificateNumberTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $gifts = new GiftIssue($statements, $ledger, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
+        $gifts = new GiftIssue($statements, $ledger, new PostingFunctions($pdo));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         [$lower, $expected] = $this->wedge($statements);

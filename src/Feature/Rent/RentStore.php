@@ -70,7 +70,6 @@ final class RentStore
         }
 
         return $this->postings->post(
-            $onDate,
             'charge_rent(?::uuid, ?::date)',
             [$assignmentId, $periodStart],
         );

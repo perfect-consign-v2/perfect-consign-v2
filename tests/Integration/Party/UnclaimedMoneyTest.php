@@ -39,7 +39,7 @@ final class UnclaimedMoneyTest extends TestCase
         $actor = new Actor($session);
         $statements = new Statements($pdo);
         $periods = new LedgerPeriods($pdo);
-        $unclaimed = new UnclaimedMoney($statements, new PostingFunctions($pdo, $periods), QuietAudit::journal($statements, $actor, $session), $actor);
+        $unclaimed = new UnclaimedMoney($statements, new PostingFunctions($pdo), QuietAudit::journal($statements, $actor, $session), $actor);
         $moveOut = new VendorMoveOut($statements);
         $pdo->beginTransaction();
         try {
@@ -79,8 +79,7 @@ final class UnclaimedMoneyTest extends TestCase
     private function owedFromASale(Statements $statements, LedgerPeriods $periods, string $vendor, string $shift, int $amount, string $day): void
     {
         $book = $periods->defaultBookId();
-        $period = $periods->idFor($book, $day);
-        $periods->idFor($book, RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null));
+        $period = RowValue::string($statements->bound('SELECT open_period(?::uuid, ?::date)::text AS id', [$book, $day])[0]['id'] ?? null);
         $item = RowValue::string($statements->bound(
             'INSERT INTO items (code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
              VALUES (?, ?::uuid, ?, ?, ?, ?::date, 0, 1) RETURNING id::text AS id',

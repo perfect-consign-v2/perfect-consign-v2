@@ -60,7 +60,6 @@ final class RegisterSession
         }
 
         return $this->postings->perform(
-            $postingDate,
             'close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)',
             [$registerId, DenominationCount::json($counts), $typedCash, $card, $checks, $confirmed ? 'true' : 'false', $postingDate],
             function (string $sessionId): void {
@@ -76,7 +75,6 @@ final class RegisterSession
     public function drop(string $registerId, int $amount, string $postingDate, string $token): void
     {
         $this->postings->post(
-            $postingDate,
             'drop_cash(?::uuid, ?, ?::date, ?)',
             [$registerId, $amount, $postingDate, $token],
             beforeCommit: function (string $journalId): void {

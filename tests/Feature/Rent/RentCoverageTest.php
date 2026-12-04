@@ -51,7 +51,7 @@ final class RentCoverageTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())
             ->method('postBatch')
-            ->with(['2026-10-06', '2026-10-11'], 'post_late_fees(?::date)', ['2026-10-15'])
+            ->with('post_late_fees(?::date)', ['2026-10-15'])
             ->willReturn(2);
         $listed = $this->createStub(Statements::class);
         $listed->method('bound')->willReturn([['fee_date' => '2026-10-06'], ['fee_date' => '2026-10-11']]);

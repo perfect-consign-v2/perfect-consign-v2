@@ -26,7 +26,6 @@ final class StoreUse
     public function record(string $vendorId, string $itemCode, int $amount, string $postingDate, string $description, string $memo, #[\SensitiveParameter] string $token): string
     {
         return $this->postings->post(
-            $postingDate,
             'post_store_use(?::uuid, ?, ?, ?, ?, ?::date, ?)',
             [$vendorId, $itemCode, $amount, $description, $memo, $postingDate, $token],
             beforeCommit: function (string $journalId): void {

@@ -14,7 +14,6 @@ use PerfectConsign\Feature\Party\BadDebts;
 use PerfectConsign\Feature\Party\VendorMoveOut;
 use PerfectConsign\Feature\Report\VendorMoney;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
@@ -42,7 +41,7 @@ final class BadDebtTest extends TestCase
         $actor = new Actor($session);
         $statements = new Statements($pdo);
         $audit = QuietAudit::journal($statements, $actor, $session);
-        $badDebts = new BadDebts($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)), $audit, $actor);
+        $badDebts = new BadDebts($statements, new PostingFunctions($pdo), $audit, $actor);
         $moveOut = new VendorMoveOut($statements);
         $money = new VendorMoney($statements);
         $rules = new BadDebtRules($statements, $audit);
@@ -65,9 +64,6 @@ final class BadDebtTest extends TestCase
                 [$booth, $vendor]
             )[0]['id'] ?? null);
             $statements->change('INSERT INTO assignment_rent (assignment_id, amount_minor) VALUES (?::uuid, 7000)', [$stay]);
-            $periods = new LedgerPeriods($pdo);
-            $periods->idFor($periods->defaultBookId(), '2026-07-01');
-            $periods->idFor($periods->defaultBookId(), $today);
             $statements->bound("SELECT charge_rent(?::uuid, DATE '2026-07-01')", [$stay]);
 
             $debts = $moveOut->debts($vendor, $today);

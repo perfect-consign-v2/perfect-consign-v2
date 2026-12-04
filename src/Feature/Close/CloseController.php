@@ -39,7 +39,6 @@ final class CloseController
         $date = $posted !== '' ? $posted : $this->mall->today();
         try {
             $journalId = $this->postings->postOrNothing(
-                $date,
                 'post_period_close(?::uuid, ?::date)',
                 [$periodId, $posted === '' ? null : $posted],
                 function () use ($periodId): void {

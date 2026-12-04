@@ -73,7 +73,7 @@ final class CloseControllerGapTest extends TestCase
     {
         $postings = $this->createStub(PostingFunctions::class);
         $postings->method('postOrNothing')->willReturnCallback(
-            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use ($journal, &$asked): ?string {
+            static function (string $call, array $values, ?callable $beforeCommit = null) use ($journal, &$asked): ?string {
                 $asked = [$date, $call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit($journal);

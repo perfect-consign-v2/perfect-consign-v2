@@ -74,7 +74,6 @@ final class RentPosting
         // The database splits the receipt over the vendor's stays, the stay
         // with the oldest unpaid charge first, and refuses more than is owed.
         return $this->postings->post(
-            $today,
             'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?, ?)',
             [
                 $vendorId,

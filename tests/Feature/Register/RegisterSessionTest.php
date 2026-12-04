@@ -71,7 +71,7 @@ final class RegisterSessionTest extends TestCase
         $asked = [];
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('perform')->willReturnCallback(
-            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
+            static function (string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
                 $asked = [$date, $call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit('sess');
@@ -97,7 +97,7 @@ final class RegisterSessionTest extends TestCase
         $asked = [];
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
-            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
+            static function (string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
                 $asked = [$date, $call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit('journal');

@@ -6,7 +6,6 @@ namespace PerfectConsign\Feature\Rent;
 
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
-use PerfectConsign\Shared\Scalar\RowValue;
 
 /**
  * The nightly step for booth reservations: once a reserved stay's first rent
@@ -26,14 +25,10 @@ final class RentPaidAhead
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $today) !== 1) {
             return 0;
         }
-        $dates = [];
-        foreach ($this->statements->bound("SELECT to_char(on_date, 'YYYY-MM-DD') AS on_date FROM rent_paid_ahead_due(?::date)", [$today]) as $row) {
-            $dates[] = RowValue::string($row['on_date'] ?? null);
-        }
-        if ($dates === []) {
+        if ($this->statements->bound('SELECT 1 FROM rent_paid_ahead_due(?::date) LIMIT 1', [$today]) === []) {
             return 0;
         }
 
-        return $this->postings->postBatch($dates, 'recognize_rent_paid_in_advance(?::date)', [$today]);
+        return $this->postings->postBatch('recognize_rent_paid_in_advance(?::date)', [$today]);
     }
 }

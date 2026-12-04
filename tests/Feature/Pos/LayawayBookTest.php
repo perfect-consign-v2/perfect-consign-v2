@@ -69,7 +69,6 @@ final class LayawayBookTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('postBatch')
             ->with(
-                ['2026-10-01'],
                 'layaway_hold(?::uuid, ?::jsonb, ?, ?::date, ?::uuid)',
                 ['ticket-1', '{"cash":300,"checks":200}', '77', '2026-10-01', 'sess'],
             )
@@ -93,7 +92,7 @@ final class LayawayBookTest extends TestCase
     {
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('postBatch')
-            ->with(['2026-10-01'], self::anything(), ['ticket-1', '{}', null, '2026-10-01', 'sess'])
+            ->with(self::anything(), ['ticket-1', '{}', null, '2026-10-01', 'sess'])
             ->willReturn(0);
 
         (new LayawayBook($this->createStub(Statements::class), $postings))
@@ -122,7 +121,7 @@ final class LayawayBookTest extends TestCase
     {
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('perform')
-            ->with('2026-10-01', 'layaway_cancel(?::uuid, ?::date, ?::uuid)', ['ticket-1', '2026-10-01', 'sess'])
+            ->with('layaway_cancel(?::uuid, ?::date, ?::uuid)', ['ticket-1', '2026-10-01', 'sess'])
             ->willReturn('ticket-1');
         $book = new LayawayBook($this->createStub(Statements::class), $postings);
 

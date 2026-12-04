@@ -86,7 +86,6 @@ use PerfectConsign\Feature\WaitList\WaitListStore;
 use PerfectConsign\Ledger\CashRound;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Schema\MigrationLock;

@@ -93,7 +93,6 @@ final class LayawayBook
             throw new DatabaseRefusal('there is no open ticket');
         }
         $this->postings->postBatch(
-            [$date],
             'layaway_hold(?::uuid, ?::jsonb, ?, ?::date, ?::uuid)',
             [$ticketId, $this->paid($tender), $tender['check'], $date, $session],
         );
@@ -108,7 +107,7 @@ final class LayawayBook
         if ($ticketId === '') {
             throw new DatabaseRefusal('that ticket is not parked');
         }
-        $this->postings->perform($date, 'layaway_cancel(?::uuid, ?::date, ?::uuid)', [$ticketId, $date, $session]);
+        $this->postings->perform('layaway_cancel(?::uuid, ?::date, ?::uuid)', [$ticketId, $date, $session]);
     }
 
     /**

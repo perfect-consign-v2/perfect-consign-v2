@@ -77,9 +77,8 @@ final class VoidSecondSignatureTest extends TestCase
                 [$ticketId, $itemId]
             );
             $due = $statements->bound('SELECT ticket_due(?::uuid) AS due', [$ticketId]);
-            $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
+            $postings = new PostingFunctions($pdo);
             $saleId = $postings->post(
-                $date,
                 'post_sale(?::uuid, ?::jsonb, ?, ?, ?, ?::date, ?::uuid)',
                 [$ticketId, json_encode([['role' => 'card', 'amount' => (int) ($due[0]['due'] ?? 0)]], JSON_THROW_ON_ERROR), null, null, null, $date, $sessionId],
             );

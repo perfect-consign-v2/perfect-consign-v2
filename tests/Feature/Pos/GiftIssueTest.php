@@ -20,7 +20,6 @@ final class GiftIssueTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')
             ->with(
-                '2026-10-01',
                 'issue_stored_value(?, ?, ?, ?, ?, ?::date, ?::uuid, ?)',
                 ['store_credit', 'SC-9', 500, 'checks', '1042', '2026-10-01', 'sess', self::FORM_TOKEN],
             )

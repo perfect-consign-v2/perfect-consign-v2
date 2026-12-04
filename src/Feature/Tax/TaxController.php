@@ -37,7 +37,6 @@ final class TaxController
         try {
             $amount = Money::parseMinor($this->app->request()->field('amount'));
             $journalId = $this->postings->post(
-                $date,
                 'post_tax_payment(?, ?, ?::date)',
                 [$reference, $amount, $date],
                 beforeCommit: function () use ($tenant): void {

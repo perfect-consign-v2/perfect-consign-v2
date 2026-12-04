@@ -46,7 +46,6 @@ final class PayoutDisburser
     public function disburse(string $runId, string $vendorId, string $postingDate, ?string $sessionId = null): string
     {
         return $this->postings->postOrNothing(
-            $postingDate,
             'post_disbursement(?::uuid, ?::uuid, ?::date, ?::uuid)',
             [$runId, $vendorId, $postingDate, $sessionId],
             function (?string $journalId): void {

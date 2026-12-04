@@ -137,7 +137,7 @@ final class ShopDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo));
-        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
+        $this->postings = new PostingFunctions($pdo);
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -493,7 +493,7 @@ final class ShopDemo
 
     private function opening(): void
     {
-        $this->postings->post('2026-07-31', 'post_opening(?::date, ?::jsonb)', ['2026-07-31', PostedLines::entered([
+        $this->postings->post('post_opening(?::date, ?::jsonb)', ['2026-07-31', PostedLines::entered([
             PostedLines::entry($this->ledger->roleAccount('bank'), 500000, 0, null, null),
             PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 500000, null, null),
         ])]);
@@ -595,7 +595,7 @@ final class ShopDemo
             'gift_certificate',
             '01900000000070008000000000c0ffee',
         );
-        $this->postings->post('2026-10-03', 'drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
+        $this->postings->post('drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
     }
 
     private function openDrawer(string $day): string

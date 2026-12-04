@@ -9,9 +9,10 @@ use PDOException;
 
 /**
  * Posts through the database's posting functions, which work out their own
- * amounts and refuse what the rules do not allow. PHP opens the period, calls
- * the function, links the drawer and check in the same transaction, then has
- * every deferred rule checked before the commit.
+ * amounts, open the day's period, link their drawer and check, and refuse what
+ * the rules do not allow. PHP calls the function, runs its before-commit step
+ * in the same transaction, then has every deferred rule checked before the
+ * commit.
  *
  * Open for a test double. Production code constructs this class; it does not extend it.
  */
@@ -35,7 +36,6 @@ class PostingFunctions
 
     public function __construct(
         private readonly PDO $pdo,
-        private readonly LedgerPeriods $periods,
     ) {
     }
 
@@ -47,9 +47,9 @@ class PostingFunctions
      * @param list<string|int|null> $values
      * @param (callable(string): void)|null $beforeCommit
      */
-    public function post(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): string
+    public function post(string $call, array $values, ?callable $beforeCommit = null): string
     {
-        $journalId = $this->run([$postingDate], $call, $values, static function (mixed $posted) use ($beforeCommit): void {
+        $journalId = $this->run($call, $values, static function (mixed $posted) use ($beforeCommit): void {
             if (!is_string($posted) || $posted === '') {
                 throw new DatabaseRefusal('the posting function returned no journal');
             }
@@ -69,9 +69,9 @@ class PostingFunctions
      * @param list<string|int|null> $values
      * @param (callable(string): void)|null $beforeCommit
      */
-    public function perform(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): string
+    public function perform(string $call, array $values, ?callable $beforeCommit = null): string
     {
-        $answer = $this->run([$postingDate], $call, $values, static function (mixed $answer) use ($beforeCommit): void {
+        $answer = $this->run($call, $values, static function (mixed $answer) use ($beforeCommit): void {
             if (!is_string($answer) || $answer === '') {
                 throw new DatabaseRefusal('the posting function gave no answer');
             }
@@ -91,9 +91,9 @@ class PostingFunctions
      * @param list<string|int|null> $values
      * @param (callable(?string): void)|null $beforeCommit
      */
-    public function postOrNothing(string $postingDate, string $call, array $values, ?callable $beforeCommit = null): ?string
+    public function postOrNothing(string $call, array $values, ?callable $beforeCommit = null): ?string
     {
-        $posted = $this->run([$postingDate], $call, $values, static function (mixed $posted) use ($beforeCommit): void {
+        $posted = $this->run($call, $values, static function (mixed $posted) use ($beforeCommit): void {
             if ($posted !== null && (!is_string($posted) || $posted === '')) {
                 throw new DatabaseRefusal('the posting function returned no journal');
             }
@@ -106,25 +106,23 @@ class PostingFunctions
     }
 
     /**
-     * Runs a posting function that may post several journals (late fees), each
-     * on its own date, and returns how many it posted.
+     * Runs a posting function that may post several journals (late fees, one
+     * layaway deposit per tender) and returns how many it posted.
      *
-     * @param list<string> $postingDates
      * @param list<string|int|null> $values
      */
-    public function postBatch(array $postingDates, string $call, array $values): int
+    public function postBatch(string $call, array $values): int
     {
-        $posted = $this->run($postingDates, $call, $values, null);
+        $posted = $this->run($call, $values, null);
 
         return is_int($posted) ? $posted : (int) (is_string($posted) ? $posted : 0);
     }
 
     /**
-     * @param list<string> $postingDates
      * @param list<string|int|null> $values
      * @param (callable(mixed): void)|null $linked
      */
-    private function run(array $postingDates, string $call, array $values, ?callable $linked): mixed
+    private function run(string $call, array $values, ?callable $linked): mixed
     {
         if (preg_match(self::CALL, $call, $named) !== 1 || !in_array($named[1], self::POSTING, true)) {
             throw new DatabaseRefusal('that posting function is not one the books use');
@@ -133,10 +131,6 @@ class PostingFunctions
         try {
             if ($own) {
                 $this->pdo->beginTransaction();
-            }
-            $book = $this->periods->defaultBookId();
-            foreach (array_unique($postingDates) as $postingDate) {
-                $this->periods->idFor($book, $postingDate);
             }
             $statement = $this->pdo->prepare('SELECT ' . $call . ' AS posted');
             $statement->execute($values);

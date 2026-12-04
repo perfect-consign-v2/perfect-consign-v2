@@ -36,7 +36,6 @@ final class BoothCorrection
         $posted = '';
         $this->ceiling->second('booth.correct', $journalId, $overrideUser, $overridePassword, function () use ($date, $journalId, $itemId, $toVendorId, &$posted): void {
             $posted = $this->postings->post(
-                $date,
                 'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)',
                 [$journalId, $itemId, $toVendorId, $date],
             );

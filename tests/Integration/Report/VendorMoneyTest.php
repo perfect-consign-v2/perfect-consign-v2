@@ -45,7 +45,7 @@ final class VendorMoneyTest extends TestCase
         $periods = new LedgerPeriods($pdo);
         $cash = new JournalCash($pdo);
         $ledger = new LedgerStore($pdo, $statements, $periods);
-        $postings = new PostingFunctions($pdo, $periods);
+        $postings = new PostingFunctions($pdo);
         $money = new VendorMoney($statements);
         $pdo->beginTransaction();
         try {
@@ -64,7 +64,7 @@ final class VendorMoneyTest extends TestCase
             $stayId = RowValue::string($stay[0]['id'] ?? null);
             $statements->change('INSERT INTO assignment_rent (assignment_id, amount_minor) VALUES (?::uuid, ?)', [$stayId, 5000]);
 
-            $charge = $postings->post(self::MONTH, 'post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, self::MONTH, self::MONTH]);
+            $charge = $postings->post('post_rent_charge(?::uuid, ?::date, ?::date)', [$stayId, self::MONTH, self::MONTH]);
             self::assertNotSame('', $charge);
             $statements->change(
                 'UPDATE mall SET late_fees_enabled = true, late_fee_grace_days = 28, late_fee_first_minor = 700,
@@ -72,13 +72,12 @@ final class VendorMoneyTest extends TestCase
                 [self::MONTH]
             );
             $before = $this->fees($statements, '');
-            $posted = $postings->postBatch(['2026-04-29'], 'post_late_fees(?::date)', ['2026-04-30']);
+            $posted = $postings->postBatch('post_late_fees(?::date)', ['2026-04-30']);
             self::assertSame($posted, $this->fees($statements, '') - $before);
             self::assertSame(1, $this->fees($statements, $stayId));
 
             $session = $this->session($statements, $ledger);
             $receipt = $postings->post(
-                '2026-04-30',
                 'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid)',
                 [$vendorId, 0, 3000, 0, '2026-04-30', null, $session],
             );
@@ -145,7 +144,6 @@ final class VendorMoneyTest extends TestCase
             self::assertTrue($settings->isDepositsEnabled());
             self::assertTrue($choices->depositsEnabled());
             $deposit = $postings->post(
-                '2026-04-30',
                 'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean, ?::uuid)',
                 [$stayId, 1500, 'Key', '2026-04-30', 'false', $session],
             );

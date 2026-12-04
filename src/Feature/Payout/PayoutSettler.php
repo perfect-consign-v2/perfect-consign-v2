@@ -27,7 +27,6 @@ final class PayoutSettler
         $posted = [];
         foreach ($this->payouts->missingCharges($runId, $vendorId) as $charge) {
             $posted[] = $this->postings->post(
-                $charge['posting_date'],
                 'post_rent_charge(?::uuid, ?::date, ?::date)',
                 [$charge['assignment_id'], $charge['month_start'], $charge['posting_date']],
             );
@@ -66,7 +65,6 @@ final class PayoutSettler
     public function settle(string $runId, string $vendorId, string $postingDate): string
     {
         return $this->postings->postOrNothing(
-            $postingDate,
             'post_settlement(?::uuid, ?::uuid, ?::date)',
             [$runId, $vendorId, $postingDate],
             function (?string $journalId): void {

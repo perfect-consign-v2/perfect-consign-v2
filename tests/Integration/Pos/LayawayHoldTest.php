@@ -10,7 +10,6 @@ use PerfectConsign\Feature\Pos\TicketPricing;
 use PerfectConsign\Feature\Pos\TicketQueue;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\LedgerPeriods;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -29,7 +28,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
+        $book = new LayawayBook($statements, new PostingFunctions($pdo));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();
@@ -93,7 +92,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
+        $book = new LayawayBook($statements, new PostingFunctions($pdo));
         $queue = new TicketQueue($statements, new TicketPricing($statements));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
@@ -197,7 +196,7 @@ final class LayawayHoldTest extends TestCase
         $pdo->exec('SET search_path TO ' . $schema . ', pg_catalog, extensions');
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $book = new LayawayBook($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)));
+        $book = new LayawayBook($statements, new PostingFunctions($pdo));
         $registerId = $ledger->newId();
         $sessionId = $ledger->newId();
         $vendorId = $ledger->newId();

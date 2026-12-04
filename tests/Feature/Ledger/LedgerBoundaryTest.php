@@ -46,35 +46,6 @@ final class LedgerBoundaryTest extends TestCase
         $this->ledger($pdo)->newId();
     }
 
-    public function testAnOpenPeriodIsUsedAndABlankOneIsClosed(): void
-    {
-        $values = ['period-1', 'closed-period'];
-        $open = $this->createStub(PDOStatement::class);
-        $open->method('fetchColumn')->willReturnCallback(static function () use (&$values): string {
-            $next = array_shift($values);
-
-            return is_string($next) ? $next : '';
-        });
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('prepare')->willReturn($open);
-
-        self::assertSame('period-1', (new LedgerPeriods($pdo))->idFor('book-1', '2026-10-01'));
-
-        $blank = $this->createStub(PDOStatement::class);
-        $step = 0;
-        $blank->method('fetchColumn')->willReturnCallback(static function () use (&$step): string {
-            $step++;
-
-            return $step === 1 ? '' : 'closed-period';
-        });
-        $closed = $this->createStub(PDO::class);
-        $closed->method('prepare')->willReturn($blank);
-
-        $this->expectException(DatabaseRefusal::class);
-        $this->expectExceptionMessage('That day is already closed.');
-        (new LedgerPeriods($closed))->idFor('book-1', '2026-10-01');
-    }
-
     private function ledger(PDO $pdo): LedgerStore
     {
         return new LedgerStore($pdo, new Statements($pdo), new LedgerPeriods($pdo));

@@ -35,7 +35,6 @@ final class BadDebts
         $posted = 0;
         $this->statements->transaction(function () use ($vendorId, $reason, $today, $account, $username, &$posted): void {
             $posted = $this->postings->postBatch(
-                [$today],
                 'write_off(?::uuid, ?, ?::uuid, ?)',
                 [$vendorId, $reason, $account, $username]
             );
@@ -54,7 +53,6 @@ final class BadDebts
         $journal = '';
         $this->statements->transaction(function () use ($writeOffId, $amountMinor, $today, $account, $username, &$journal): void {
             $journal = $this->postings->post(
-                $today,
                 'write_off_recover(?::uuid, ?, ?::uuid, ?)',
                 [$writeOffId, $amountMinor, $account, $username]
             );

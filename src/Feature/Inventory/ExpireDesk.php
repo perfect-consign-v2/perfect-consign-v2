@@ -93,7 +93,6 @@ final class ExpireDesk
         $amount = Money::parseMinor($amountText);
 
         return $this->postings->post(
-            $postedOn,
             'post_expired_buy(?::uuid, ?, ?::date, ?)',
             [$itemId, $amount, $postedOn, $token],
             beforeCommit: function (string $journalId): void {

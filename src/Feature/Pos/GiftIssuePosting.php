@@ -29,7 +29,6 @@ final class GiftIssuePosting
         string $formToken = '',
     ): string {
         return $this->postings->post(
-            $date,
             'issue_stored_value(?, ?, ?, ?, ?, ?::date, ?::uuid, ?)',
             [$kind, $number, $amount, $tender, $check, $date, $session, $formToken],
         );

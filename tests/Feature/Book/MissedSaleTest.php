@@ -85,7 +85,6 @@ final class MissedSaleTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
             static function (
-                string $date,
                 string $call,
                 array $values,
                 ?callable $beforeCommit = null,

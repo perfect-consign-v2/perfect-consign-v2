@@ -44,7 +44,6 @@ final class BoothExtraController
     {
         $this->post($slug, 'Booth charge', function (string $stay, int $amount, string $reference, string $today): string {
             return $this->postings->post(
-                $today,
                 'post_booth_charge(?::uuid, ?, ?, ?::date)',
                 [$stay, $amount, $reference, $today],
                 beforeCommit: $this->audited('booth_charge'),
@@ -102,7 +101,6 @@ final class BoothExtraController
         }
 
         return $this->postings->post(
-            $today,
             'post_booth_deposit(?::uuid, ?, ?, ?::date, ?::boolean, ?::uuid)',
             [$stay, $amount, $reference, $today, $releasing ? 'true' : 'false', $session],
             beforeCommit: $this->audited('booth_deposit'),

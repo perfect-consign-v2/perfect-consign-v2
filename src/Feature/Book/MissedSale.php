@@ -56,7 +56,6 @@ final class MissedSale
         }
 
         return $this->postings->post(
-            $postingDate,
             'post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)',
             [$tagCode, $price, $postingDate, $said, $token, $account, $username],
             beforeCommit: function (string $journalId): void {

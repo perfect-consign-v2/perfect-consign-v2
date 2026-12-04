@@ -25,7 +25,6 @@ use PerfectConsign\Feature\Payout\PayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\PostingFunctions;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
@@ -49,7 +48,7 @@ final class PayoutRunTest extends TestCase
         $statements = new Statements($pdo);
         $audit = QuietAudit::journal($statements, $actor, $session);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
+        $postings = new PostingFunctions($pdo);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $lines = new PayoutRunLines($statements);
@@ -131,7 +130,6 @@ final class PayoutRunTest extends TestCase
                 [$ledger->newId(), $pieceCode, $vendorId, 'Office lamp', 'BC-' . $pieceCode, $date]
             );
             $purchase = $postings->post(
-                $date,
                 'post_store_use(?::uuid, ?, ?, ?, ?, ?::date, ?)',
                 [$vendorId, $pieceCode, 2500, 'Office lamp', 'for the office', $date, bin2hex(random_bytes(16))],
             );
@@ -143,7 +141,6 @@ final class PayoutRunTest extends TestCase
             );
             $stayId = RowValue::string($stay[0]['id'] ?? null);
             $postings->post(
-                $date,
                 'post_rent_charge(?::uuid, ?::date, ?::date)',
                 [$stayId, RowValue::string($stay[0]['period_start'] ?? null), $date],
             );

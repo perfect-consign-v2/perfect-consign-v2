@@ -159,7 +159,7 @@ final class MallDemo
         }
         $this->statements = new Statements($pdo);
         $this->ledger = new LedgerStore($pdo, $this->statements, new LedgerPeriods($pdo));
-        $this->postings = new PostingFunctions($pdo, new LedgerPeriods($pdo));
+        $this->postings = new PostingFunctions($pdo);
         $this->session = new \PerfectApp\Session\Session(null, false);
         $request = new \PerfectConsign\Shared\Http\Request('GET', '/', [], []);
         $auditLog = new \PerfectConsign\Bootstrap\AuditLog(
@@ -752,7 +752,6 @@ final class MallDemo
         $counted = RowValue::integer($rows[0]['cash'] ?? null) - $short;
         if ($short > 0) {
             $this->postings->perform(
-                $end,
                 'close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)',
                 [self::REGISTER, DenominationCount::json(DenominationCount::forAmount($counted)), $counted, 0, 0, 'true', $end],
             );
@@ -859,7 +858,6 @@ final class MallDemo
             return;
         }
         $this->postings->post(
-            $date,
             'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?, ?)',
             [RowValue::string($rows[0]['vendor_id'] ?? null), $open, 0, 0, $date, null, $sessionId, null, $open],
         );
@@ -910,7 +908,7 @@ final class MallDemo
 
     private function opening(): void
     {
-        $this->postings->post('2026-03-31', 'post_opening(?::date, ?::jsonb)', ['2026-03-31', PostedLines::entered([
+        $this->postings->post('post_opening(?::date, ?::jsonb)', ['2026-03-31', PostedLines::entered([
             PostedLines::entry($this->ledger->roleAccount('bank'), 2000000, 0, null, null),
             PostedLines::entry($this->ledger->roleAccount('retained_earnings'), 0, 2000000, null, null),
         ])]);
@@ -918,12 +916,12 @@ final class MallDemo
 
     private function taxPayment(): void
     {
-        $this->postings->post('2026-07-02', 'post_tax_payment(?, ?, ?::date)', ['2026-q2', 15000, '2026-07-02']);
+        $this->postings->post('post_tax_payment(?, ?, ?::date)', ['2026-q2', 15000, '2026-07-02']);
     }
 
     private function adjustment(): void
     {
-        $this->postings->post('2026-08-12', 'post_adjustment(?, ?, ?::date, ?::jsonb)', ['supplies-aug', 'Shop supplies', '2026-08-12', PostedLines::entered([
+        $this->postings->post('post_adjustment(?, ?, ?::date, ?::jsonb)', ['supplies-aug', 'Shop supplies', '2026-08-12', PostedLines::entered([
             PostedLines::entry($this->ledger->roleAccount('operating_expense'), 4500, 0, null, null),
             PostedLines::entry($this->ledger->roleAccount('bank'), 0, 4500, null, null),
         ])]);
@@ -936,7 +934,6 @@ final class MallDemo
             [$this->stayOn($booth, $date)]
         );
         $this->postings->post(
-            $date,
             'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?)',
             [RowValue::string($vendor[0]['vendor_id'] ?? null), 0, 0, $amount, $date, null, $sessionId, $check],
         );
@@ -992,7 +989,7 @@ final class MallDemo
             'gift_certificate',
             '01900000000070008000000000c0ffee',
         );
-        $this->postings->post('2026-10-03', 'drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
+        $this->postings->post('drop_cash(?::uuid, ?, ?::date, ?)', [self::REGISTER, 10000, '2026-10-03', bin2hex(random_bytes(16))]);
     }
 
     private function directory(): void

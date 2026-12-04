@@ -33,7 +33,6 @@ final class VendorClawback
     public function beforeVoid(string $saleId, string $postingDate): int
     {
         return $this->postings->postBatch(
-            [$postingDate],
             'clawback_reclass(?::uuid, ?::date)',
             [$saleId, $postingDate]
         );
@@ -50,7 +49,6 @@ final class VendorClawback
         }
 
         return $this->postings->post(
-            $postingDate,
             'clawback_apply(?::uuid, ?, ?::date)',
             [$vendorId, $runId, $postingDate]
         );

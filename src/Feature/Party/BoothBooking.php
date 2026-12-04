@@ -72,7 +72,6 @@ final class BoothBooking
         [$cash, $card, $checks] = $this->tenders($payment, $due['due']);
 
         return $this->postings->post(
-            $today,
             'assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, ?, ?, ?, ?::date, ?::uuid, ?)',
             [
                 $stay['booth'],
@@ -120,7 +119,6 @@ final class BoothBooking
         [$cash, $card, $checks] = $outcome === 'refund' ? $this->tenders($payment, $held) : [0, 0, 0];
 
         return $this->postings->post(
-            $today,
             'cancel_reservation(?::uuid, ?, ?, ?, ?, ?::date, ?, ?::uuid, ?)',
             [
                 $assignmentId,

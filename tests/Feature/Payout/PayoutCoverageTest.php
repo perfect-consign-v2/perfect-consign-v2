@@ -23,7 +23,6 @@ use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\RentShortfall;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\PostingFunctions;
-use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;

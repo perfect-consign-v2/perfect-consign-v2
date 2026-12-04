@@ -46,7 +46,7 @@ final class SaleReversal
         ): void {
             $this->ceiling->second('sale.void', $journalId, $overrideUser, $overridePassword);
             $this->clawback->beforeVoid($journalId, $date);
-            $posted = $this->postings->post($date, 'void_journal(?::uuid, ?::date, ?::uuid)', [$journalId, $date, $sessionId]);
+            $posted = $this->postings->post('void_journal(?::uuid, ?::date, ?::uuid)', [$journalId, $date, $sessionId]);
         });
 
         return $posted;
@@ -70,7 +70,6 @@ final class SaleReversal
         #[\SensitiveParameter] string $overridePassword = '',
     ): string {
         $post = fn (): string => $this->postings->post(
-            $date,
             'return_item(?::uuid, ?::uuid, ?, ?, ?, ?::date, ?::uuid)',
             [$saleId, $itemId, $refundRole, $refundRef, $check, $date, $sessionId],
             beforeCommit: function (string $journalId): void {

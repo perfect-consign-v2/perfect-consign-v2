@@ -118,7 +118,7 @@ final class InventoryMissCoverageTest extends TestCase
         $asked = [];
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
-            static function (string $date, string $call, array $values) use (&$asked): string {
+            static function (string $call, array $values) use (&$asked): string {
                 $asked = [$date, $call, $values];
 
                 return self::JOURNAL;

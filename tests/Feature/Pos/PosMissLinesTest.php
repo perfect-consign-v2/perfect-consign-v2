@@ -549,7 +549,7 @@ final class PosMissLinesTest extends TestCase
 
         $issuing = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
         $issuing->expects(self::once())->method('post')
-            ->with('2026-11-12', 'issue_stored_value(?, ?, ?, ?, ?, ?::date, ?::uuid, ?)', ['gift_card', '', 100, 'cash', null, '2026-11-12', MallDoor::DRAWER, str_repeat('ab', 16)])
+            ->with('issue_stored_value(?, ?, ?, ?, ?, ?::date, ?::uuid, ?)', ['gift_card', '', 100, 'cash', null, '2026-11-12', MallDoor::DRAWER, str_repeat('ab', 16)])
             ->willReturn(MallDoor::JOURNAL);
         self::assertSame(MallDoor::JOURNAL, (new GiftIssuePosting($issuing))->issue(MallDoor::DRAWER, '2026-11-12', '', 100, 'cash', null, 'gift_card', str_repeat('ab', 16)));
 

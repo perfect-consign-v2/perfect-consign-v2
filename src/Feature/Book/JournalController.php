@@ -11,7 +11,6 @@ use PerfectConsign\Feature\Register\RegisterStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
-use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Shared\Tenant\TenantRecord;
 
 final class JournalController
@@ -71,7 +70,6 @@ final class JournalController
                 : null;
             $posted = $this->app->request()->field('posting_date');
             $voidId = $this->postings->post(
-                $posted !== '' ? $posted : RowValue::string($journal['posting_date'] ?? null),
                 'void_journal(?::uuid, ?::date, ?::uuid)',
                 [$id, $posted === '' ? null : $posted, $sessionId],
             );

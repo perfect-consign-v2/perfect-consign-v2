@@ -46,7 +46,6 @@ final class SalePoster
         }
 
         return $this->postings->post(
-            $date,
             'post_sale(?::uuid, ?::jsonb, ?, ?, ?, ?::date, ?::uuid)',
             [
                 $ticketId,

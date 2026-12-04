@@ -43,7 +43,6 @@ final class AdjustmentController
         $date = $request->field('posting_date');
         try {
             $journalId = $this->postings->post(
-                $date,
                 'post_adjustment(?, ?, ?::date, ?::jsonb)',
                 [$request->field('source_reference'), $request->field('description'), $date, PostedLines::entered(PostedLines::read($request, 4, false))],
                 beforeCommit: $this->audit->on('adjustment.post'),

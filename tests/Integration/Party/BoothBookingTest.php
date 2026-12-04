@@ -11,7 +11,6 @@ use PerfectConsign\Feature\Dev\DemoSubject;
 use PerfectConsign\Feature\Party\AssignmentBook;
 use PerfectConsign\Feature\Party\BoothBooking;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -41,7 +40,7 @@ final class BoothBookingTest extends TestCase
         DemoSubject::stamp($pdo, $schema, $session);
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
-        $booking = new BoothBooking($statements, new PostingFunctions($pdo, new LedgerPeriods($pdo)), QuietAudit::journal($statements, new Actor($session), $session));
+        $booking = new BoothBooking($statements, new PostingFunctions($pdo), QuietAudit::journal($statements, new Actor($session), $session));
         $book = new AssignmentBook($statements);
         $pdo->beginTransaction();
         try {

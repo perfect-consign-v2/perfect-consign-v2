@@ -31,7 +31,6 @@ final class UnclaimedMoney
         [$account, $username] = $this->owner();
 
         return $this->posted('vendor.unclaimed_move', $vendorId, fn (): string => $this->postings->post(
-            $today,
             'move_to_unclaimed(?::uuid, ?, ?::uuid, ?)',
             [$vendorId, $reason, $account, $username]
         ));
@@ -48,7 +47,6 @@ final class UnclaimedMoney
         }
 
         return $this->posted('vendor.unclaimed_pay', $vendorId, fn (): string => $this->postings->post(
-            $today,
             'unclaimed_pay(?::uuid, ?, ?, ?, ?::uuid, ?, ?::uuid)',
             [$vendorId, $amountMinor, $way, $checkNumber, $account, $username, $way === 'cash' ? $sessionId : null],
         ));
@@ -59,7 +57,6 @@ final class UnclaimedMoney
         [$account, $username] = $this->owner();
 
         return $this->posted('vendor.unclaimed_remit', $vendorId, fn (): string => $this->postings->post(
-            $today,
             'unclaimed_remit(?::uuid, ?, ?, ?::uuid, ?)',
             [$vendorId, $amountMinor, $stateReference, $account, $username]
         ));

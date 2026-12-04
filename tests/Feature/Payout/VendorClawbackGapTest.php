@@ -23,7 +23,6 @@ final class VendorClawbackGapTest extends TestCase
     {
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('postBatch')->with(
-            ['2026-11-12'],
             'clawback_reclass(?::uuid, ?::date)',
             [MallDoor::JOURNAL, '2026-11-12'],
         )->willReturn(2);
@@ -35,7 +34,6 @@ final class VendorClawbackGapTest extends TestCase
     {
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->with(
-            '2026-11-12',
             'clawback_apply(?::uuid, ?, ?::date)',
             [MallDoor::VENDOR, MallDoor::RUN, '2026-11-12'],
         )->willReturn(MallDoor::JOURNAL);

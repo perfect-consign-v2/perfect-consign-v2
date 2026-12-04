@@ -40,7 +40,6 @@ final class OpeningController
         $date = $request->field('posting_date');
         try {
             $journalId = $this->postings->post(
-                $date,
                 'post_opening(?::date, ?::jsonb)',
                 [$date, PostedLines::entered(PostedLines::read($request, 6, true))],
                 beforeCommit: $this->audit->on('opening.post'),

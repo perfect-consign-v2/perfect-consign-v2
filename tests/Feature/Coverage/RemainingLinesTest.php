@@ -55,7 +55,6 @@ use PerfectConsign\Feature\WaitList\WaitListFields;
 use PerfectConsign\Feature\WaitList\WaitListStore;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalCash;
-use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
@@ -361,27 +360,6 @@ final class RemainingLinesTest extends TestCase
         self::assertSame('Declined', $listed[0]['status_label']);
     }
 
-    public function testAPeriodThatStaysClosedIsRefused(): void
-    {
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('inTransaction')->willReturn(false);
-        $pdo->method('prepare')->willReturnCallback(function (string $sql): PDOStatement {
-            $statement = $this->createStub(PDOStatement::class);
-            $statement->method('execute')->willReturn(true);
-            $statement->method('fetchColumn')->willReturnCallback(static function () use ($sql): string {
-                return str_contains($sql, 'INSERT INTO accounting_periods') ? '' : '';
-            });
-
-            return $statement;
-        });
-        try {
-            (new LedgerPeriods($pdo))->idFor('book-1', '2026-06-15');
-            self::fail('a day that stayed closed was opened');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('That day could not be opened.', $error->getMessage());
-        }
-    }
-
     public function testAVoidShortOfPayableIsReclassedAndABrokenReceiptIsRethrown(): void
     {
         /** @var LedgerStore&Stub $ledger */
@@ -410,7 +388,7 @@ final class RemainingLinesTest extends TestCase
         $actor = new Actor($signed);
         $voids = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
         $voids->expects(self::once())->method('post')
-            ->with('2026-11-12', 'void_journal(?::uuid, ?::date, ?::uuid)', [MallDoor::JOURNAL, '2026-11-12', MallDoor::DRAWER])
+            ->with('void_journal(?::uuid, ?::date, ?::uuid)', [MallDoor::JOURNAL, '2026-11-12', MallDoor::DRAWER])
             ->willReturn(MallDoor::JOURNAL);
         $reversal = new SaleReversal(
             $ledger,

@@ -57,7 +57,6 @@ final class ReceivedChecks
     public function bounce(string $journalId, string $postingDate): string
     {
         return $this->postings->post(
-            $postingDate,
             'return_check(?::uuid, ?::date)',
             [$journalId, $postingDate],
             beforeCommit: function (string $posted): void {

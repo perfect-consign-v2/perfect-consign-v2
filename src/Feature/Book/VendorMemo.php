@@ -41,7 +41,6 @@ final class VendorMemo
     public function record(string $vendorId, string $direction, int $amount, string $postingDate, string $reason, #[\SensitiveParameter] string $token): string
     {
         return $this->postings->post(
-            $postingDate,
             'post_vendor_memo(?::uuid, ?, ?, ?, ?::date, ?)',
             [$vendorId, $direction, $amount, $reason, $postingDate, $token],
             beforeCommit: function (string $journalId): void {
