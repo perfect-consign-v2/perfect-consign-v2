@@ -161,15 +161,15 @@ final class PayoutRunTest extends TestCase
             $settler->close($runId, $date);
             $lines->remember($runId, $vendorId);
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
-            self::assertSame('', $disburser->disburse($runId, $vendorId, $date));
+            $paid = $disburser->disburse($runId, $vendorId, $date);
+            self::assertNotSame('', $paid);
             $disburser->pay($runId, $date);
             $this->assertZeroSheetsStayZero($statements, $runId);
             $check = $statements->bound(
                 'SELECT disbursement_journal_id FROM payout_run_lines WHERE run_id = ?::uuid AND vendor_id = ?::uuid',
                 [$runId, $vendorId]
             )[0]['disbursement_journal_id'] ?? '';
-            self::assertIsString($check);
-            self::assertNotSame('', $check);
+            self::assertSame($paid, $check, 'paying the run again pays the same check once');
             self::assertFalse((new \PerfectConsign\Feature\Book\JournalVoids($statements))->voidable($check), 'a payout check is undone with its run, not voided alone');
             $idle = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(

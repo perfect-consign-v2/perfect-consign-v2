@@ -414,6 +414,7 @@ final class RemainingLinesTest extends TestCase
             $statements,
             new SaleCeiling($statements, $actor, QuietAudit::journal($statements, $actor, $signed), new Request('GET', '/', [], [])),
             new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
+            $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
         );
         self::assertSame(MallDoor::JOURNAL, $reversal->voidSale(MallDoor::DRAWER, '2026-11-12', MallDoor::JOURNAL));
 
@@ -423,13 +424,13 @@ final class RemainingLinesTest extends TestCase
         $poster = new SalePoster(
             $broken,
             new SaleReceipt($broken, $statements),
-            new ReceiptChange(),
             new SaleTickets($statements),
             new SaleReversal(
                 $broken,
                 $statements,
                 new SaleCeiling($statements, $door->actor, QuietAudit::journal($statements, $door->actor), new Request('GET', '/', [], [])),
                 new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
+                $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
             ),
             QuietAudit::make($statements),
             $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),

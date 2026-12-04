@@ -20,6 +20,7 @@ use PerfectConsign\Ledger\JournalSource;
 use PerfectConsign\Ledger\LedgerPeriods;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Support\ProbeMall;
@@ -116,7 +117,8 @@ final class VoidSecondSignatureTest extends TestCase
                     QuietAudit::journal($statements, $cashierActor),
                     $this->request(),
                 ),
-                new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
+                new VendorClawback($this->createStub(PostingFunctions::class), $statements),
+                new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo)),
             );
             try {
                 $reversals->voidSale($sessionId, $date, $saleId, '', '');

@@ -689,12 +689,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Feature\\Mall\\settings.php' && $line === 9 && $from === '>=' && $to === '>') {
         return 'day 1 is the fallback, so the strict comparison stores the same day';
     }
-    if ($file === 'src\\Feature\\Pos\\SaleJournal.php' && $line === 20 && $from === '>=' && $to === '>') {
-        return 'a one-cent round step never moves the due, so the equal case posts the same cash lines';
-    }
-    if ($file === 'src\\Feature\\Pos\\SaleJournal.php' && $line === 69 && $from === '>' && $to === '>=') {
-        return 'a zero vendor share posts no payable or receivable either way';
-    }
     if ($file === 'src\\Feature\\Pos\\TicketTenders.php' && $line === 169 && $from === '<' && $to === '<=') {
         return 'a zero remainder already returned, so this comparison only sees a remainder that is not zero';
     }
@@ -709,9 +703,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     }
     if ($file === 'src\\Shared\\Web\\layout.php' && $line === 220 && $from === '&&' && $to === '||') {
         return 'a vendor preview only lists vendor links, and an empty preview leaves the address unchanged';
-    }
-    if ($file === 'src\\Feature\\Register\\RegisterSession.php' && $line === 112 && $from === '>' && $to === '>=') {
-        return 'a zero difference returns before the variance lines are chosen';
     }
     if ($file === 'src\\Feature\\Backup\\NightlyCopy.php' && $line === 73 && $from === '>' && $to === '>=') {
         return 'two backup names cannot be the same day, so the equal case does not exist';
@@ -751,9 +742,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     }
     if ($file === 'src\\Feature\\Vendor\\VendorCheck.php' && ($line === 70 || $line === 115 || $line === 126) && $from === '>' && $to === '>=') {
         return 'nothing owed and a negative amount both stay at zero';
-    }
-    if ($file === 'src\\Feature\\Pos\\SaleJournal.php' && ($line === 130 || $line === 147) && $from === '>' && $to === '>=') {
-        return 'a zero cash difference posts a zero rounding line either way';
     }
     if ($file === 'src\\Feature\\Pos\\pos.php' && $line === 96 && $from === '>' && $to === '>=') {
         return 'a zero cash adjustment is not shown, and a positive one keeps the plus sign';

@@ -241,7 +241,7 @@ final class LayawayHoldTest extends TestCase
             ]);
             self::fail('a layaway hold posted on a ticket that was already held');
         } catch (DatabaseRefusal $error) {
-            self::assertSame('there is no open ticket', $error->getMessage());
+            self::assertSame('Start a sale, then try again.', $error->getMessage());
         }
         $left = $statements->bound(
             "SELECT id FROM journals WHERE source_type = 'layaway_deposit' AND source_reference = ?",

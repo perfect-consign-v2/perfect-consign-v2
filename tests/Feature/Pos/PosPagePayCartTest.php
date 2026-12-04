@@ -14,7 +14,6 @@ use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\PosCartView;
 use PerfectConsign\Feature\Pos\PosRegister;
-use PerfectConsign\Feature\Pos\ReceiptChange;
 use PerfectConsign\Feature\Pos\RegisterGate;
 use PerfectConsign\Feature\Pos\SaleHold;
 use PerfectConsign\Feature\Pos\SalePoster;
@@ -201,7 +200,6 @@ final class PosPagePayCartTest extends TestCase
         $poster = new SalePoster(
             $ledger,
             new SaleReceipt($ledger, $statements),
-            new ReceiptChange(),
             (new ReflectionClass(SaleTickets::class))->newInstanceWithoutConstructor(),
             (new ReflectionClass(SaleReversal::class))->newInstanceWithoutConstructor(),
             QuietAudit::make($statements),

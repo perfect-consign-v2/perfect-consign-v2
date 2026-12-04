@@ -77,12 +77,12 @@ final class TenderSplit
     }
 
     /**
-     * @return array{
-     *     line: array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string},
-     *     check: ?string
-     * }
+     * The tender a return pays back in, as return_item reads it: the role,
+     * the stored value it names, and a check's number.
+     *
+     * @return array{role: string, ref: ?string, check: ?string}
      */
-    public function credit(Request $request, int $amount): array
+    public function refund(Request $request): array
     {
         $role = $request->field('return_tender');
         if (!in_array($role, self::ROLES, true)) {
@@ -95,16 +95,10 @@ final class TenderSplit
                 throw new DatabaseRefusal('a check sale needs a check number');
             }
         }
-        $subledger = $this->subledger($request, $role, 'return_number');
 
         return [
-            'line' => PostedLines::entry(
-                $this->ledger->roleAccount($role),
-                0,
-                $amount,
-                $subledger['type'],
-                $subledger['ref']
-            ),
+            'role' => $role,
+            'ref' => $this->subledger($request, $role, 'return_number')['ref'],
             'check' => $check,
         ];
     }

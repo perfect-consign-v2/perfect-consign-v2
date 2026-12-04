@@ -16,7 +16,6 @@ final class VendorClawbackGapTest extends TestCase
     {
         $clawback = new VendorClawback($this->createStub(PostingFunctions::class), $this->balances(12, 9, 9));
 
-        self::assertSame(12, $clawback->openPayable(MallDoor::VENDOR));
         self::assertSame(9, $clawback->openReceivable(MallDoor::VENDOR));
     }
 

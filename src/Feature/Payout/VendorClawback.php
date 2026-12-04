@@ -21,11 +21,6 @@ final class VendorClawback
     ) {
     }
 
-    public function openPayable(string $vendorId): int
-    {
-        return $this->read('SELECT GREATEST(vendor_open_payable(?::uuid), 0) AS total', $vendorId);
-    }
-
     public function openReceivable(string $vendorId): int
     {
         return $this->read('SELECT GREATEST(vendor_open_clawback(?::uuid), 0) AS total', $vendorId);

@@ -97,14 +97,15 @@ final class PosPayController
         $session = $this->gate->session($slug);
         try {
             $request = $this->app->request();
-            $credit = $this->tenders->credit($request, $this->poster->refundAmount($id, $this->itemId()));
+            $refund = $this->tenders->refund($request);
             $this->poster->returnItem(
                 $session,
                 $this->mall->today(),
                 $id,
                 $this->itemId(),
-                $credit['line'],
-                $credit['check'],
+                $refund['role'],
+                $refund['ref'],
+                $refund['check'],
                 $request->field('override_user'),
                 $request->field('override_password'),
             );

@@ -16,7 +16,6 @@ final class SalePoster
     public function __construct(
         private readonly LedgerStore $ledger,
         private readonly SaleReceipt $receipts,
-        private readonly ReceiptChange $change,
         private readonly SaleTickets $tickets,
         private readonly SaleReversal $reversals,
         private readonly JournalAudit $audit,
@@ -100,15 +99,13 @@ final class SalePoster
         return $this->reversals->voidSale($sessionId, $date, $journalId, $overrideUser, $overridePassword);
     }
 
-    /**
-     * @param array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string} $credit
-     */
     public function returnItem(
         string $sessionId,
         string $date,
         string $saleId,
         string $itemId,
-        array $credit,
+        string $refundRole,
+        ?string $refundRef,
         ?string $check,
         string $overrideUser = '',
         #[\SensitiveParameter] string $overridePassword = '',
@@ -118,7 +115,8 @@ final class SalePoster
             $date,
             $saleId,
             $itemId,
-            $credit,
+            $refundRole,
+            $refundRef,
             $check,
             $overrideUser,
             $overridePassword,
@@ -147,11 +145,6 @@ final class SalePoster
         $journal = $this->sale($journalId);
 
         return $this->receipts->read($journalId, $journal);
-    }
-
-    public function refundAmount(string $journalId, string $itemId): int
-    {
-        return $this->change->owed($this->receipt($journalId), $itemId);
     }
 
     /**

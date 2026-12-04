@@ -338,13 +338,13 @@ final class ReceiptEmailCoverageTest extends TestCase
         $poster = new SalePoster(
             $ledger,
             new SaleReceipt($ledger, $rows),
-            new ReceiptChange(),
             new SaleTickets($rows),
             new SaleReversal(
                 $ledger,
                 $rows,
                 new SaleCeiling($rows, $actor, QuietAudit::journal($rows, $actor), $request),
                 new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $rows),
+                $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
             ),
             QuietAudit::make($rows),
             $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),

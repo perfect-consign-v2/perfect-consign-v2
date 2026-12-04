@@ -20,7 +20,6 @@ use PerfectConsign\Feature\Payout\PayoutWindow;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\LayawayBook;
-use PerfectConsign\Feature\Pos\ReceiptChange;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\TicketBuyer;
@@ -192,11 +191,11 @@ final class ShopDemo
             $this->statements,
             $ceiling,
             new \PerfectConsign\Feature\Payout\VendorClawback($this->postings, $this->statements),
+            $this->postings,
         );
         $this->poster = new SalePoster(
             $this->ledger,
             new SaleReceipt($this->ledger, $this->statements),
-            new ReceiptChange(),
             $saleTickets,
             $reversals,
             $journalAudit,
@@ -701,8 +700,9 @@ final class ShopDemo
             $date,
             $sale['journal'],
             $sale['item'],
-            PostedLines::entry($this->ledger->roleAccount('cash'), 0, $sale['due'], null, null),
-            null
+            'cash',
+            null,
+            null,
         );
     }
 

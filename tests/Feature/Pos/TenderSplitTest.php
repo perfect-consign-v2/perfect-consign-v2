@@ -48,12 +48,29 @@ final class TenderSplitTest extends TestCase
     public function testAReturnNeedsAKnownTender(): void
     {
         try {
-            $this->split()->credit(new Request('POST', '/pos/return', [], [
+            $this->split()->refund(new Request('POST', '/pos/return', [], [
                 'return_tender' => 'points',
-            ]), 100);
+            ]));
             self::fail('an unknown return tender was accepted');
         } catch (DatabaseRefusal $error) {
             self::assertSame('a return credits one tender', $error->getMessage());
+        }
+    }
+
+    public function testAReturnNamesItsTenderAndCheck(): void
+    {
+        self::assertSame(
+            ['role' => 'checks', 'ref' => null, 'check' => '1042'],
+            $this->split()->refund(new Request('POST', '/pos/return', [], [
+                'return_tender' => 'checks',
+                'return_check_number' => '1042',
+            ])),
+        );
+        try {
+            $this->split()->refund(new Request('POST', '/pos/return', [], ['return_tender' => 'checks']));
+            self::fail('a check return without a number was accepted');
+        } catch (DatabaseRefusal $error) {
+            self::assertSame('a check sale needs a check number', $error->getMessage());
         }
     }
 

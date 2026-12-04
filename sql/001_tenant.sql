@@ -11765,6 +11765,109 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.return_item(target_sale uuid, target_item uuid, refund_role text, refund_ref text, check_number text, on_date date, drawer_shift uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    sold record;
+    total bigint;
+    owed bigint;
+    against_payable bigint;
+    lines jsonb := '[]'::jsonb;
+    posted uuid;
+BEGIN
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'return:' || target_sale::text || ':' || target_item::text;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    IF drawer_shift IS NULL OR NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT sale.price_minor * sale.quantity AS price, sale.quantity, sale.commission_minor AS commission, sale.tax_minor AS tax,
+           sale.discount_minor AS discount, sale.store_discount_minor AS store_discount, item.vendor_id, item.placement,
+           COALESCE(item.cost_minor, 0) * sale.quantity AS cost
+    INTO sold
+    FROM public.sale_lines AS sale
+    JOIN public.items AS item ON item.id = sale.item_id
+    JOIN public.journals AS journal ON journal.id = sale.journal_id
+    WHERE sale.journal_id = target_sale AND sale.item_id = target_item
+      AND journal.source_type = 'sale' AND NOT journal.is_reversal;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'that item is not on the ticket'
+            USING ERRCODE = '23514';
+    END IF;
+    IF refund_role IS NULL OR refund_role NOT IN ('cash', 'card', 'checks', 'gift_certificate', 'gift_card', 'store_credit') THEN
+        RAISE EXCEPTION 'a return credits one tender'
+            USING ERRCODE = '22023';
+    END IF;
+    IF refund_role = 'checks' AND btrim(COALESCE(check_number, '')) = '' THEN
+        RAISE EXCEPTION 'a check sale needs a check number'
+            USING ERRCODE = '22023';
+    END IF;
+    IF refund_role IN ('gift_certificate', 'gift_card', 'store_credit') AND (
+        refund_ref IS NULL OR refund_ref !~ '^[0-9a-f-]{36}$'
+        OR NOT EXISTS (SELECT 1 FROM public.stored_values WHERE id = refund_ref::uuid AND kind = refund_role)
+    ) THEN
+        RAISE EXCEPTION '%', CASE refund_role
+            WHEN 'gift_certificate' THEN 'that gift certificate number is not on file'
+            ELSE 'that ' || replace(refund_role, '_', ' ') || ' number is not on file' END
+            USING ERRCODE = '23514';
+    END IF;
+
+    total := sold.price - sold.discount - sold.store_discount + sold.tax;
+    IF sold.placement = 'store' THEN
+        IF sold.price - sold.discount > 0 THEN
+            lines := lines || jsonb_build_array(public.posting_line('store_sales', sold.price - sold.discount, 0));
+        END IF;
+        IF sold.cost > 0 THEN
+            lines := lines || jsonb_build_array(
+                public.posting_line('inventory', sold.cost, 0),
+                public.posting_line('cost_of_goods', 0, sold.cost)
+            );
+        END IF;
+    ELSIF sold.commission > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('commission_revenue', sold.commission, 0));
+    END IF;
+    IF sold.tax > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('sales_tax_payable', sold.tax, 0));
+    END IF;
+    IF sold.store_discount > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('promotion_expense', 0, sold.store_discount));
+    END IF;
+    owed := sold.price - sold.discount - sold.commission;
+    IF sold.placement <> 'store' AND owed > 0 THEN
+        against_payable := LEAST(owed, GREATEST(0, public.vendor_open_payable(sold.vendor_id)));
+        IF against_payable > 0 THEN
+            lines := lines || jsonb_build_array(public.posting_line('vendor_payable', against_payable, 0, 'vendor', sold.vendor_id::text));
+        END IF;
+        IF owed > against_payable THEN
+            lines := lines || jsonb_build_array(public.posting_line('vendor_receivable', owed - against_payable, 0, 'vendor', sold.vendor_id::text));
+        END IF;
+    END IF;
+    lines := lines || jsonb_build_array(public.posting_line(
+        refund_role, 0, total,
+        CASE WHEN refund_role IN ('gift_certificate', 'gift_card', 'store_credit') THEN refund_role END,
+        CASE WHEN refund_role IN ('gift_certificate', 'gift_card', 'store_credit') THEN refund_ref END
+    ));
+
+    posted := public.post_lines(
+        'return:' || target_sale::text || ':' || target_item::text, on_date, 'item_return', 'return:' || target_item::text, 'Return', lines
+    );
+    INSERT INTO public.item_returns (journal_id, sale_journal_id, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
+    VALUES (posted, target_sale, target_item, sold.price, sold.quantity, sold.commission, sold.tax, sold.discount, sold.store_discount);
+    INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    IF refund_role = 'checks' THEN
+        INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
+    END IF;
+    RETURN posted;
+END;
+$$;
+
+
 CREATE FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) RETURNS uuid
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -15455,6 +15558,8 @@ REVOKE ALL ON FUNCTION public.retire_ticket_snaps() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.retire_ticket_snaps() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.return_check(received uuid, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.return_check(received uuid, on_date date) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.return_item(target_sale uuid, target_item uuid, refund_role text, refund_ref text, check_number text, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.return_item(target_sale uuid, target_item uuid, refund_role text, refund_ref text, check_number text, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reverse_payout_run(target uuid, entry_day date, actor text, reason text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.sale_ticket(p_journal uuid) FROM PUBLIC;
