@@ -1,7 +1,7 @@
 ---
 title: What PC2 is today vs full mall screens
 category: Platform notes
-hesk: pending
+hesk: published 2026-12-03
 as_of: 2026-12-03
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: Store activity names the signed-in account
 category: Platform notes
-hesk: published 2026-11-29
+hesk: published 2026-12-03
 as_of: 2026-11-28
 ---
 
