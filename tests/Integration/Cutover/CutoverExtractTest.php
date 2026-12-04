@@ -7,8 +7,6 @@ namespace PerfectConsign\Tests\Integration\Cutover;
 use PDO;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 3) . '/bin/cutover-extract.php';
-
 /**
  * The PC1 copy, against a small store shaped like PC1 (a public schema with
  * tenants and a shared table, and the store's own tenant_<id> schema): every
@@ -26,6 +24,11 @@ final class CutoverExtractTest extends TestCase
     private PDO $pdo;
 
     private string $directory;
+
+    public static function setUpBeforeClass(): void
+    {
+        require_once dirname(__DIR__, 3) . '/bin/cutover-extract.php';
+    }
 
     protected function setUp(): void
     {

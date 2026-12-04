@@ -8,8 +8,6 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-require_once dirname(__DIR__, 3) . '/bin/cutover-extract.php';
-
 /**
  * The PC1 copy names its tables only through checked, quoted identifiers,
  * finds the store's schema only from a real store id, and never writes over
@@ -17,6 +15,11 @@ require_once dirname(__DIR__, 3) . '/bin/cutover-extract.php';
  */
 final class CutoverExtractTest extends TestCase
 {
+    public static function setUpBeforeClass(): void
+    {
+        require_once dirname(__DIR__, 3) . '/bin/cutover-extract.php';
+    }
+
     public function testAStoreIdThatIsNotAUuidIsRefusedBeforeAnyQuery(): void
     {
         $pdo = $this->createMock(PDO::class);

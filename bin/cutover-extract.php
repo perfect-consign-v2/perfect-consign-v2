@@ -42,6 +42,11 @@ function cutoverExtract(PDO $pdo, string $slug, string $directory, string $publi
     }
     $pdo->exec('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     try {
+        // The same row always copies the same way, whatever computer reads it:
+        // times in UTC, dates in ISO order, floats to their last digit.
+        $pdo->exec("SET LOCAL TimeZone = 'UTC'");
+        $pdo->exec("SET LOCAL DateStyle = 'ISO, YMD'");
+        $pdo->exec('SET LOCAL extra_float_digits = 3');
         $tenant = $pdo->prepare('SELECT tenant_id::text FROM ' . cutoverQuoted($publicSchema) . '.tenants WHERE lower(slug) = lower(?)');
         $tenant->execute([$slug]);
         $ids = $tenant->fetchAll(PDO::FETCH_COLUMN);
