@@ -35,7 +35,6 @@ use PerfectConsign\Feature\Register\DenominationCount;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
 use PerfectConsign\Feature\Rent\RentStore;
-use PerfectConsign\Ledger\CashRound;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\JournalDraft;
 use PerfectConsign\Ledger\JournalSource;
@@ -154,8 +153,6 @@ final class MallDemo
 
     private int $shopperNo = 0;
 
-    private bool $roundCash = false;
-
     public function __construct(private readonly PDO $pdo, private readonly string $schema)
     {
         if (preg_match('/^tenant_[0-9a-f]{32}$/', $schema) !== 1) {
@@ -207,7 +204,7 @@ final class MallDemo
             $ceiling,
             new TicketPriceChange($this->statements, $pricing, $journalAudit),
         );
-        $attach = new \PerfectConsign\Feature\Pos\SaleTicketAttach($this->statements);
+        $saleTickets = new \PerfectConsign\Feature\Pos\SaleTickets($this->statements);
         $reversals = new \PerfectConsign\Feature\Pos\SaleReversal(
             $this->ledger,
             $this->statements,
@@ -218,9 +215,11 @@ final class MallDemo
             $this->ledger,
             new SaleReceipt($this->ledger, $this->statements),
             new ReceiptChange(),
-            $attach,
+            $saleTickets,
             $reversals,
             $journalAudit,
+            $this->postings,
+            new JournalCash($pdo),
         );
         $this->rent = new RentStore(
             $this->statements,
@@ -596,7 +595,6 @@ final class MallDemo
     {
         $this->useMall();
         $this->note( "2026-10\n");
-        $this->roundCash = true;
         $this->statements->change('UPDATE mall SET cash_round_minor = 5', []);
         $session = $this->openDrawer('2026-10-01');
         $this->chargeAndCollect($session, 'C-2', '2026-10-01');
@@ -995,7 +993,7 @@ final class MallDemo
         $this->tickets->scan($sessionId, $this->shelfBarcode('EVE'));
         $cart = $this->tickets->cart($sessionId);
         $this->nameShopper($cart['ticket_id']);
-        (new LayawayBook($this->statements, $this->ledger, $this->postings))->hold($sessionId, '2026-10-03', $cart['ticket_id'], [
+        (new LayawayBook($this->statements, $this->postings))->hold($sessionId, '2026-10-03', $cart['ticket_id'], [
             'lines' => [PostedLines::entry($this->ledger->roleAccount('cash'), 2000, 0, null, null)],
             'sum' => 2000,
             'check' => null,
@@ -1117,15 +1115,14 @@ final class MallDemo
     {
         $cart = $this->tickets->cart($sessionId);
         $due = $cart['due'];
-        $roundOn = !$card && $check === null && $this->roundCash ? 5 : 0;
         $account = $check !== null ? 'checks' : ($card ? 'card' : 'cash');
         $cash = $card || $check !== null ? 0 : $due;
-        $this->poster->pay($sessionId, $date, $roundOn, $cart, [
+        $this->poster->pay($sessionId, $date, $cart, [
             'lines' => [PostedLines::entry($this->ledger->roleAccount($account), $due, 0, null, null)],
             'sum' => $due,
             'check' => $check,
             'cash' => $cash,
-        ], $cash > 0 ? ($roundOn >= 1 ? CashRound::rounded($due, $roundOn) : $due) : null);
+        ], null);
     }
 
     private function shelfBarcode(string $vendor): string

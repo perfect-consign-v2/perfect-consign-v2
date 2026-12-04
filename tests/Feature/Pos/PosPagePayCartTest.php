@@ -20,7 +20,7 @@ use PerfectConsign\Feature\Pos\SaleHold;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\SaleReversal;
-use PerfectConsign\Feature\Pos\SaleTicketAttach;
+use PerfectConsign\Feature\Pos\SaleTickets;
 use PerfectConsign\Feature\Pos\SnapSync;
 use PerfectConsign\Feature\Pos\TicketCustomer;
 use PerfectConsign\Feature\Pos\TicketStore;
@@ -202,9 +202,11 @@ final class PosPagePayCartTest extends TestCase
             $ledger,
             new SaleReceipt($ledger, $statements),
             new ReceiptChange(),
-            (new ReflectionClass(SaleTicketAttach::class))->newInstanceWithoutConstructor(),
+            (new ReflectionClass(SaleTickets::class))->newInstanceWithoutConstructor(),
             (new ReflectionClass(SaleReversal::class))->newInstanceWithoutConstructor(),
             QuietAudit::make($statements),
+            $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
+            new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)),
         );
         $view = $this->view($this->register($statements), true, [], [
             'sales' => new SaleHold(new Session(['sale_tendered:demo' => '20.00'], false)),

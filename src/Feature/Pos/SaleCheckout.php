@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Pos;
 
 use PerfectConsign\Feature\Mall\MallSettings;
-use PerfectConsign\Ledger\CashRound;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\Money;
 use PerfectConsign\Shared\Http\Request;
@@ -57,7 +56,7 @@ final class SaleCheckout
             return $this->hold($slug, $session, $cart, $entered);
         }
 
-        return $this->settle($slug, $session, $request, $cart, $deposits, $entered);
+        return $this->settle($slug, $session, $request, $cart, $entered);
     }
 
     /**
@@ -152,27 +151,17 @@ final class SaleCheckout
      * } $entered
      * @return array{path: string, notice: string, journal_id: string, journal_no: int}
      */
-    private function settle(string $slug, string $session, Request $request, array $cart, int $deposits, array $entered): array
+    private function settle(string $slug, string $session, Request $request, array $cart, array $entered): array
     {
-        $tender = $this->basket->includeDeposits($cart['ticket_id'], $deposits, $entered);
-        $nonCash = $tender['sum'] - $tender['cash'];
-        $cashDue = $this->cashDue($tender['cash'], $nonCash, $deposits, $cart['due']);
-        $shown = $request->field('cash_received');
-        if ($tender['cash'] > $cashDue) {
-            if ($shown === '') {
-                $shown = $this->dollars($tender['cash']);
-            }
-            $tender = $this->cashAt($tender, $cashDue);
-        }
+        $received = $request->field('cash_received');
         $journalId = $this->poster->pay(
             $session,
             $this->mall->today(),
-            $this->roundOn($tender['cash'], $nonCash, $deposits),
             $cart,
-            $tender,
-            $shown === '' ? null : Money::parseMinor($shown),
+            $entered,
+            $received === '' ? null : Money::parseMinor($received),
         );
-        $this->sales->keep($slug, $journalId, $shown);
+        $this->sales->keep($slug, $journalId, $this->poster->tendered($journalId));
 
         return [
             'path' => '/' . $slug . '/pos',
@@ -180,63 +169,6 @@ final class SaleCheckout
             'journal_id' => $journalId,
             'journal_no' => $this->poster->number($journalId),
         ];
-    }
-
-    private function roundOn(int $cash, int $nonCash, int $deposits): int
-    {
-        $step = $this->mall->cashRoundMinor();
-        $allCash = $cash > 0 && $nonCash === 0 && $deposits === 0;
-        if ($step >= 1 && $allCash) {
-            return $step;
-        }
-
-        return 0;
-    }
-
-    private function cashDue(int $cash, int $nonCash, int $deposits, int $due): int
-    {
-        $residual = max(0, $due - $nonCash);
-        $step = $this->roundOn($cash, $nonCash, $deposits);
-        if ($step >= 1) {
-            return CashRound::rounded($residual, $step);
-        }
-
-        return $residual;
-    }
-
-    /**
-     * @param array{
-     *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
-     *     sum: int,
-     *     check: ?string,
-     *     cash: int
-     * } $tender
-     * @return array{
-     *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
-     *     sum: int,
-     *     check: ?string,
-     *     cash: int
-     * }
-     */
-    private function cashAt(array $tender, int $cash): array
-    {
-        $replaced = false;
-        foreach ($tender['lines'] as $index => $line) {
-            if ($replaced || $line['debit'] !== $tender['cash']) {
-                continue;
-            }
-            $tender['lines'][$index]['debit'] = $cash;
-            $replaced = true;
-        }
-        $tender['sum'] = $tender['sum'] - $tender['cash'] + $cash;
-        $tender['cash'] = $cash;
-
-        return $tender;
-    }
-
-    private function dollars(int $minor): string
-    {
-        return intdiv($minor, 100) . '.' . str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT);
     }
 
     /**

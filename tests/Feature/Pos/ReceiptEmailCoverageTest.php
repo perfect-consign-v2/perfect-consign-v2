@@ -41,7 +41,7 @@ use PerfectConsign\Feature\Pos\ReceiptView;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\SaleReversal;
-use PerfectConsign\Feature\Pos\SaleTicketAttach;
+use PerfectConsign\Feature\Pos\SaleTickets;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerPeriods;
@@ -339,7 +339,7 @@ final class ReceiptEmailCoverageTest extends TestCase
             $ledger,
             new SaleReceipt($ledger, $rows),
             new ReceiptChange(),
-            new SaleTicketAttach($rows),
+            new SaleTickets($rows),
             new SaleReversal(
                 $ledger,
                 $rows,
@@ -347,6 +347,8 @@ final class ReceiptEmailCoverageTest extends TestCase
                 new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $rows),
             ),
             QuietAudit::make($rows),
+            $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
+            new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)),
         );
 
         return [

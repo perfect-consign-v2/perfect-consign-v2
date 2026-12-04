@@ -24,7 +24,7 @@ use PerfectConsign\Feature\Pos\SaleHold;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\SaleReversal;
-use PerfectConsign\Feature\Pos\SaleTicketAttach;
+use PerfectConsign\Feature\Pos\SaleTickets;
 use PerfectConsign\Feature\Pos\SnapSync;
 use PerfectConsign\Feature\Pos\TicketBuyer;
 use PerfectConsign\Feature\Pos\TicketCustomer;
@@ -96,7 +96,7 @@ final class PosPageGapTest extends TestCase
                 $door->mall,
             ),
             new RegisterGate($door->app, $door->register, $tickets),
-            new LayawayBook($statements, $door->ledger, $door->postings),
+            new LayawayBook($statements, $door->postings),
             new SnapSync($statements),
         );
         $hold = new SaleHold($door->session);
@@ -109,9 +109,11 @@ final class PosPageGapTest extends TestCase
                 $door->ledger,
                 new SaleReceipt($door->ledger, $statements),
                 new ReceiptChange(),
-                new SaleTicketAttach($statements),
+                new SaleTickets($statements),
                 new SaleReversal($door->ledger, $statements, $ceiling, new VendorClawback($door->postings, $statements)),
                 QuietAudit::make($statements),
+                $door->postings,
+                new JournalCash($door->pdo),
             ),
             $payouts,
         );

@@ -37,7 +37,7 @@ use PerfectConsign\Feature\Pos\ReceiptView;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\SaleReversal;
-use PerfectConsign\Feature\Pos\SaleTicketAttach;
+use PerfectConsign\Feature\Pos\SaleTickets;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Report\LedgerReport;
 use PerfectConsign\Feature\Report\ReportCatalog;
@@ -424,7 +424,7 @@ final class RemainingLinesTest extends TestCase
             $broken,
             new SaleReceipt($broken, $statements),
             new ReceiptChange(),
-            new SaleTicketAttach($statements),
+            new SaleTickets($statements),
             new SaleReversal(
                 $broken,
                 $statements,
@@ -432,6 +432,8 @@ final class RemainingLinesTest extends TestCase
                 new VendorClawback($this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), $statements),
             ),
             QuietAudit::make($statements),
+            $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class),
+            new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)),
         );
         $view = new ReceiptView(
             $door->app,

@@ -6,7 +6,6 @@ namespace PerfectConsign\Tests\Feature\Pos;
 
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
@@ -19,16 +18,10 @@ final class LayawayBookTest extends TestCase
 {
     public function testABlankTicketHasNoBalanceOrPayments(): void
     {
-        $book = new LayawayBook($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class));
+        $book = new LayawayBook($this->createStub(Statements::class), $this->createStub(PostingFunctions::class));
 
         self::assertSame(0, $book->balance(''));
         self::assertSame([], $book->payments(''));
-        self::assertSame(['lines' => [], 'sum' => 0, 'check' => null, 'cash' => 0], $book->include('t', 0, [
-            'lines' => [],
-            'sum' => 0,
-            'check' => null,
-            'cash' => 0,
-        ]));
     }
 
     public function testTheBalanceIsTheDatabaseAnswer(): void
@@ -36,7 +29,7 @@ final class LayawayBookTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturn([['balance' => 425]]);
 
-        self::assertSame(425, (new LayawayBook($statements, $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class)))->balance('ticket-1'));
+        self::assertSame(425, (new LayawayBook($statements, $this->createStub(PostingFunctions::class)))->balance('ticket-1'));
     }
 
     public function testPaymentsNameUnknownTendersAndMarkRefunds(): void
@@ -46,7 +39,7 @@ final class LayawayBookTest extends TestCase
             ['posted_on' => '2026-10-01', 'tender' => 'points', 'amount' => 50, 'source_type' => 'layaway_refund'],
             ['posted_on' => '2026-10-02', 'tender' => 'cash', 'amount' => 25, 'source_type' => 'layaway_deposit'],
         ]);
-        $book = new LayawayBook($statements, $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class));
+        $book = new LayawayBook($statements, $this->createStub(PostingFunctions::class));
 
         self::assertSame([
             ['posted_on' => '2026-10-01', 'tender' => 'points', 'amount' => 50, 'kind' => 'Refund'],
@@ -58,7 +51,7 @@ final class LayawayBookTest extends TestCase
     {
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::never())->method('postBatch');
-        $book = new LayawayBook($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $postings);
+        $book = new LayawayBook($this->createStub(Statements::class), $postings);
         try {
             $book->hold('sess', '2026-10-01', '', ['lines' => [], 'sum' => 10, 'check' => null, 'cash' => 10]);
             self::fail('a blank ticket was parked');
@@ -81,7 +74,7 @@ final class LayawayBookTest extends TestCase
                 ['ticket-1', '{"cash":300,"checks":200}', '77', '2026-10-01', 'sess'],
             )
             ->willReturn(2);
-        $book = new LayawayBook($statements, $this->createStub(LedgerStore::class), $postings);
+        $book = new LayawayBook($statements, $postings);
 
         $book->hold('sess', '2026-10-01', 'ticket-1', [
             'lines' => [
@@ -103,7 +96,7 @@ final class LayawayBookTest extends TestCase
             ->with(['2026-10-01'], self::anything(), ['ticket-1', '{}', null, '2026-10-01', 'sess'])
             ->willReturn(0);
 
-        (new LayawayBook($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $postings))
+        (new LayawayBook($this->createStub(Statements::class), $postings))
             ->hold('sess', '2026-10-01', 'ticket-1', ['lines' => [], 'sum' => 0, 'check' => null, 'cash' => 0]);
     }
 
@@ -111,7 +104,7 @@ final class LayawayBookTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturn([[]]);
-        $book = new LayawayBook($statements, $this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class));
+        $book = new LayawayBook($statements, $this->createStub(PostingFunctions::class));
         try {
             $book->hold('sess', '2026-10-01', 'ticket-1', [
                 'lines' => [['account_id' => 'acct', 'debit' => 10, 'credit' => 0, 'subledger_type' => null, 'subledger_ref' => null]],
@@ -131,7 +124,7 @@ final class LayawayBookTest extends TestCase
         $postings->expects(self::once())->method('perform')
             ->with('2026-10-01', 'layaway_cancel(?::uuid, ?::date, ?::uuid)', ['ticket-1', '2026-10-01', 'sess'])
             ->willReturn('ticket-1');
-        $book = new LayawayBook($this->createStub(Statements::class), $this->createStub(LedgerStore::class), $postings);
+        $book = new LayawayBook($this->createStub(Statements::class), $postings);
 
         $book->cancel('sess', '2026-10-01', 'ticket-1');
         try {
@@ -140,37 +133,5 @@ final class LayawayBookTest extends TestCase
         } catch (DatabaseRefusal $error) {
             self::assertSame('that ticket is not parked', $error->getMessage());
         }
-    }
-
-    public function testDepositsAreIncludedOnTheTender(): void
-    {
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturn('layaway');
-        $book = new LayawayBook($this->createStub(Statements::class), $ledger, $this->createStub(PostingFunctions::class));
-        $tender = $book->include('ticket-1', 25, [
-            'lines' => [],
-            'sum' => 10,
-            'check' => null,
-            'cash' => 10,
-        ]);
-
-        self::assertSame(35, $tender['sum']);
-        self::assertSame('layaway', $tender['lines'][0]['account_id']);
-        self::assertSame(25, $tender['lines'][0]['debit']);
-    }
-
-    public function testOneCentOfDepositIsIncluded(): void
-    {
-        $ledger = $this->createStub(LedgerStore::class);
-        $ledger->method('roleAccount')->willReturn('layaway');
-        $tender = (new LayawayBook($this->createStub(Statements::class), $ledger, $this->createStub(PostingFunctions::class)))->include('ticket-1', 1, [
-            'lines' => [],
-            'sum' => 0,
-            'check' => null,
-            'cash' => 0,
-        ]);
-
-        self::assertSame(1, $tender['sum']);
-        self::assertSame(1, $tender['lines'][0]['debit']);
     }
 }

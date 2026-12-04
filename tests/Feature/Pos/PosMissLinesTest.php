@@ -69,11 +69,10 @@ use PerfectConsign\Feature\Pos\ReceiptView;
 use PerfectConsign\Feature\Pos\RegisterGate;
 use PerfectConsign\Feature\Pos\SaleCheckout;
 use PerfectConsign\Feature\Pos\SaleHold;
-use PerfectConsign\Feature\Pos\SaleJournal;
 use PerfectConsign\Feature\Pos\SalePoster;
 use PerfectConsign\Feature\Pos\SaleReceipt;
 use PerfectConsign\Feature\Pos\SaleReversal;
-use PerfectConsign\Feature\Pos\SaleTicketAttach;
+use PerfectConsign\Feature\Pos\SaleTickets;
 use PerfectConsign\Feature\Pos\ScanSearch;
 use PerfectConsign\Feature\Pos\SnapController;
 use PerfectConsign\Feature\Pos\SnapSync;
@@ -247,7 +246,7 @@ final class PosMissLinesTest extends TestCase
         ]);
         $slipStatements = new CartStatements($this->createStub(PDO::class));
         $slipStatements->badPrice = true;
-        $slips = new LayawaySlip($slipStatements, new TicketPricing($slipStatements), new LayawayBook($slipStatements, $door->ledger, $door->postings));
+        $slips = new LayawaySlip($slipStatements, new TicketPricing($slipStatements), new LayawayBook($slipStatements, $door->postings));
         $this->capture(function () use ($door, $slips): void {
             $this->layaway($door, $slips)->cancel(MallDoor::SLUG);
         });
@@ -322,8 +321,8 @@ final class PosMissLinesTest extends TestCase
             'tax_exempt' => false,
             'returned' => false,
         ]]];
-        $poster = new SalePoster($sale, new SaleReceipt($sale, $receipts), new ReceiptChange(), new SaleTicketAttach($receipts), $this->reversal($sale, $receipts), QuietAudit::make($receipts));
-        $view = new ReceiptView($door->app, new SalePoster($door->ledger, new SaleReceipt($door->ledger, $door->statements), new ReceiptChange(), new SaleTicketAttach($door->statements), $this->reversal($door->ledger, $door->statements), QuietAudit::make($door->statements)), new JournalCash($door->pdo), new ReceiptChange(), $this->parties($door));
+        $poster = new SalePoster($sale, new SaleReceipt($sale, $receipts), new ReceiptChange(), new SaleTickets($receipts), $this->reversal($sale, $receipts), QuietAudit::make($receipts), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)));
+        $view = new ReceiptView($door->app, new SalePoster($door->ledger, new SaleReceipt($door->ledger, $door->statements), new ReceiptChange(), new SaleTickets($door->statements), $this->reversal($door->ledger, $door->statements), QuietAudit::make($door->statements), $door->postings, new JournalCash($door->pdo)), new JournalCash($door->pdo), new ReceiptChange(), $this->parties($door));
         $this->capture(function () use ($door, $sale, $poster, $view): void {
             $this->pay($door, $sale, $poster, $view)->returnItem(MallDoor::SLUG, MallDoor::JOURNAL);
         });
@@ -455,44 +454,17 @@ final class PosMissLinesTest extends TestCase
 
     public function testSaleMathAndTicketGuards(): void
     {
-        $change = new ReceiptChange();
-        try {
-            $change->accept(100, 50, 50, 0, 10);
-            self::fail('short tenders must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        try {
-            $change->accept(100, 100, 100, 0, 50);
-            self::fail('short cash must be refused');
-        } catch (DatabaseRefusal) {
-        }
-
         $ledger = $this->saleLedger();
-        $lines = SaleJournal::sale($ledger, [[
-            'vendor_id' => MallDoor::VENDOR,
-            'placement' => 'store',
-            'price' => 500,
-            'quantity' => 2,
-            'commission' => 0,
-            'tax' => 0,
-            'discount' => 100,
-            'store_discount' => 0,
-            'cost' => 40,
-        ]], [PostedLines::entry(MallDoor::ACCOUNT, 800, 0, null, null)], 800, 0, 800);
-        self::assertNotSame([], $lines);
-
         $bare = $this->createStub(LedgerStore::class);
         $bare->method('roleAccount')->willReturn(MallDoor::ACCOUNT);
-        $poster = new SalePoster($bare, new SaleReceipt($bare, new RoutedStatements($this->createStub(PDO::class))), new ReceiptChange(), new SaleTicketAttach(new RoutedStatements($this->createStub(PDO::class))), $this->reversal($bare, new RoutedStatements($this->createStub(PDO::class))), QuietAudit::make(new RoutedStatements($this->createStub(PDO::class))));
+        $selling = $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class);
+        $selling->method('post')->willThrowException(new DatabaseRefusal('a ticket needs an item'));
+        $poster = new SalePoster($bare, new SaleReceipt($bare, new RoutedStatements($this->createStub(PDO::class))), new ReceiptChange(), new SaleTickets(new RoutedStatements($this->createStub(PDO::class))), $this->reversal($bare, new RoutedStatements($this->createStub(PDO::class))), QuietAudit::make(new RoutedStatements($this->createStub(PDO::class))), $selling, new \PerfectConsign\Ledger\JournalCash($this->createStub(PDO::class)));
         try {
-            $poster->pay(MallDoor::DRAWER, '2026-11-12', 0, [
-                'ticket_id' => self::TICKET,
-                'posting_key' => '',
-                'lines' => [],
-                'due' => 0,
-            ], ['lines' => [], 'sum' => 0, 'check' => null, 'cash' => 0], null);
-            self::fail('an empty ticket must be refused');
-        } catch (DatabaseRefusal) {
+            $poster->pay(MallDoor::DRAWER, '2026-11-12', ['ticket_id' => '', 'posting_key' => ''], ['lines' => [], 'sum' => 0, 'check' => null, 'cash' => 0], null);
+            self::fail('a sale with no ticket must be refused');
+        } catch (DatabaseRefusal $error) {
+            self::assertSame('a ticket needs an item', $error->getMessage());
         }
         try {
             $poster->number(MallDoor::JOURNAL);
@@ -514,7 +486,7 @@ final class PosMissLinesTest extends TestCase
                 new TicketCustomer($statements, new CustomerStore($statements, new PartyIdentity($statements))),
                 new SaleCeiling($statements, $this->actor(), QuietAudit::journal($statements, $this->actor()), new Request('GET', '/', [], [])),
                 new TicketPriceChange($statements, new TicketPricing($statements), QuietAudit::journal($statements, $this->actor())),
-            ), new TicketTenders($statements, $ledger, new RegisterStore($statements, new MallClock($this->mall($statements)), new RegisterActivity($statements, new MallClock($this->mall($statements)))), new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()), $this->mall($statements)), new LayawayBook($statements, $ledger, $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))),
+            ), new TicketTenders($statements, $ledger, new RegisterStore($statements, new MallClock($this->mall($statements)), new RegisterActivity($statements, new MallClock($this->mall($statements)))), new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()), $this->mall($statements)), new LayawayBook($statements, $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))),
             $this->split($this->door('GET', '/', [], [])),
             $poster,
             $this->mall($statements),
@@ -537,7 +509,7 @@ final class PosMissLinesTest extends TestCase
         $cash->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $cash->rowRoutes[] = ['match' => 'tax_bps', 'rows' => [['tax_bps' => 0, 'cash_round_minor' => 0]]];
         $checkout = new SaleCheckout(
-            new CheckoutBasket($this->store($cash, $ledger), new TicketTenders($cash, $ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new FixedPayoutWindow()), $this->mall($cash)), new LayawayBook($cash, $ledger, $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))),
+            new CheckoutBasket($this->store($cash, $ledger), new TicketTenders($cash, $ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new FixedPayoutWindow()), $this->mall($cash)), new LayawayBook($cash, $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))),
             new TenderSplit($ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new FixedPayoutWindow()), $this->mall($cash)),
             $poster,
             $this->mall($cash),
@@ -547,64 +519,6 @@ final class PosMissLinesTest extends TestCase
         try {
             $checkout->pay(MallDoor::SLUG, MallDoor::DRAWER, new Request('POST', '/', [], ['tender_cash' => '1.00', 'posting_key' => 'ticket-key']));
             self::fail('an empty item list must be refused');
-        } catch (DatabaseRefusal) {
-        }
-
-        $attach = new SaleTicketAttach($statements);
-        try {
-            $attach->saleKey(self::TICKET, 'other');
-            self::fail('a stored key mismatch must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        try {
-            (new SaleTicketAttach(new RoutedStatements($this->createStub(PDO::class))))->attach(MallDoor::JOURNAL, self::TICKET, []);
-            self::fail('an unlocked ticket must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        $locked = new RoutedStatements($this->createStub(PDO::class));
-        $locked->boundRoutes[] = ['match' => 'FOR UPDATE', 'rows' => [['id' => self::TICKET]]];
-        $locked->affectedCount = 0;
-        try {
-            (new SaleTicketAttach($locked))->attach(MallDoor::JOURNAL, self::TICKET, []);
-            self::fail('a missed update must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        $mismatch = new RoutedStatements($this->createStub(PDO::class));
-        $mismatch->boundRoutes[] = ['match' => 'FOR UPDATE', 'rows' => [['id' => self::TICKET]]];
-        $mismatch->boundRoutes[] = ['match' => 'FROM ticket_lines', 'rows' => []];
-        try {
-            (new SaleTicketAttach($mismatch))->attach(MallDoor::JOURNAL, self::TICKET, [[
-                'line_no' => 1,
-                'item_id' => self::ITEM,
-                'price' => 1,
-                'quantity' => 1,
-                'commission' => 0,
-                'tax' => 0,
-                'discount' => 0,
-                'store_discount' => 0,
-            ]]);
-            self::fail('a changed ticket must be refused');
-        } catch (DatabaseRefusal) {
-        }
-        $changed = new RoutedStatements($this->createStub(PDO::class));
-        $changed->boundRoutes[] = ['match' => 'FOR UPDATE', 'rows' => [['id' => self::TICKET]]];
-        $changed->boundRoutes[] = ['match' => 'FROM ticket_lines', 'rows' => [[
-            'item_id' => self::ITEM,
-            'price_minor' => 2,
-            'quantity' => 1,
-        ]]];
-        try {
-            (new SaleTicketAttach($changed))->attach(MallDoor::JOURNAL, self::TICKET, [[
-                'line_no' => 1,
-                'item_id' => self::ITEM,
-                'price' => 1,
-                'quantity' => 1,
-                'commission' => 0,
-                'tax' => 0,
-                'discount' => 0,
-                'store_discount' => 0,
-            ]]);
-            self::fail('a price mismatch must be refused');
         } catch (DatabaseRefusal) {
         }
 
@@ -759,7 +673,7 @@ final class PosMissLinesTest extends TestCase
         self::assertSame([], (new TicketQueue(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class)))))->layaways());
 
         try {
-            (new LayawaySlip(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class))), new LayawayBook(new RoutedStatements($this->createStub(PDO::class)), $sale, $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))))->read('not-a-uuid');
+            (new LayawaySlip(new RoutedStatements($this->createStub(PDO::class)), new TicketPricing(new RoutedStatements($this->createStub(PDO::class))), new LayawayBook(new RoutedStatements($this->createStub(PDO::class)), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class))))->read('not-a-uuid');
             self::fail('a bad layaway id must be refused');
         } catch (DatabaseRefusal) {
         }
@@ -829,7 +743,7 @@ final class PosMissLinesTest extends TestCase
             'tax_exempt' => false,
             'returned' => false,
         ]]];
-        $poster = new SalePoster($sale, new SaleReceipt($sale, $bad), new ReceiptChange(), new SaleTicketAttach($bad), $this->reversal($sale, $bad), QuietAudit::make($bad));
+        $poster = new SalePoster($sale, new SaleReceipt($sale, $bad), new ReceiptChange(), new SaleTickets($bad), $this->reversal($sale, $bad), QuietAudit::make($bad), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)));
         $door = $this->door('POST', '/' . MallDoor::SLUG . '/pos/receipt/' . MallDoor::JOURNAL . '/return', [], [
             'csrf' => 'csrf-token',
             'item_id' => self::ITEM,
@@ -863,7 +777,7 @@ final class PosMissLinesTest extends TestCase
         $posted->boundRoutes[] = ['match' => 'item.placement', 'rows' => [$line]];
         $posted->boundRoutes[] = ['match' => 'AS total', 'rows' => [['total' => 0]]];
         $posted->boundRoutes[] = ['match' => 'line.debit_minor > 0', 'rows' => [['account_id' => MallDoor::ACCOUNT]]];
-        $ready = new SalePoster($sale, new SaleReceipt($sale, $posted), new ReceiptChange(), new SaleTicketAttach($posted), $this->reversal($sale, $posted), QuietAudit::make($posted));
+        $ready = new SalePoster($sale, new SaleReceipt($sale, $posted), new ReceiptChange(), new SaleTickets($posted), $this->reversal($sale, $posted), QuietAudit::make($posted), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)));
         $again = $this->door('POST', '/' . MallDoor::SLUG . '/pos/receipt/' . MallDoor::JOURNAL . '/return', [], [
             'csrf' => 'csrf-token',
             'item_id' => self::ITEM,
@@ -897,7 +811,7 @@ final class PosMissLinesTest extends TestCase
             $tickets,
             new TicketTenders($statements, $door->ledger, new RegisterStore($statements, $clock, new RegisterActivity($statements, $clock)), $payouts, $door->mall),
             new RegisterGate($door->app, $door->register, $tickets),
-            new LayawayBook($statements, $door->ledger, $door->postings),
+            new LayawayBook($statements, $door->postings),
             new SnapSync($statements),
         );
         $hold = new SaleHold($door->session);
@@ -907,7 +821,7 @@ final class PosMissLinesTest extends TestCase
             $register,
             new GiftIssue($statements, $door->ledger, $door->postings),
             $hold,
-            new SalePoster($ledger, new SaleReceipt($ledger, $statements), new ReceiptChange(), new SaleTicketAttach($statements), $this->reversal($ledger, $statements), QuietAudit::make($statements)),
+            new SalePoster($ledger, new SaleReceipt($ledger, $statements), new ReceiptChange(), new SaleTickets($statements), $this->reversal($ledger, $statements), QuietAudit::make($statements), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class))),
             $payouts,
         ), $hold);
     }
@@ -1125,7 +1039,7 @@ final class PosMissLinesTest extends TestCase
             $door->mall,
             $this->gate($door),
             $this->page($door, $door->statements),
-            new LayawayBook($door->statements, $door->ledger, $door->postings),
+            new LayawayBook($door->statements, $door->postings),
             $slips,
             new SaleHold($door->session),
         );
@@ -1141,7 +1055,7 @@ final class PosMissLinesTest extends TestCase
             $this->store($door->statements, $door->ledger),
             new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall),
             new GiftIssue($door->statements, $door->ledger, $door->postings),
-            new LayawayBook($door->statements, $door->ledger, $door->postings),
+            new LayawayBook($door->statements, $door->postings),
             new SaleHold($door->session),
         );
     }
@@ -1161,9 +1075,9 @@ final class PosMissLinesTest extends TestCase
     private function checkout(MallDoor $door): SaleCheckout
     {
         return new SaleCheckout(
-            new CheckoutBasket($this->store($door->statements, $door->ledger), new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall), new LayawayBook($door->statements, $door->ledger, $door->postings)),
+            new CheckoutBasket($this->store($door->statements, $door->ledger), new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall), new LayawayBook($door->statements, $door->postings)),
             $this->split($door),
-            new SalePoster($door->ledger, new SaleReceipt($door->ledger, $door->statements), new ReceiptChange(), new SaleTicketAttach($door->statements), $this->reversal($door->ledger, $door->statements), QuietAudit::make($door->statements)),
+            new SalePoster($door->ledger, new SaleReceipt($door->ledger, $door->statements), new ReceiptChange(), new SaleTickets($door->statements), $this->reversal($door->ledger, $door->statements), QuietAudit::make($door->statements), $door->postings, new JournalCash($door->pdo)),
             $door->mall,
             new SaleHold($door->session),
             new TicketCustomer($door->statements, new CustomerStore($door->statements, new PartyIdentity($door->statements))),
@@ -1173,7 +1087,7 @@ final class PosMissLinesTest extends TestCase
     private function pay(MallDoor $door, ?LedgerStore $ledger = null, ?SalePoster $poster = null, ?ReceiptView $view = null): PosPayController
     {
         $ledger ??= $door->ledger;
-        $poster ??= new SalePoster($ledger, new SaleReceipt($ledger, $door->statements), new ReceiptChange(), new SaleTicketAttach($door->statements), $this->reversal($ledger, $door->statements), QuietAudit::make($door->statements));
+        $poster ??= new SalePoster($ledger, new SaleReceipt($ledger, $door->statements), new ReceiptChange(), new SaleTickets($door->statements), $this->reversal($ledger, $door->statements), QuietAudit::make($door->statements), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)));
         $view ??= new ReceiptView($door->app, $poster, new JournalCash($door->pdo), new ReceiptChange(), $this->parties($door));
 
         return new PosPayController(
@@ -1194,7 +1108,7 @@ final class PosMissLinesTest extends TestCase
 
         return new ReceiptView(
             $app ?? $door->app,
-            new SalePoster($ledger, new SaleReceipt($ledger, $statements), new ReceiptChange(), new SaleTicketAttach($statements), $this->reversal($ledger, $statements), QuietAudit::make($statements)),
+            new SalePoster($ledger, new SaleReceipt($ledger, $statements), new ReceiptChange(), new SaleTickets($statements), $this->reversal($ledger, $statements), QuietAudit::make($statements), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class))),
             new JournalCash($door->pdo),
             new ReceiptChange(),
             $this->parties($door),
@@ -1205,7 +1119,7 @@ final class PosMissLinesTest extends TestCase
     {
         $app ??= $door->app;
 
-        return new ReceiptEmailController($app, new SalePoster($ledger, new SaleReceipt($ledger, $statements ?? $door->statements), new ReceiptChange(), new SaleTicketAttach($statements ?? $door->statements), $this->reversal($ledger, $statements ?? $door->statements), QuietAudit::make($statements ?? $door->statements)), $this->receipts($door, $ledger, $statements, $app), $mailer);
+        return new ReceiptEmailController($app, new SalePoster($ledger, new SaleReceipt($ledger, $statements ?? $door->statements), new ReceiptChange(), new SaleTickets($statements ?? $door->statements), $this->reversal($ledger, $statements ?? $door->statements), QuietAudit::make($statements ?? $door->statements), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class))), $this->receipts($door, $ledger, $statements, $app), $mailer);
     }
 
     private function reversal(LedgerStore $ledger, \PerfectConsign\Shared\Database\Statements $statements): SaleReversal

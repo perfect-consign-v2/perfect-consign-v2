@@ -60,23 +60,4 @@ final class CheckoutBasket
     {
         $this->layaways->hold($session, $today, $ticketId, $entered);
     }
-
-    /**
-     * @param array{
-     *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
-     *     sum: int,
-     *     check: ?string,
-     *     cash: int
-     * } $entered
-     * @return array{
-     *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
-     *     sum: int,
-     *     check: ?string,
-     *     cash: int
-     * }
-     */
-    public function includeDeposits(string $ticketId, int $deposits, array $entered): array
-    {
-        return $this->layaways->include($ticketId, $deposits, $entered);
-    }
 }

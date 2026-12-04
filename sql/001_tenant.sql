@@ -8177,6 +8177,201 @@ $_$;
 -- stays by rent_payment_split. The journal is linked to the run and its line.
 -- NULL when the run settles nothing for that vendor; posting it twice returns
 -- the first.
+CREATE FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_number text, handed bigint, offered_key text, on_date date, drawer_shift uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    ticket record;
+    tender record;
+    roles text[] := ARRAY[]::text[];
+    lines jsonb := '[]'::jsonb;
+    due bigint;
+    deposits bigint;
+    non_cash bigint := 0;
+    typed_cash bigint := 0;
+    cash_due bigint;
+    posted_cash bigint;
+    rounding bigint := 0;
+    step integer;
+    received bigint := handed;
+    promo bigint;
+    commission bigint;
+    store_net bigint;
+    cogs bigint;
+    tax bigint;
+    posted uuid;
+BEGIN
+    SELECT journal.id INTO posted FROM public.journals AS journal WHERE journal.posting_key = 'sale:' || target_ticket::text;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    IF offered_key IS NOT NULL AND offered_key <> '' AND offered_key <> 'sale:' || target_ticket::text THEN
+        RAISE EXCEPTION 'the ticket key does not match'
+            USING ERRCODE = '23514';
+    END IF;
+    IF drawer_shift IS NULL OR NOT EXISTS (SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL) THEN
+        RAISE EXCEPTION 'a drawer journal needs an open register'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT tickets.id, tickets.buyer_id INTO ticket
+    FROM public.tickets
+    WHERE tickets.id = target_ticket AND tickets.status = 'open' AND tickets.session_id = drawer_shift
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a posted ticket cannot change'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.ticket_lines WHERE ticket_id = target_ticket) THEN
+        RAISE EXCEPTION 'a ticket needs an item'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF tendered IS NULL OR jsonb_typeof(tendered) <> 'array' THEN
+        RAISE EXCEPTION 'a sale debits each tender once'
+            USING ERRCODE = '22023';
+    END IF;
+    FOR tender IN
+        SELECT entry ->> 'role' AS role, entry -> 'amount' AS amount, NULLIF(btrim(COALESCE(entry ->> 'ref', '')), '') AS ref
+        FROM jsonb_array_elements(tendered) AS entry
+    LOOP
+        IF tender.role IS NULL
+           OR tender.role NOT IN ('cash', 'card', 'checks', 'gift_certificate', 'gift_card', 'store_credit', 'vendor_draw')
+           OR tender.role = ANY (roles)
+           OR jsonb_typeof(tender.amount) IS DISTINCT FROM 'number' OR (tender.amount #>> '{}') !~ '^[1-9][0-9]*$' THEN
+            RAISE EXCEPTION 'a sale debits each tender once'
+                USING ERRCODE = '22023';
+        END IF;
+        roles := roles || tender.role;
+        IF tender.role = 'cash' THEN
+            typed_cash := (tender.amount #>> '{}')::bigint;
+            CONTINUE;
+        END IF;
+        non_cash := non_cash + (tender.amount #>> '{}')::bigint;
+        IF tender.role IN ('gift_certificate', 'gift_card', 'store_credit') THEN
+            IF tender.ref IS NULL OR tender.ref !~ '^[0-9a-f-]{36}$' OR NOT EXISTS (
+                SELECT 1 FROM public.stored_values WHERE id = tender.ref::uuid AND kind = tender.role
+            ) THEN
+                RAISE EXCEPTION '%', CASE tender.role
+                    WHEN 'gift_certificate' THEN 'that gift certificate number is not on file'
+                    ELSE 'that ' || replace(tender.role, '_', ' ') || ' number is not on file' END
+                    USING ERRCODE = '23514';
+            END IF;
+            lines := lines || jsonb_build_array(public.posting_line(tender.role, (tender.amount #>> '{}')::bigint, 0, tender.role, tender.ref));
+        ELSIF tender.role = 'vendor_draw' THEN
+            IF ticket.buyer_id IS NULL OR tender.ref IS DISTINCT FROM ticket.buyer_id::text THEN
+                RAISE EXCEPTION '%', CASE WHEN (SELECT operating_mode FROM public.mall) = 'consignor' THEN 'Choose a consignor.' ELSE 'Choose a vendor.' END
+                    USING ERRCODE = '23514';
+            END IF;
+            IF (tender.amount #>> '{}')::bigint > public.vendor_open_payable(ticket.buyer_id) THEN
+                RAISE EXCEPTION 'a vendor draw is limited to the open payable'
+                    USING ERRCODE = '23514';
+            END IF;
+            lines := lines || jsonb_build_array(public.posting_line('vendor_payable', (tender.amount #>> '{}')::bigint, 0, 'vendor', ticket.buyer_id::text));
+        ELSE
+            IF tender.role = 'checks' AND btrim(COALESCE(check_number, '')) = '' THEN
+                RAISE EXCEPTION 'a check sale needs a check number'
+                    USING ERRCODE = '22023';
+            END IF;
+            lines := lines || jsonb_build_array(public.posting_line(tender.role, (tender.amount #>> '{}')::bigint, 0));
+        END IF;
+    END LOOP;
+
+    due := public.ticket_due(target_ticket);
+    deposits := public.layaway_balance(target_ticket);
+    IF deposits > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('layaway_deposit', deposits, 0, 'ticket', target_ticket::text));
+        non_cash := non_cash + deposits;
+    END IF;
+    SELECT cash_round_minor INTO step FROM public.mall;
+    IF typed_cash = 0 THEN
+        IF non_cash <> due THEN
+            RAISE EXCEPTION 'the tenders must add up to the amount due'
+                USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        cash_due := due - non_cash;
+        IF non_cash = 0 AND COALESCE(step, 0) >= 1 THEN
+            rounding := public.cash_round_delta(due, step);
+        END IF;
+        posted_cash := cash_due + rounding;
+        IF cash_due < 1 OR (typed_cash < posted_cash AND typed_cash <> cash_due) THEN
+            RAISE EXCEPTION 'the tenders must add up to the amount due'
+                USING ERRCODE = '23514';
+        END IF;
+        IF typed_cash > posted_cash THEN
+            received := COALESCE(handed, typed_cash);
+        END IF;
+        IF received IS NOT NULL AND received < posted_cash THEN
+            RAISE EXCEPTION 'the cash received is less than the cash due'
+                USING ERRCODE = '23514';
+        END IF;
+        lines := jsonb_build_array(public.posting_line('cash', posted_cash, 0)) || lines;
+        IF rounding > 0 THEN
+            lines := lines || jsonb_build_array(public.posting_line('cash_rounding', 0, rounding));
+        ELSIF rounding < 0 THEN
+            lines := lines || jsonb_build_array(public.posting_line('cash_rounding', -rounding, 0));
+        END IF;
+    END IF;
+
+    SELECT COALESCE(sum(quote.store_discount_minor), 0)::bigint,
+           COALESCE(sum(quote.commission_minor) FILTER (WHERE item.placement <> 'store'), 0)::bigint,
+           COALESCE(sum(quote.price_minor * quote.quantity - quote.discount_minor) FILTER (WHERE item.placement = 'store'), 0)::bigint,
+           COALESCE(sum(item.cost_minor * quote.quantity) FILTER (WHERE item.placement = 'store' AND item.cost_minor IS NOT NULL), 0)::bigint,
+           COALESCE(sum(quote.tax_minor), 0)::bigint
+    INTO promo, commission, store_net, cogs, tax
+    FROM public.ticket_quote(target_ticket) AS quote
+    JOIN public.items AS item ON item.id = quote.item_id;
+    IF promo > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('promotion_expense', promo, 0));
+    END IF;
+    IF commission > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('commission_revenue', 0, commission));
+    END IF;
+    IF store_net > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('store_sales', 0, store_net));
+    END IF;
+    IF cogs > 0 THEN
+        lines := lines || jsonb_build_array(
+            public.posting_line('cost_of_goods', cogs, 0),
+            public.posting_line('inventory', 0, cogs)
+        );
+    END IF;
+    IF tax > 0 THEN
+        lines := lines || jsonb_build_array(public.posting_line('sales_tax_payable', 0, tax));
+    END IF;
+    lines := lines || COALESCE((
+        SELECT jsonb_agg(public.posting_line('vendor_payable', 0, owed.amount, 'vendor', owed.vendor_id::text) ORDER BY owed.vendor_id)
+        FROM (
+            SELECT item.vendor_id, sum(quote.price_minor * quote.quantity - quote.discount_minor - quote.commission_minor)::bigint AS amount
+            FROM public.ticket_quote(target_ticket) AS quote
+            JOIN public.items AS item ON item.id = quote.item_id
+            WHERE item.placement <> 'store' AND item.vendor_id IS NOT NULL
+            GROUP BY item.vendor_id
+        ) AS owed
+        WHERE owed.amount > 0
+    ), '[]'::jsonb);
+
+    posted := public.post_lines('sale:' || target_ticket::text, on_date, 'sale', 'sale:' || target_ticket::text, 'Sale', lines);
+    INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
+    SELECT posted, quote.line_no, quote.item_id, quote.price_minor, quote.quantity, quote.commission_minor, quote.tax_minor,
+           quote.discount_minor, quote.store_discount_minor
+    FROM public.ticket_quote(target_ticket) AS quote
+    ORDER BY quote.line_no;
+    INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    IF 'checks' = ANY (roles) THEN
+        INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
+    END IF;
+    IF typed_cash > 0 AND received IS NOT NULL AND received > 0 THEN
+        INSERT INTO public.journal_cash_tendered (journal_id, tendered_minor) VALUES (posted, received);
+    END IF;
+    UPDATE public.tickets SET status = 'posted', posted_journal_id = posted WHERE id = target_ticket;
+    DELETE FROM public.ticket_tenders WHERE ticket_id = target_ticket;
+    RETURN posted;
+END;
+$$;
+
+
 CREATE FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -15059,6 +15254,8 @@ REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_st
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_number text, handed bigint, offered_key text, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_number text, handed bigint, offered_key text, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) FROM PUBLIC;

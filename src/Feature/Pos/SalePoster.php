@@ -6,9 +6,9 @@ namespace PerfectConsign\Feature\Pos;
 
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
+use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Scalar\RowValue;
 
 final class SalePoster
@@ -17,19 +17,21 @@ final class SalePoster
         private readonly LedgerStore $ledger,
         private readonly SaleReceipt $receipts,
         private readonly ReceiptChange $change,
-        private readonly SaleTicketAttach $tickets,
+        private readonly SaleTickets $tickets,
         private readonly SaleReversal $reversals,
         private readonly JournalAudit $audit,
+        private readonly PostingFunctions $postings,
+        private readonly JournalCash $cash,
     ) {
     }
 
     /**
-     * @param array{
-     *     ticket_id: string,
-     *     posting_key: string,
-     *     lines: list<array{line_no: int, item_id: string, code: string, description: string, vendor: string, vendor_id: string, price: int, quantity: int, commission: int, tax: int, discount: int, store_discount: int}>,
-     *     due: int
-     * } $cart
+     * The database sells the ticket: post_sale prices it from ticket_quote,
+     * adds the layaway deposits, rounds cash to the mall's step, checks every
+     * tender and the cash handed over, writes the sale lines and closes the
+     * ticket. The same ticket posts once.
+     *
+     * @param array{ticket_id: string, posting_key?: string} $cart
      * @param array{
      *     lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>,
      *     sum: int,
@@ -37,50 +39,36 @@ final class SalePoster
      *     cash: int
      * } $tender
      */
-    public function pay(string $sessionId, string $date, int $roundOn, array $cart, array $tender, ?int $handed): string
+    public function pay(string $sessionId, string $date, array $cart, array $tender, ?int $handed): string
     {
-        $items = $cart['lines'];
-        $offered = is_string($cart['posting_key'] ?? null) ? $cart['posting_key'] : '';
-        if ($offered !== '') {
-            $existing = $this->tickets->posted($offered);
-            if ($existing !== null) {
-                return $existing;
-            }
-        }
-        if ($items === []) {
+        $ticketId = $cart['ticket_id'];
+        if ($ticketId === '') {
             throw new DatabaseRefusal('a ticket needs an item');
         }
-        $this->change->accept($cart['due'], $tender['sum'], $tender['cash'], $roundOn, $handed);
-        $ticketId = $cart['ticket_id'];
-        $postingKey = $this->tickets->saleKey($ticketId, $offered);
-        $existing = $this->tickets->posted($postingKey);
-        if ($existing !== null) {
-            return $existing;
-        }
 
-        try {
-            return $this->ledger->post(new JournalDraft(
-                postingKey: $postingKey,
-                postingDate: $date,
-                source: new JournalSource('sale', 'sale:' . $ticketId, 'Sale'),
-                lines: SaleJournal::sale($this->ledger, $items, $tender['lines'], $tender['cash'], $roundOn, $cart['due']),
-                sessionId: $sessionId,
-                checkNumber: $tender['check'],
-                beforeCommit: function (string $journalId) use ($ticketId, $items): void {
-                    $this->tickets->attach($journalId, $ticketId, $items);
-                    $this->tickets->clearTenders($ticketId);
+        return $this->postings->post(
+            $date,
+            'post_sale(?::uuid, ?::jsonb, ?, ?, ?, ?::date, ?::uuid)',
+            [
+                $ticketId,
+                $this->tickets->tendered($tender['lines']),
+                $tender['check'],
+                $handed,
+                is_string($cart['posting_key'] ?? null) ? $cart['posting_key'] : '',
+                $date,
+                $sessionId,
+            ],
+            beforeCommit: function (string $journalId) use ($ticketId): void {
+                if ($this->tickets->fresh($journalId)) {
                     $this->audit->record('sale.pay', 'ticket', $ticketId);
-                },
-                tenderedMinor: $handed,
-            ));
-        } catch (DatabaseRefusal $refusal) {
-            $again = $this->tickets->posted($postingKey);
-            if ($again !== null) {
-                return $again;
-            }
+                }
+            },
+        );
+    }
 
-            throw $refusal;
-        }
+    public function tendered(string $journalId): string
+    {
+        return $this->cash->tendered($journalId);
     }
 
     public function replay(string $postingKey): ?string

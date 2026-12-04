@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Pos;
 
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\LedgerStore;
-use PerfectConsign\Ledger\PostedLines;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
@@ -18,7 +16,6 @@ final class LayawayBook
 
     public function __construct(
         private readonly Statements $statements,
-        private readonly LedgerStore $ledger,
         private readonly PostingFunctions $postings,
     ) {
     }
@@ -112,27 +109,6 @@ final class LayawayBook
             throw new DatabaseRefusal('that ticket is not parked');
         }
         $this->postings->perform($date, 'layaway_cancel(?::uuid, ?::date, ?::uuid)', [$ticketId, $date, $session]);
-    }
-
-    /**
-     * @param array{lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>, sum: int, check: ?string, cash: int} $tender
-     * @return array{lines: list<array{account_id: string, debit: int, credit: int, subledger_type: ?string, subledger_ref: ?string}>, sum: int, check: ?string, cash: int}
-     */
-    public function include(string $ticketId, int $deposits, array $tender): array
-    {
-        if ($deposits < 1) {
-            return $tender;
-        }
-        $tender['lines'][] = PostedLines::entry(
-            $this->ledger->roleAccount('layaway_deposit'),
-            $deposits,
-            0,
-            'ticket',
-            $ticketId
-        );
-        $tender['sum'] += $deposits;
-
-        return $tender;
     }
 
     /**
