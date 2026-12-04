@@ -789,20 +789,18 @@ final class ListedLineCoverageTest extends TestCase
         $statements = new Statements($voidPdo);
         $settings = new MallSettings($statements, new CompanyStore($statements, new DatabaseRole($voidPdo), $voidPdo, new CompanyLines()), new MallDay($statements));
         $clock = new MallClock($settings);
+        $asked = $this->createStub(Statements::class);
+        $asked->method('bound')->willReturn([['voidable' => 'true']]);
+        $postings = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
+        $postings->expects(self::never())->method('post');
         $journals = new \PerfectConsign\Feature\Book\JournalController(
             $voidApp,
             $ledger,
+            $postings,
+            new \PerfectConsign\Feature\Book\JournalVoids($asked),
             new \PerfectConsign\Feature\Register\RegisterStore($statements, $clock, new \PerfectConsign\Feature\Register\RegisterActivity($statements, $clock)),
             new ActiveRegister($voidPdo, $voidSession, $settings, $clock),
-            $settings,
         );
-        $date = new ReflectionMethod($journals, 'postingDate');
-        try {
-            $date->invoke($journals, ['posting_date' => '2020-01-01']);
-            self::fail('a stray void date was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('void posting date must be the original date or today', $error->getMessage());
-        }
         ob_start();
         try {
             $journals->void(self::SLUG, self::TENANT);
@@ -811,6 +809,26 @@ final class ListedLineCoverageTest extends TestCase
         } finally {
             ob_end_clean();
         }
+
+        $offRegister = $this->createStub(Statements::class);
+        $offRegister->method('bound')->willReturnCallback(static fn (string $sql): array => str_contains($sql, 'journal_voidable')
+            ? [['voidable' => 'true']]
+            : []);
+        $voiding = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);
+        $voiding->expects(self::once())->method('post')
+            ->with('1999-01-01', 'void_journal(?::uuid, ?::date, ?::uuid)', [self::TENANT, '1999-01-01', null])
+            ->willReturn(self::ACCOUNT);
+        $plain = new \PerfectConsign\Feature\Book\JournalController(
+            $this->mallApp($this->mallPdo(true), $this->session($this->ownerBag()), $voidRequest),
+            $ledger,
+            $voiding,
+            new \PerfectConsign\Feature\Book\JournalVoids($offRegister),
+            new \PerfectConsign\Feature\Register\RegisterStore($statements, $clock, new \PerfectConsign\Feature\Register\RegisterActivity($statements, $clock)),
+            new ActiveRegister($voidPdo, $voidSession, $settings, $clock),
+        );
+        $this->sent(static function () use ($plain): void {
+            $plain->void(self::SLUG, self::TENANT);
+        }, 'redirect');
 
         $zero = new class extends Statements {
             public function __construct()

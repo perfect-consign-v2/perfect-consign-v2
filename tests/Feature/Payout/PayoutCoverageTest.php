@@ -72,32 +72,6 @@ final class PayoutCoverageTest extends TestCase
             '00000000-0000-7000-8000-0000000000a1',
             '2026-10-01',
         ));
-        $settled = $this->runStatements(
-            [[
-                'tender' => 'check',
-                'status' => 'settled',
-                'posting_date' => '2026-10-01',
-                'rent_month' => '2026-10-01',
-            ]],
-            [[
-                'vendor_id' => '00000000-0000-7000-8000-0000000000a1',
-                'check_minor' => 1000,
-                'mode' => 'pay',
-            ]]
-        );
-        $changed = new PayoutDisburser(
-            $this->createStub(PostingFunctions::class),
-            new PayoutRunStore($settled, new OccupiedPack($settled)),
-            new PayoutRunLines($settled),
-            new PayoutRunChecks($settled),
-            QuietAudit::make($settled),
-        );
-        try {
-            $changed->pay('00000000-0000-7000-8000-000000000020', '2026-10-01');
-            self::fail('a changed payable was paid');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('the open payable changed after review', $error->getMessage());
-        }
     }
 
     public function testASettlementWithNothingAppliedIsEmpty(): void

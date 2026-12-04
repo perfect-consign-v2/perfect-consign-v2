@@ -37,6 +37,29 @@ BEGIN
     IF NOT journal_voidable(fixed) THEN
         RAISE EXCEPTION 'a fresh adjustment was not voidable';
     END IF;
+    BEGIN
+        SET CONSTRAINTS ALL DEFERRED;
+        INSERT INTO journals (book_id, posting_key, posting_date, occurred_at, period_id, currency,
+                              source_type, source_reference, description, debit_total_minor, credit_total_minor)
+        SELECT journal.book_id, 'fixed-kind:' || kind.source, journal.posting_date, journal.occurred_at,
+               journal.period_id, journal.currency, kind.source, journal.source_reference, journal.description, 700, 700
+        FROM journals AS journal
+        CROSS JOIN LATERAL unnest(ARRAY['period_close', 'check_disbursement', 'cash_disbursement', 'safe_disbursement', 'settlement',
+                                        'rent_write_off', 'clawback_write_off', 'rent_write_off_recovery', 'clawback_write_off_recovery'])
+             AS kind(source)
+        WHERE journal.id = fixed;
+        IF (SELECT count(*) FROM journals WHERE posting_key LIKE 'fixed-kind:%') <> 9 THEN
+            RAISE EXCEPTION 'the closing, payout and write-off entries were not made';
+        END IF;
+        IF EXISTS (SELECT 1 FROM journals WHERE posting_key LIKE 'fixed-kind:%' AND journal_voidable(id)) THEN
+            RAISE EXCEPTION 'a close, payout or write-off entry was voidable: %',
+                (SELECT string_agg(source_type, ', ') FROM journals WHERE posting_key LIKE 'fixed-kind:%' AND journal_voidable(id));
+        END IF;
+        RAISE EXCEPTION USING ERRCODE = 'P0099', MESSAGE = 'undo';
+    EXCEPTION
+        WHEN SQLSTATE 'P0099' THEN
+            NULL;
+    END;
     PERFORM pg_temp.refused(format('SELECT void_journal(%L, %L, NULL)', fixed, business_date() - 1), '22023', 'the original date or today');
     voided := void_journal(fixed, business_date(), NULL);
     SET CONSTRAINTS ALL IMMEDIATE;

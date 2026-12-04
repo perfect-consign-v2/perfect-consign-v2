@@ -91,7 +91,7 @@ final class PayoutMissLinesTest extends TestCase
         $once->pay('2026-11-01', '2026-11-30', '2026-11-01', '2026-11-12', 'check', null);
     }
 
-    public function testSettlementLinksAClawbackAndRefusesAShortBooth(): void
+    public function testSettlementLinksAClawbackAndPostsThroughTheDatabase(): void
     {
         $statements = $this->routed();
         $statements->boundRoutes[] = ['match' => 'clawback_due', 'rows' => [['total' => 5]]];
@@ -109,9 +109,7 @@ final class PayoutMissLinesTest extends TestCase
         $clawback = new VendorClawback($this->postings(), $statements);
         self::assertSame(1, $clawback->beforeVoid(MallDoor::JOURNAL, '2026-11-12'));
         $settler->close(self::RUN, '2026-11-12');
-        $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 1]]];
-        $this->expectException(DatabaseRefusal::class);
-        $settler->settle(self::RUN, self::VENDOR, '2026-11-12');
+        self::assertSame(MallDoor::JOURNAL, $settler->settle(self::RUN, self::VENDOR, '2026-11-12'));
     }
 
     public function testASinglePayoutLinksTheClawbackTheRentAndTheSettlement(): void
@@ -136,7 +134,6 @@ final class PayoutMissLinesTest extends TestCase
                 'amount' => 4,
             ]]],
         ];
-        $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 4]]];
         $single = new PayoutSingle(
             $statements,
             new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
@@ -323,6 +320,7 @@ final class PayoutMissLinesTest extends TestCase
     {
         $postings = $this->createStub(PostingFunctions::class);
         $postings->method('post')->willReturn(MallDoor::JOURNAL);
+        $postings->method('postOrNothing')->willReturn(MallDoor::JOURNAL);
         $postings->method('postBatch')->willReturn(1);
 
         return $postings;
