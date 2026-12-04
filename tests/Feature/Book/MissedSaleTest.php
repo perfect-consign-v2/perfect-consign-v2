@@ -88,9 +88,6 @@ final class MissedSaleTest extends TestCase
                 string $date,
                 string $call,
                 array $values,
-                ?string $session = null,
-                ?string $check = null,
-                ?int $tendered = null,
                 ?callable $beforeCommit = null,
             ): string {
                 self::assertSame('2026-06-15', $date);

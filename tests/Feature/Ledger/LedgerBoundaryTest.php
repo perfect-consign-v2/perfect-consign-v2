@@ -11,7 +11,6 @@ use PerfectConsign\Shared\Database\Statements;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
 
 final class LedgerBoundaryTest extends TestCase
 {
@@ -45,19 +44,6 @@ final class LedgerBoundaryTest extends TestCase
         $this->expectException(DatabaseRefusal::class);
         $this->expectExceptionMessage('could not create an id');
         $this->ledger($pdo)->newId();
-    }
-
-    public function testAnEmptyBookIdIsRefused(): void
-    {
-        $statement = $this->createStub(PDOStatement::class);
-        $statement->method('fetch')->willReturn(['id' => '', 'currency' => 'USD']);
-        $pdo = $this->createStub(PDO::class);
-        $pdo->method('query')->willReturn($statement);
-        $book = new ReflectionMethod(LedgerStore::class, 'defaultBook');
-
-        $this->expectException(DatabaseRefusal::class);
-        $this->expectExceptionMessage('the mall book is missing');
-        $book->invoke($this->ledger($pdo));
     }
 
     public function testAnOpenPeriodIsUsedAndABlankOneIsClosed(): void

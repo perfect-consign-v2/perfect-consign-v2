@@ -33,7 +33,7 @@ final class StoreUseTest extends TestCase
         $calls = [];
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
-            static function (string $date, string $call, array $values, ?string $session = null, ?string $check = null, ?int $tendered = null, ?callable $beforeCommit = null) use (&$calls): string {
+            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use (&$calls): string {
                 $calls[] = [$date, $call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit(self::JOURNAL);

@@ -761,7 +761,7 @@ final class MissedReportLinesTest extends TestCase
         $asked = [];
         $postings = $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class);
         $postings->method('post')->willReturnCallback(
-            static function (string $date, string $call, array $values, ?string $session = null, ?string $check = null, ?int $tendered = null, ?callable $beforeCommit = null) use (&$asked): string {
+            static function (string $date, string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
                 $asked = [$date, $call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit(MallDoor::JOURNAL);
