@@ -12,13 +12,17 @@ final class ErrorHandling
 {
     private static bool $handling = false;
 
+    /**
+     * Error text shows on a local machine, or in a test run with APP_DEBUG=true.
+     * A production, missing or misspelled APP_ENV keeps it hidden.
+     */
     public static function exposeDetails(mixed $environment, mixed $debug): bool
     {
-        if (AppEnvironment::productionLike($environment)) {
-            return false;
+        if (AppEnvironment::local($environment)) {
+            return true;
         }
 
-        return AppEnvironment::local($environment) || $debug === 'true';
+        return !AppEnvironment::guarded($environment) && $debug === 'true';
     }
 
     /**

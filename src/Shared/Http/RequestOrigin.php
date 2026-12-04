@@ -28,18 +28,13 @@ final class RequestOrigin
         return ($https ? 'https' : 'http') . '://' . $host;
     }
 
+    /**
+     * The browser's Host header names the origin only on a local machine that
+     * also turned PC2_ALLOW_HOST_ORIGIN on. Anywhere else a forged Host could
+     * point a reset or sign-in link at someone else's site.
+     */
     private static function allowHost(): bool
     {
-        if (AppEnvironment::currentProductionLike()) {
-            return false;
-        }
-        if (getenv('PC2_ALLOW_HOST_ORIGIN') !== 'true') {
-            return false;
-        }
-        if (AppEnvironment::currentLocal()) {
-            return true;
-        }
-
-        return getenv('APP_DEBUG') === 'true';
+        return AppEnvironment::currentLocal() && getenv('PC2_ALLOW_HOST_ORIGIN') === 'true';
     }
 }

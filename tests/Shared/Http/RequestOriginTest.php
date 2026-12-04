@@ -56,15 +56,20 @@ final class RequestOriginTest extends TestCase
         ], true);
     }
 
-    public function testAppDebugAllowsHostOriginOutsideNamedDevEnvs(): void
+    public function testAppDebugNeverTurnsOnHostOriginOutsideALocalMachine(): void
     {
         $this->setEnv('PC2_PUBLIC_ORIGIN', '');
         $this->setEnv('PC2_ALLOW_HOST_ORIGIN', 'true');
-        $this->setEnv('APP_ENV', 'staging');
         $this->setEnv('APP_DEBUG', 'true');
-        self::assertSame('https://mall.example', RequestOrigin::resolve([
-            'HTTP_HOST' => 'mall.example',
-        ], true));
+        foreach (['staging', 'test', 'coverage', 'production'] as $env) {
+            $this->setEnv('APP_ENV', $env);
+            try {
+                RequestOrigin::resolve(['HTTP_HOST' => 'mall.example'], true);
+                self::fail($env . ' must not take the origin from the Host header');
+            } catch (\RuntimeException $refused) {
+                self::assertSame('PC2_PUBLIC_ORIGIN is required', $refused->getMessage());
+            }
+        }
     }
 
     private function setEnv(string $key, string $value): void

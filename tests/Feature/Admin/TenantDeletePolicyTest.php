@@ -9,18 +9,18 @@ use PHPUnit\Framework\TestCase;
 
 final class TenantDeletePolicyTest extends TestCase
 {
-    public function testOnlyProductionRequiresASecondAdmin(): void
+    public function testOnlyALocalOrTestMachineSkipsTheSecondAdmin(): void
     {
         $policy = new TenantDeletePolicy();
         $previous = getenv('APP_ENV');
         try {
             putenv('APP_ENV');
-            self::assertFalse($policy->requiresCountersign());
-            foreach (['local', 'development', 'dev', 'test', 'coverage'] as $env) {
+            self::assertTrue($policy->requiresCountersign(), 'an unset APP_ENV must still ask for the second admin');
+            foreach (['local', 'development', 'dev', 'test', 'testing', 'coverage'] as $env) {
                 putenv('APP_ENV=' . $env);
                 self::assertFalse($policy->requiresCountersign());
             }
-            foreach (['production', 'prod', 'Production'] as $env) {
+            foreach (['production', 'prod', 'Production', 'staging', 'prodution'] as $env) {
                 putenv('APP_ENV=' . $env);
                 self::assertTrue($policy->requiresCountersign());
             }

@@ -360,6 +360,15 @@ if [[ ! "$admin_path" =~ ^/[a-z0-9][a-z0-9-]{15,62}$ ]] || [[ "$admin_segment" =
     exit 1
 fi
 
+app_env=$(grep -E '^APP_ENV=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' | tr '[:upper:]' '[:lower:]' | xargs)
+case "$app_env" in
+    production|prod|local|development|dev|test|testing|coverage) ;;
+    *)
+        echo "deploy-demo: APP_ENV in .env must be one of: production, prod, local, development, dev, test, testing, coverage" >&2
+        exit 1
+        ;;
+esac
+
 if [[ ! -x "$php_bin" ]]; then
     echo "deploy-demo: ${php_bin} is missing" >&2
     exit 1

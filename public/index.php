@@ -16,6 +16,7 @@ use PerfectConsign\Feature\Inventory\ServerPhotoFacts;
 use PerfectConsign\Shared\Mail\DatabaseMailGate;
 use PerfectConsign\Shared\Mail\MailGate;
 use PerfectConsign\Shared\Database\AppDatabase;
+use PerfectConsign\Shared\Http\AppEnvironment;
 use PerfectConsign\Shared\Http\AssetServer;
 use PerfectConsign\Shared\Http\DatabaseConfig;
 use PerfectConsign\Shared\Http\EdgeFile;
@@ -42,6 +43,12 @@ use Psr\Log\LoggerInterface;
 require dirname(__DIR__) . '/vendor/autoload.php';
 ErrorHandling::keepArgumentsOutOfTraces();
 EnvFile::applyWeb(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
+if (!AppEnvironment::known(getenv('APP_ENV'))) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo AppEnvironment::refusal();
+    exit;
+}
 
 $coverageDirectory = getenv('PC_COVERAGE');
 $coverageStarted = RequestCoverage::enable($coverageDirectory, getenv('APP_ENV'));
