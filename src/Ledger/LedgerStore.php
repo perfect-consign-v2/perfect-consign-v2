@@ -100,14 +100,6 @@ class LedgerStore
         return $statement->fetchColumn() !== false;
     }
 
-    /** Whether Money record may offer Void on this entry (journal_voidable). */
-    public function voidable(string $journalId): bool
-    {
-        $rows = $this->statements->bound('SELECT journal_voidable(?::uuid)::text AS voidable', [$journalId]);
-
-        return ($rows[0]['voidable'] ?? null) === 'true';
-    }
-
     /** Whether this entry was taken at a register, so its void needs an open shift. */
     public function onRegister(string $journalId): bool
     {

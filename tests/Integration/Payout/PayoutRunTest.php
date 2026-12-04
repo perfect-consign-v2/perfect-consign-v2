@@ -170,7 +170,7 @@ final class PayoutRunTest extends TestCase
             )[0]['disbursement_journal_id'] ?? '';
             self::assertIsString($check);
             self::assertNotSame('', $check);
-            self::assertFalse($ledger->voidable($check), 'a payout check is undone with its run, not voided alone');
+            self::assertFalse((new \PerfectConsign\Feature\Book\JournalVoids($statements))->voidable($check), 'a payout check is undone with its run, not voided alone');
             $idle = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(
                 $statements,

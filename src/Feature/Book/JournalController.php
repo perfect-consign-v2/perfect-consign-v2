@@ -20,6 +20,7 @@ final class JournalController
         private readonly MallApp $app,
         private readonly LedgerStore $ledger,
         private readonly PostingFunctions $postings,
+        private readonly JournalVoids $voids,
         private readonly RegisterStore $registers,
         private readonly ActiveRegister $drawers,
     ) {
@@ -51,7 +52,7 @@ final class JournalController
             'slug' => $tenant->slug,
             'journal' => $journal,
             'lines' => $this->ledger->lines($id),
-            'canVoid' => $this->ledger->voidable($id),
+            'canVoid' => $this->voids->voidable($id),
         ]);
     }
 
@@ -61,11 +62,11 @@ final class JournalController
         $this->app->checkCsrf();
         $tenant = $this->app->open($slug, true);
         $journal = $this->ledger->journal($id);
-        if ($journal === null || !$this->ledger->voidable($id)) {
+        if ($journal === null || !$this->voids->voidable($id)) {
             $this->app->notFound();
         }
         try {
-            $sessionId = $this->ledger->onRegister($id)
+            $sessionId = $this->voids->onRegister($id)
                 ? $this->registers->openSession($this->drawers->posted($slug, $this->app->request()->field('register_session_id'), true))
                 : null;
             $posted = $this->app->request()->field('posting_date');
