@@ -6,12 +6,8 @@ namespace PerfectConsign\Feature\Inventory;
 
 use InvalidArgumentException;
 use PerfectConsign\Bootstrap\JournalAudit;
-use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
-use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\Money;
-use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 
@@ -28,7 +24,7 @@ final class ExpireDesk
 
     public function __construct(
         private readonly Statements $statements,
-        private readonly LedgerStore $ledger,
+        private readonly PostingFunctions $postings,
         private readonly JournalAudit $audit,
     ) {
     }
@@ -84,97 +80,32 @@ final class ExpireDesk
         );
     }
 
+    /**
+     * The database writes the buy: post_expired_buy refuses a piece that is
+     * not an expired consigned one, pays the consignor the owner's price, and
+     * makes the piece store stock. The same form posts once.
+     */
     public function buy(string $itemId, string $amountText, string $postedOn, #[\SensitiveParameter] string $token): string
     {
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $itemId) !== 1) {
             throw new InvalidArgumentException('Choose an item.');
         }
-        if (preg_match('/^[0-9a-f]{32}$/', $token) !== 1) {
-            throw new InvalidArgumentException('this form has expired');
-        }
         $amount = Money::parseMinor($amountText);
-        $item = $this->item($itemId);
-        $vendorId = $item['vendor_id'];
-        $postingKey = 'store-purchase:expire-buy:' . hash('sha256', $itemId . "\n" . $amount . "\n" . $token);
 
-        return $this->ledger->post(new JournalDraft(
-            postingKey: $postingKey,
-            postingDate: $postedOn,
-            source: new JournalSource('store_purchase', $vendorId, 'Buy expired item'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('store_purchases'), $amount, 0, null, null),
-                PostedLines::entry($this->ledger->roleAccount('vendor_payable'), 0, $amount, 'vendor', $vendorId),
-            ],
-            beforeCommit: function (string $journalId) use ($itemId, $vendorId, $amount): void {
-                $this->statements->change(
-                    'INSERT INTO item_buys (journal_id, item_id, vendor_id, amount_minor)
-                     VALUES (?::uuid, ?::uuid, ?::uuid, ?)',
-                    [$journalId, $itemId, $vendorId, $amount]
+        return $this->postings->post(
+            $postedOn,
+            'post_expired_buy(?::uuid, ?, ?::date, ?)',
+            [$itemId, $amount, $postedOn, $token],
+            beforeCommit: function (string $journalId): void {
+                $fresh = $this->statements->bound(
+                    'SELECT (posting_xid = pg_current_xact_id())::text AS fresh FROM journals WHERE id = ?::uuid',
+                    [$journalId]
                 );
-                $this->audit->record('item_buy.expire', 'journal', $journalId);
+                if (RowValue::string($fresh[0]['fresh'] ?? null) === 'true') {
+                    $this->audit->record('item_buy.expire', 'journal', $journalId);
+                }
             },
-        ));
-    }
-
-    /**
-     * @return array{vendor_id: string}
-     */
-    private function item(string $itemId): array
-    {
-        $rows = $this->statements->bound(
-            'SELECT vendor_id::text AS vendor_id, placement, quantity,
-                    CASE
-                        WHEN EXISTS (SELECT 1 FROM expired_items AS expired WHERE expired.id = items.id)
-                        THEN 1
-                        ELSE 0
-                    END AS expired
-             FROM items
-             WHERE id = ?::uuid',
-            [$itemId]
         );
-        if (count($rows) !== 1) {
-            throw new DatabaseRefusal('Choose an item.');
-        }
-        $row = $rows[0];
-        $vendorId = $this->consignor($row);
-        if (!$this->onHand($row['quantity'] ?? null)) {
-            throw new DatabaseRefusal('a buy takes a consigned piece');
-        }
-        if (!$this->expired($row['expired'] ?? null)) {
-            throw new DatabaseRefusal('only an expired consigned piece can be bought');
-        }
-
-        return ['vendor_id' => $vendorId];
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     */
-    private function consignor(array $row): string
-    {
-        $vendorId = $row['vendor_id'] ?? null;
-        if (!is_string($vendorId) || $vendorId === '' || ($row['placement'] ?? null) !== 'consigned') {
-            throw new DatabaseRefusal('a buy takes a consigned piece');
-        }
-
-        return $vendorId;
-    }
-
-    private function onHand(mixed $quantity): bool
-    {
-        if (is_int($quantity)) {
-            return $quantity > 0;
-        }
-        if (is_string($quantity) && preg_match('/^\d+$/', $quantity) === 1) {
-            return (int) $quantity > 0;
-        }
-
-        return false;
-    }
-
-    private function expired(mixed $expired): bool
-    {
-        return $expired === 1 || $expired === '1';
     }
 
     private function action(string $value): string

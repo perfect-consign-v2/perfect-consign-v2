@@ -56,6 +56,7 @@ use PerfectConsign\Feature\Vendor\VendorItemDraft;
 use PerfectConsign\Feature\Vendor\VendorItemPlacement;
 use PerfectConsign\Feature\Vendor\VendorPortal;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
@@ -196,7 +197,9 @@ final class ControllerLineCoverageTest extends TestCase
 
     public function testBuyingAnExpiredItemShowsARefusalAndABadToken(): void
     {
-        $desk = new ExpireDesk(new RoutedStatements(new PDO('sqlite::memory:')), MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/expired', [], []))->ledger, $this->audit(MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/expired', [], []))));
+        $postings = $this->createStub(PostingFunctions::class);
+        $postings->method('post')->willThrowException(new DatabaseRefusal('Choose an item.'));
+        $desk = new ExpireDesk(new RoutedStatements(new PDO('sqlite::memory:')), $postings, $this->audit(MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/expired', [], []))));
         $refused = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/inventory/' . self::ITEM . '/buy', [
             'amount' => '1.00',
         ]));

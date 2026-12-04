@@ -7289,6 +7289,63 @@ BEGIN
 END;
 $$;
 
+-- The store buys one of its expired consigned pieces from the consignor at a
+-- price the owner names: store purchases to the consignor's payable, and the
+-- buy row, which makes the piece store stock. The same form posts once.
+CREATE FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    reference text;
+    piece record;
+    posted uuid;
+BEGIN
+    IF token IS NULL OR token !~ '^[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'this form has expired'
+            USING ERRCODE = '23514';
+    END IF;
+    IF amount IS NULL OR amount < 1 THEN
+        RAISE EXCEPTION 'a buy is a positive amount'
+            USING ERRCODE = '22023';
+    END IF;
+    reference := encode(sha256(convert_to(
+        COALESCE(target_item::text, '') || E'\n' || amount::text || E'\n' || token, 'UTF8'
+    )), 'hex');
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'store-purchase:expire-buy:' || reference;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    SELECT item.vendor_id, item.placement, item.quantity INTO piece
+    FROM public.items AS item
+    WHERE item.id = target_item;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Choose an item.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF piece.placement IS DISTINCT FROM 'consigned' OR piece.vendor_id IS NULL OR piece.quantity < 1 THEN
+        RAISE EXCEPTION 'a buy takes a consigned piece'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.expired_items WHERE id = target_item) THEN
+        RAISE EXCEPTION 'only an expired consigned piece can be bought'
+            USING ERRCODE = '23514';
+    END IF;
+    posted := public.post_lines(
+        'store-purchase:expire-buy:' || reference, on_date, 'store_purchase', piece.vendor_id::text, 'Buy expired item',
+        jsonb_build_array(
+            public.posting_line('store_purchases', amount, 0),
+            public.posting_line('vendor_payable', 0, amount, 'vendor', piece.vendor_id::text)
+        )
+    );
+    INSERT INTO public.item_buys (journal_id, item_id, vendor_id, amount_minor)
+    VALUES (posted, target_item, piece.vendor_id, amount);
+    RETURN posted;
+END;
+$$;
+
 CREATE FUNCTION public.post_late_fees(today date) RETURNS integer
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -14211,6 +14268,8 @@ REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount b
 GRANT ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_late_fees(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_late_fees(today date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_lines(key text, on_date date, source text, reference text, said text, lines jsonb) FROM PUBLIC;

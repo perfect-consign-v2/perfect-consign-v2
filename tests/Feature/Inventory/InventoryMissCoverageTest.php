@@ -42,6 +42,7 @@ use PerfectConsign\Feature\Inventory\TagImportController;
 use PerfectConsign\Feature\Mall\MallDay;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Ledger\DatabaseRefusal;
+use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Http\ResponseSent;
@@ -61,6 +62,8 @@ final class InventoryMissCoverageTest extends TestCase
     private const VENDOR = '01900000-0000-7000-8000-0000000000c1';
 
     private const ITEM = '01900000-0000-7000-8000-0000000000d1';
+
+    private const JOURNAL = '01900000-0000-7000-8000-0000000000d9';
 
     private const BRAND = '01900000-0000-7000-8000-0000000000e1';
 
@@ -112,71 +115,23 @@ final class InventoryMissCoverageTest extends TestCase
         } catch (\InvalidArgumentException $error) {
             self::assertSame('Choose an item.', $error->getMessage());
         }
-        try {
-            $desk->buy(self::ITEM, '1.00', '2026-01-01', 'token');
-            self::fail('a short token was accepted');
-        } catch (\InvalidArgumentException $error) {
-            self::assertSame('this form has expired', $error->getMessage());
-        }
-        try {
-            $desk->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('b', 32));
-            self::fail('a missing buy was accepted');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('Choose an item.', $error->getMessage());
-        }
-        $missing = $this->desk()->desk;
-        try {
-            $missing->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('c', 32));
-            self::fail('a missing item was bought');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('Choose an item.', $error->getMessage());
-        }
-        $bought = $this->desk();
-        $bought->statements->boundRoutes[] = ['match' => 'vendor_id', 'rows' => [[
-            'vendor_id' => self::VENDOR,
-            'placement' => 'consigned',
-            'quantity' => 1,
-            'expired' => 1,
-        ]]];
-        try {
-            $bought->desk->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('e', 32));
-        } catch (\Throwable $error) {
-            self::assertNotSame('', $error->getMessage());
-        }
-        $blank = $this->desk();
-        $blank->statements->boundRoutes[] = ['match' => 'vendor_id', 'rows' => [['vendor_id' => '']]];
-        try {
-            $blank->desk->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('d', 32));
-            self::fail('a blank vendor was bought');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a buy takes a consigned piece', $error->getMessage());
-        }
-        $live = $this->desk();
-        $live->statements->boundRoutes[] = ['match' => 'vendor_id', 'rows' => [[
-            'vendor_id' => self::VENDOR,
-            'placement' => 'consigned',
-            'quantity' => '1',
-            'expired' => 0,
-        ]]];
-        try {
-            $live->desk->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('f', 32));
-            self::fail('a live piece was bought');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('only an expired consigned piece can be bought', $error->getMessage());
-        }
-        $empty = $this->desk();
-        $empty->statements->boundRoutes[] = ['match' => 'vendor_id', 'rows' => [[
-            'vendor_id' => self::VENDOR,
-            'placement' => 'consigned',
-            'quantity' => 0,
-            'expired' => 1,
-        ]]];
-        try {
-            $empty->desk->buy(self::ITEM, '1.00', '2026-01-01', str_repeat('a', 32));
-            self::fail('an empty piece was bought');
-        } catch (DatabaseRefusal $error) {
-            self::assertSame('a buy takes a consigned piece', $error->getMessage());
-        }
+        $asked = [];
+        $postings = $this->createMock(PostingFunctions::class);
+        $postings->expects(self::once())->method('post')->willReturnCallback(
+            static function (string $date, string $call, array $values) use (&$asked): string {
+                $asked = [$date, $call, $values];
+
+                return self::JOURNAL;
+            },
+        );
+        $statements = $this->routed();
+        $door = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/expired', [], []));
+        $buying = new ExpireDesk($statements, $postings, QuietAudit::journal($statements, $door->actor));
+        self::assertSame(self::JOURNAL, $buying->buy(self::ITEM, '12.50', '2026-01-01', str_repeat('b', 32)));
+        self::assertSame(
+            ['2026-01-01', 'post_expired_buy(?::uuid, ?, ?::date, ?)', [self::ITEM, 1250, '2026-01-01', str_repeat('b', 32)]],
+            $asked,
+        );
     }
 
     public function testTheExpirePageShowsARefusalAndABadChoice(): void
@@ -823,7 +778,7 @@ final class InventoryMissCoverageTest extends TestCase
     {
         $statements = $this->routed();
         $door = MallDoor::open($this, new Request('GET', '/' . MallDoor::SLUG . '/inventory/expired', [], []));
-        $desk = new ExpireDesk($statements, $door->ledger, QuietAudit::journal($statements, $door->actor));
+        $desk = new ExpireDesk($statements, $door->postings, QuietAudit::journal($statements, $door->actor));
 
         return new class($desk, $statements) {
             public function __construct(public ExpireDesk $desk, public RoutedStatements $statements)
