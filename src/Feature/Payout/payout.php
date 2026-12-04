@@ -115,6 +115,15 @@ $canPay = $open !== null && ($open['check'] > 0 || $open['settled'] > 0);
                 <?php if ($open['owes'] > 0): ?>
                     <p>Owes the store <?= View::text(View::money($open['owes'])) ?></p>
                 <?php endif; ?>
+                <p class="muted">When the store asks for a second person, a cashier or manager needs one here.</p>
+                <div class="field">
+                    <label for="payout_override_user">Second person</label>
+                    <input class="input" id="payout_override_user" name="override_user" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="payout_override_password">Their password</label>
+                    <?php View::passwordField(id: 'payout_override_password', name: 'override_password', autocomplete: 'off'); ?>
+                </div>
                 <div class="row gap-2">
                     <button class="btn btn-primary" type="submit">Pay this <?= !empty($consignmentOnly) ? 'consignor' : 'vendor' ?></button>
                     <button class="btn" type="button" data-close-modal="confirm-payout">Cancel</button>

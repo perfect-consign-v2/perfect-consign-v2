@@ -10451,7 +10451,7 @@ BEGIN
         RAISE EXCEPTION 'a payout run status cannot skip'
             USING ERRCODE = '23514';
     END IF;
-    IF OLD.status = 'draft' AND NEW.status = 'settled' AND NEW.kind = 'batch' AND NEW.reverses_run_id IS NULL
+    IF OLD.status = 'draft' AND NEW.status = 'settled' AND NEW.reverses_run_id IS NULL
        AND NOT public.signed_off('payout.close', NEW.id::text) THEN
         RAISE EXCEPTION 'closing a payout run needs its sign-off'
             USING ERRCODE = '23514';

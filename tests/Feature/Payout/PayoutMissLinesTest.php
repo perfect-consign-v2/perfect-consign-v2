@@ -134,6 +134,9 @@ final class PayoutMissLinesTest extends TestCase
                 'amount' => 4,
             ]]],
         ];
+        // The run it creates is signed off by its id, with the second person typed.
+        $ceiling = $this->createMock(SaleCeiling::class);
+        $ceiling->expects(self::once())->method('second')->with('payout.close', MallDoor::JOURNAL, 'second', 'secret');
         $single = new PayoutSingle(
             $statements,
             new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
@@ -155,9 +158,10 @@ final class PayoutMissLinesTest extends TestCase
             new PayoutRunLines($statements),
             new PayoutReverser($statements, new Actor($this->createStub(Session::class)), QuietAudit::make($statements)),
             new VendorClawback($this->postings(), $statements),
+            $ceiling,
         );
 
-        self::assertSame(MallDoor::JOURNAL, $single->pay(self::VENDOR, '2026-11-12'));
+        self::assertSame(MallDoor::JOURNAL, $single->pay(self::VENDOR, '2026-11-12', 'second', 'secret'));
     }
 
     public function testAPaidCheckPrintsWithoutANumber(): void
@@ -387,6 +391,7 @@ final class PayoutMissLinesTest extends TestCase
                 new PayoutRunLines($statements),
                 new PayoutReverser($statements, $door->actor, QuietAudit::journal($statements, $door->actor)),
                 new VendorClawback($door->postings, $statements),
+                new SaleCeiling($statements, $door->actor, QuietAudit::journal($statements, $door->actor), $door->app->request()),
             ),
             $door->mall,
             new MallClock($door->mall),

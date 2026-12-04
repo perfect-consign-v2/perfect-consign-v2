@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Payout;
 
+use PerfectConsign\Bootstrap\SaleCeiling;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
@@ -18,19 +19,30 @@ final class PayoutSingle
         private readonly PayoutRunLines $lines,
         private readonly PayoutReverser $reverser,
         private readonly VendorClawback $clawback,
+        private readonly SaleCeiling $ceiling,
     ) {
     }
 
-    public function pay(string $vendorId, string $postingDate): string
-    {
+    /**
+     * Pays one vendor now. When the store asks for a second person, the run
+     * is signed off by run id in the same transaction, as the monthly close
+     * is; the database refuses to settle it otherwise.
+     */
+    public function pay(
+        string $vendorId,
+        string $postingDate,
+        string $overrideUser = '',
+        #[\SensitiveParameter] string $overridePassword = '',
+    ): string {
         $journalId = '';
-        $this->statements->transaction(function () use ($vendorId, $postingDate, &$journalId): void {
+        $this->statements->transaction(function () use ($vendorId, $postingDate, $overrideUser, $overridePassword, &$journalId): void {
             $applied = $this->clawback->apply($vendorId, $postingDate, bin2hex(random_bytes(8)));
             $quoted = $this->payouts->quotedRun($vendorId, $postingDate);
             if ($quoted === null || ($quoted['settled'] <= 0 && $quoted['check'] <= 0)) {
                 throw new DatabaseRefusal('a payout clears a positive open payable or open rent receivable');
             }
             $runId = $this->beginSingle($postingDate, $quoted['run_id']);
+            $this->ceiling->second('payout.close', $runId, $overrideUser, $overridePassword);
             if ($applied !== '') {
                 $this->lines->link($runId, $applied, 'clawback_apply');
             }

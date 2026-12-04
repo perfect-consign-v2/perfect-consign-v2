@@ -55,7 +55,12 @@ final class PayoutController
         $vendorId = $this->app->request()->field('vendor_id');
         $postingDate = $this->mall->today();
         try {
-            $journalId = $this->single->pay($vendorId, $postingDate);
+            $journalId = $this->single->pay(
+                $vendorId,
+                $postingDate,
+                $this->app->request()->field('override_user'),
+                $this->app->request()->field('override_password'),
+            );
         } catch (DatabaseRefusal $refusal) {
             $this->render($slug, $vendorId, $this->app->catchRefusal($refusal));
             return;

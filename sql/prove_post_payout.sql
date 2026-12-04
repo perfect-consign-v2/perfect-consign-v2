@@ -4,9 +4,20 @@
 -- bank, safe or drawer, and each links itself to the run and its line. Both
 -- post once; a draft run, a changed payable and a drawer pay without an open
 -- shift are refused. A paid check run numbers its checks once; a draft run
--- takes links to its own rent charges and clawbacks. The script rolls back.
+-- takes links to its own rent charges and clawbacks. A single payout, like the
+-- monthly close, leaves draft only with its sign-off in the same transaction.
+-- The script rolls back.
 
 BEGIN;
+
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
 
 CREATE FUNCTION pg_temp.refused(attempt text, wanted text, words text) RETURNS void
     LANGUAGE plpgsql
@@ -130,6 +141,11 @@ BEGIN
     END IF;
 
     PERFORM pg_temp.refused(format('SELECT post_disbursement(%L, %L, %L, NULL)', run, vendor, business_date()), '23514', 'only while the run is settled');
+    PERFORM pg_temp.refused(
+        format('UPDATE payout_runs SET status = %L, settled_at = clock_timestamp() WHERE id = %L', 'settled', run),
+        '23514', 'closing a payout run needs its sign-off'
+    );
+    PERFORM pg_temp.signed('payout.close', run::text);
     UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp() WHERE id = run;
 
     BEGIN
@@ -213,6 +229,7 @@ BEGIN
         RAISE EXCEPTION 'the draft run did not take its rent charge';
     END IF;
 END $$;
+SELECT pg_temp.signed('payout.close', '01900000-0000-7000-8000-00000000e902');
 UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp() WHERE id = '01900000-0000-7000-8000-00000000e902';
 
 DO $$

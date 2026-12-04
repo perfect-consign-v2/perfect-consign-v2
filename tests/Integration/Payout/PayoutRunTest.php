@@ -253,7 +253,7 @@ final class PayoutRunTest extends TestCase
             self::assertSame('monthly', $mall->getPayoutCadence());
             self::assertTrue($mall->isRentPrepaid());
             // pay( pastWith( lastUndone(
-            $singlePayout = new PayoutSingle($statements, $payouts, $settler, $disburser, $lines, $reverser, new VendorClawback($postings, $statements));
+            $singlePayout = new PayoutSingle($statements, $payouts, $settler, $disburser, $lines, $reverser, new VendorClawback($postings, $statements), new SaleCeiling($statements, $actor, $audit, new Request('POST', '/', [], [])));
             self::assertNull($singlePayout->lastUndone($vendorId));
             $single = $singlePayout->beginSingle($date);
             $lines->vendorLine($single, $vendorId);
