@@ -100,12 +100,6 @@ class LedgerStore
         return $statement->fetchColumn() !== false;
     }
 
-    /** Whether this entry was taken at a register, so its void needs an open shift. */
-    public function onRegister(string $journalId): bool
-    {
-        return $this->statements->bound('SELECT 1 FROM register_session_posts WHERE journal_id = ?::uuid', [$journalId]) !== [];
-    }
-
     /**
      * @return list<array<string, mixed>>
      */
