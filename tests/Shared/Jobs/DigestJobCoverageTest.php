@@ -113,7 +113,7 @@ final class DigestJobCoverageTest extends TestCase
         $pdo = new ScriptPdo();
         $pdo->onQuery('vendor_weekly_mail_enabled', [['vendor_weekly_mail_enabled' => true]]);
         $pdo->onQuery('FROM vendors', $vendors);
-        $pdo->onQuery('rent_cycle_day', [['rent_cycle_day' => 1]]);
+        $pdo->onPrepare('payout_window(', [['sales_from' => '2026-10-01', 'sales_to' => '2026-10-31', 'rent_from' => '2026-11-01']]);
         $pdo->onQuery('store_mail_name', [['name' => 'Gap Mall', 'email' => 'desk@gap-mall.test', 'phone' => null]]);
 
         return $pdo;
