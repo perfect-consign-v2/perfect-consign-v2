@@ -60,7 +60,7 @@ final class VendorMemoTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
             static function (string $call, array $values, ?callable $beforeCommit = null) use (&$calls): string {
-                $calls[] = [$date, $call, $values];
+                $calls[] = [$call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit(self::JOURNAL);
                 }
@@ -78,7 +78,6 @@ final class VendorMemoTest extends TestCase
             self::TOKEN,
         ));
         self::assertSame([[
-            '2026-06-15',
             'post_vendor_memo(?::uuid, ?, ?, ?, ?::date, ?)',
             [self::VENDOR, 'debit', 250, ' rent fix ', '2026-06-15', self::TOKEN],
         ]], $calls);

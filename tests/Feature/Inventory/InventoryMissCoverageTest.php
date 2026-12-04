@@ -119,7 +119,7 @@ final class InventoryMissCoverageTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
             static function (string $call, array $values) use (&$asked): string {
-                $asked = [$date, $call, $values];
+                $asked = [$call, $values];
 
                 return self::JOURNAL;
             },
@@ -129,7 +129,7 @@ final class InventoryMissCoverageTest extends TestCase
         $buying = new ExpireDesk($statements, $postings, QuietAudit::journal($statements, $door->actor));
         self::assertSame(self::JOURNAL, $buying->buy(self::ITEM, '12.50', '2026-01-01', str_repeat('b', 32)));
         self::assertSame(
-            ['2026-01-01', 'post_expired_buy(?::uuid, ?, ?::date, ?)', [self::ITEM, 1250, '2026-01-01', str_repeat('b', 32)]],
+            ['post_expired_buy(?::uuid, ?, ?::date, ?)', [self::ITEM, 1250, '2026-01-01', str_repeat('b', 32)]],
             $asked,
         );
     }

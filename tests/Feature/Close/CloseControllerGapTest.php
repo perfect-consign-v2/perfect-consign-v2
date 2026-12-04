@@ -30,7 +30,7 @@ final class CloseControllerGapTest extends TestCase
         });
 
         self::assertSame('Period closed.', $door->bag['notice'] ?? null);
-        self::assertSame(['2026-12-31', 'post_period_close(?::uuid, ?::date)', [MallDoor::RUN, '2026-12-31']], $asked);
+        self::assertSame(['post_period_close(?::uuid, ?::date)', [MallDoor::RUN, '2026-12-31']], $asked);
     }
 
     public function testMovementPostsAClosingJournal(): void
@@ -74,7 +74,7 @@ final class CloseControllerGapTest extends TestCase
         $postings = $this->createStub(PostingFunctions::class);
         $postings->method('postOrNothing')->willReturnCallback(
             static function (string $call, array $values, ?callable $beforeCommit = null) use ($journal, &$asked): ?string {
-                $asked = [$date, $call, $values];
+                $asked = [$call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit($journal);
                 }

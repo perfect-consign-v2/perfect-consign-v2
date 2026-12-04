@@ -762,7 +762,7 @@ final class MissedReportLinesTest extends TestCase
         $postings = $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class);
         $postings->method('post')->willReturnCallback(
             static function (string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
-                $asked = [$date, $call, $values];
+                $asked = [$call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit(MallDoor::JOURNAL);
                 }
@@ -776,7 +776,7 @@ final class MissedReportLinesTest extends TestCase
         );
         self::assertSame(MallDoor::JOURNAL, $correction->move('2026-11-20', MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON));
         self::assertSame(
-            ['2026-11-20', 'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)', [MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON, '2026-11-20']],
+            ['booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)', [MallDoor::JOURNAL, MallDoor::ACCOUNT, MallDoor::PERSON, '2026-11-20']],
             $asked,
         );
     }

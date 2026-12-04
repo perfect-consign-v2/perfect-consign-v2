@@ -17033,7 +17033,7 @@ ALTER TABLE public.departments ENABLE ALWAYS TRIGGER departments_no_truncate;
 CREATE TRIGGER departments_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.departments FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
 
 CREATE TRIGGER drawer_sources_no_truncate BEFORE TRUNCATE ON public.drawer_sources FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
-
+ALTER TABLE public.drawer_sources ENABLE ALWAYS TRIGGER drawer_sources_no_truncate;
 
 CREATE TRIGGER floor_findings_held_sealed BEFORE INSERT ON public.floor_findings FOR EACH ROW EXECUTE FUNCTION public.guard_held_piece();
 ALTER TABLE public.floor_findings ENABLE ALWAYS TRIGGER floor_findings_held_sealed;

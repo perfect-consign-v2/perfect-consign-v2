@@ -72,7 +72,7 @@ final class RegisterSessionTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('perform')->willReturnCallback(
             static function (string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
-                $asked = [$date, $call, $values];
+                $asked = [$call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit('sess');
                 }
@@ -82,11 +82,10 @@ final class RegisterSessionTest extends TestCase
         );
 
         self::assertSame('sess', $this->session($statements, $postings)->close('reg', [], 2000, 300, 0, true, '2026-10-10'));
-        self::assertSame('2026-10-10', $asked[0]);
-        self::assertSame('close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)', $asked[1]);
-        self::assertSame('reg', $asked[2][0]);
-        self::assertSame(2000, \PerfectConsign\Feature\Register\DenominationCount::total(json_decode((string) $asked[2][1], true)));
-        self::assertSame([2000, 300, 0, 'true', '2026-10-10'], array_slice($asked[2], 2));
+        self::assertSame('close_register(?::uuid, ?::jsonb, ?, ?, ?, ?::boolean, ?::date)', $asked[0]);
+        self::assertSame('reg', $asked[1][0]);
+        self::assertSame(2000, \PerfectConsign\Feature\Register\DenominationCount::total(json_decode((string) $asked[1][1], true)));
+        self::assertSame([2000, 300, 0, 'true', '2026-10-10'], array_slice($asked[1], 2));
     }
 
     public function testADropAsksTheDatabase(): void
@@ -98,7 +97,7 @@ final class RegisterSessionTest extends TestCase
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(
             static function (string $call, array $values, ?callable $beforeCommit = null) use (&$asked): string {
-                $asked = [$date, $call, $values];
+                $asked = [$call, $values];
                 if ($beforeCommit !== null) {
                     $beforeCommit('journal');
                 }
@@ -108,7 +107,7 @@ final class RegisterSessionTest extends TestCase
         );
 
         $this->session($statements, $postings)->drop('reg', 100, '2026-10-10', str_repeat('ab', 16));
-        self::assertSame(['2026-10-10', 'drop_cash(?::uuid, ?, ?::date, ?)', ['reg', 100, '2026-10-10', str_repeat('ab', 16)]], $asked);
+        self::assertSame(['drop_cash(?::uuid, ?, ?::date, ?)', ['reg', 100, '2026-10-10', str_repeat('ab', 16)]], $asked);
     }
 
     private function session(Statements $statements, PostingFunctions $postings): RegisterSession
