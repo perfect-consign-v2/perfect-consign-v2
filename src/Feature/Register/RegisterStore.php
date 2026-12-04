@@ -11,29 +11,11 @@ use PerfectConsign\Shared\Scalar\RowValue;
 
 final class RegisterStore
 {
-    /** @var list<string> */
-    private const DRAWER_SOURCES = [
-        'sale',
-        'item_return',
-        'rent_payment',
-        'cash_disbursement',
-        'gift_certificate_issue',
-        'gift_card_issue',
-        'store_credit_issue',
-        'cash_drop',
-        'register_variance',
-    ];
-
     public function __construct(
         private readonly Statements $statements,
         private readonly MallClock $clock,
         private readonly RegisterActivity $activity,
     ) {
-    }
-
-    public function drawerSource(string $source): bool
-    {
-        return in_array($source, self::DRAWER_SOURCES, true);
     }
 
     /**

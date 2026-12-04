@@ -2390,19 +2390,9 @@ DECLARE
     checks_count integer;
     check_row integer;
 BEGIN
-    IF NEW.source_type IN (
-        'sale',
-        'item_return',
-        'rent_payment',
-        'cash_disbursement',
-        'gift_certificate_issue',
-        'gift_card_issue',
-        'store_credit_issue',
-        'cash_drop',
-        'register_variance',
-        'layaway_deposit',
-        'layaway_refund',
-        'booth_deposit'
+    IF EXISTS (
+        SELECT 1 FROM public.drawer_sources AS drawer
+        WHERE drawer.source_type = NEW.source_type AND drawer.always_on_shift
     ) AND NOT EXISTS (
         SELECT 1
         FROM public.register_session_posts
@@ -10530,22 +10520,7 @@ BEGIN
     FROM public.journals
     WHERE id = NEW.journal_id;
 
-    IF source IS NULL OR source NOT IN (
-        'sale',
-        'item_return',
-        'rent_payment',
-        'cash_disbursement',
-        'gift_certificate_issue',
-        'gift_card_issue',
-        'store_credit_issue',
-        'cash_drop',
-        'register_variance',
-        'layaway_deposit',
-        'layaway_refund',
-        'booth_deposit',
-        'rent_advance',
-        'unclaimed_payout'
-    ) THEN
+    IF source IS NULL OR NOT EXISTS (SELECT 1 FROM public.drawer_sources AS drawer WHERE drawer.source_type = source) THEN
         RAISE EXCEPTION 'a drawer journal needs an open register'
             USING ERRCODE = '23514';
     END IF;
@@ -14284,6 +14259,13 @@ CREATE TABLE public.departments (
     CONSTRAINT departments_name_chk CHECK (((name = btrim(name)) AND (name <> ''::text)))
 );
 
+CREATE TABLE public.drawer_sources (
+    source_type text NOT NULL,
+    always_on_shift boolean NOT NULL,
+    CONSTRAINT drawer_sources_type_chk CHECK (((source_type = btrim(source_type)) AND (source_type <> ''::text)))
+);
+
+
 CREATE TABLE public.export_accounts (
     system text NOT NULL,
     role text NOT NULL,
@@ -15976,6 +15958,7 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.staff TO pc2_poster;
 GRANT SELECT ON TABLE public.staff TO pc2_app;
 GRANT SELECT ON TABLE public.staff TO pc2_backup;
 GRANT SELECT ON TABLE public.consigned_on_floor TO pc2_poster;
+GRANT SELECT ON TABLE public.drawer_sources TO pc2_poster;
 GRANT SELECT ON TABLE public.expired_items TO pc2_poster;
 GRANT SELECT ON TABLE public.expiring_items TO pc2_poster;
 GRANT SELECT ON TABLE public.vendor_agreement TO pc2_vendor;
@@ -16451,6 +16434,22 @@ INSERT INTO public.chart_source_rules (role, source_type) VALUES ('card', 'rent_
 
 INSERT INTO public.chart_source_rules (role, source_type) VALUES ('checks', 'rent_advance');
 
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('booth_deposit', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('cash_disbursement', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('cash_drop', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('gift_card_issue', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('gift_certificate_issue', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('item_return', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('layaway_deposit', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('layaway_refund', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('register_variance', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('rent_advance', false);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('rent_payment', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('sale', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('store_credit_issue', true);
+INSERT INTO public.drawer_sources (source_type, always_on_shift) VALUES ('unclaimed_payout', false);
+
+
 INSERT INTO public.export_accounts (system, role, external_code) VALUES ('xero', 'vendor_payable', '2000');
 
 INSERT INTO public.export_accounts (system, role, external_code) VALUES ('quickbooks', 'cash', '1000');
@@ -16662,6 +16661,9 @@ ALTER TABLE ONLY public.conditions
     ADD CONSTRAINT conditions_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.departments
     ADD CONSTRAINT departments_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.drawer_sources
+    ADD CONSTRAINT drawer_sources_pkey PRIMARY KEY (source_type);
+
 ALTER TABLE ONLY public.export_accounts
     ADD CONSTRAINT export_accounts_pkey PRIMARY KEY (system, role);
 ALTER TABLE ONLY public.floor_findings
@@ -17029,6 +17031,9 @@ CREATE TRIGGER departments_no_truncate BEFORE TRUNCATE ON public.departments FOR
 ALTER TABLE public.departments ENABLE ALWAYS TRIGGER departments_no_truncate;
 
 CREATE TRIGGER departments_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.departments FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
+
+CREATE TRIGGER drawer_sources_no_truncate BEFORE TRUNCATE ON public.drawer_sources FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+
 
 CREATE TRIGGER floor_findings_held_sealed BEFORE INSERT ON public.floor_findings FOR EACH ROW EXECUTE FUNCTION public.guard_held_piece();
 ALTER TABLE public.floor_findings ENABLE ALWAYS TRIGGER floor_findings_held_sealed;

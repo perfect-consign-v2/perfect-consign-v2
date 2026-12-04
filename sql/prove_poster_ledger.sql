@@ -1,7 +1,8 @@
 -- The store's poster writes the books only through the posting functions: it
 -- cannot insert a journal or a line, call post_lines or on_drawer, or write the
 -- side tables the functions keep (sale and return lines, drawer and check
--- links, cash handed over, run links, memos, store uses, buys, stored values).
+-- links, cash handed over, run links, memos, store uses, buys, stored values)
+-- or the list of drawer kinds.
 -- It can still read them and call a posting function. The script rolls back.
 
 BEGIN;
@@ -46,7 +47,9 @@ BEGIN
         $q$INSERT INTO payout_run_journals (run_id, journal_id, role) VALUES (uuidv7(), uuidv7(), 'settlement')$q$,
         $q$DELETE FROM payout_run_journals$q$,
         $q$INSERT INTO stored_values (kind, number) VALUES ('gift_card', 'FORGED')$q$,
-        $q$UPDATE stored_values SET number = number$q$
+        $q$UPDATE stored_values SET number = number$q$,
+        $q$INSERT INTO drawer_sources (source_type, always_on_shift) VALUES ('adjustment', false)$q$,
+        $q$UPDATE drawer_sources SET always_on_shift = false$q$
     ]
     LOOP
         PERFORM pg_temp.denied(attempt);

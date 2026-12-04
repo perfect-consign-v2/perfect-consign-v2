@@ -213,12 +213,6 @@ final class RegisterStoreTest extends TestCase
         );
     }
 
-    public function testSaleIsADrawerSource(): void
-    {
-        self::assertTrue($this->store($this->createStub(Statements::class))->drawerSource('sale'));
-        self::assertFalse($this->store($this->createStub(Statements::class))->drawerSource('opening'));
-    }
-
     public function testLocalTimeIgnoresBlankAndNonStringValues(): void
     {
         $mallRows = $this->createStub(Statements::class);
