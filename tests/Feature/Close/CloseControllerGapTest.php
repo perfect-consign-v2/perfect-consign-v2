@@ -49,7 +49,7 @@ final class CloseControllerGapTest extends TestCase
         $door = MallDoor::open($this, $this->post());
         $postings = $this->createStub(PostingFunctions::class);
         $postings->method('postOrNothing')->willThrowException(new DatabaseRefusal('That period is already closed.'));
-        $controller = new CloseController($door->app, $door->ledger, $postings, $door->mall, QuietAudit::journal($door->statements, $door->actor));
+        $controller = new CloseController($door->app, $door->ledger, $postings, QuietAudit::journal($door->statements, $door->actor));
         $html = $this->capture(static function () use ($controller): void {
             $controller->submit(MallDoor::SLUG);
         });
@@ -83,6 +83,6 @@ final class CloseControllerGapTest extends TestCase
             },
         );
 
-        return new CloseController($door->app, $door->ledger, $postings, $door->mall, QuietAudit::journal($door->statements, $door->actor));
+        return new CloseController($door->app, $door->ledger, $postings, QuietAudit::journal($door->statements, $door->actor));
     }
 }

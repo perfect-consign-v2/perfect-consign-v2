@@ -25,7 +25,7 @@ final class UnclaimedController
         private readonly MallApp $app,
         private readonly UnclaimedMoney $unclaimed,
         private readonly ActiveRegister $register,
-        private readonly MallSettings $mall,
+        MallSettings $mall,
         private readonly Actor $actor,
     ) {
         $this->paths = new PartySellerPaths($mall);

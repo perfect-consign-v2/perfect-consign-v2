@@ -7,7 +7,6 @@ namespace PerfectConsign\Feature\Close;
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
-use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -18,7 +17,6 @@ final class CloseController
         private readonly MallApp $app,
         private readonly LedgerStore $ledger,
         private readonly PostingFunctions $postings,
-        private readonly MallSettings $mall,
         private readonly JournalAudit $audit,
     ) {
     }
