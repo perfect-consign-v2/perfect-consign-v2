@@ -21,6 +21,7 @@ final class ItemBoard
         private readonly ItemListRows $rows,
         private readonly InventoryStore $items,
         private readonly MallSettings $mall,
+        private readonly FloorAge $age,
     ) {
     }
 
@@ -136,14 +137,12 @@ final class ItemBoard
      */
     private function aged(array $items): array
     {
-        $age = new FloorAge();
-        $today = $this->mall->today();
+        $ages = $this->age->of($this->ids($items));
         foreach ($items as $index => $item) {
-            $intake = $item['intake_on'] ?? null;
-            $days = $age->days(is_string($intake) && $intake !== '' ? $intake : null, $today);
-            $quantity = $item['quantity'] ?? 0;
-            $items[$index]['days_on_floor'] = $days;
-            $items[$index]['age_tier'] = $age->tier($days, is_int($quantity) ? $quantity : 0);
+            $id = $item['id'] ?? null;
+            $found = is_string($id) ? ($ages[$id] ?? null) : null;
+            $items[$index]['days_on_floor'] = $found === null ? null : $found['days'];
+            $items[$index]['age_tier'] = $found === null ? null : $found['band'];
         }
 
         return $items;

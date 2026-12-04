@@ -22,6 +22,7 @@ final class VendorHomeController
         private readonly MallSettings $mall,
         private readonly LabelCatalog $catalog,
         private readonly VendorStickers $stickers,
+        private readonly FloorAge $age,
     ) {
     }
 
@@ -133,6 +134,7 @@ final class VendorHomeController
             'total' => $this->account->count($vendorId),
             'labelStock' => $this->mall->getLabelStock(),
             'stocks' => $this->catalog->choices(),
+            'ageLegend' => $this->age->legend(),
         ]);
     }
 

@@ -17,7 +17,9 @@ use PerfectConsign\Shared\Web\ListTable;
 /** @var int $unsold */
 /** @var int $unprinted */
 /** @var int $total */
+/** @var list<array{band: int, words: string}> $ageLegend */
 $stock = $stock ?? '';
+$ageLegend = $ageLegend ?? [];
 $available = $available ?? 0;
 $unsold = $unsold ?? 0;
 $unprinted = $unprinted ?? 0;
@@ -60,10 +62,9 @@ $shows = [
     <h2 class="h3" id="vendor-age-legend-title">Row colors</h2>
     <p class="muted text-sm">Available items are colored by how many days they have been on the floor.</p>
     <ul class="vendor-age-legend-list">
-        <li><span class="vendor-age-swatch vendor-age-swatch--0"></span> 0–30 days</li>
-        <li><span class="vendor-age-swatch vendor-age-swatch--1"></span> 31–60 days</li>
-        <li><span class="vendor-age-swatch vendor-age-swatch--2"></span> 61–90 days</li>
-        <li><span class="vendor-age-swatch vendor-age-swatch--3"></span> 91 or more days</li>
+        <?php foreach ($ageLegend as $line) : ?>
+            <li><span class="vendor-age-swatch vendor-age-swatch--<?= (int) $line['band'] ?>"></span> <?= View::text($line['words']) ?></li>
+        <?php endforeach; ?>
         <li><span class="vendor-age-swatch vendor-age-swatch--plain"></span> Quantity zero, or no intake date</li>
     </ul>
 </section>

@@ -46,6 +46,7 @@ use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
+use PerfectConsign\Feature\Vendor\FloorAge;
 use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\RentPayment;
@@ -1561,6 +1562,7 @@ final class ListedLineCoverageTest extends TestCase
             $door->mall,
             new LabelCatalog(),
             $this->stickers($door),
+            new FloorAge($door->statements),
         );
     }
 

@@ -116,9 +116,15 @@ final class VendorHomePageTest extends TestCase
             'stocks' => [['key' => 'avery_5160', 'label' => '5160']],
             'showBrand' => true,
             'previewAs' => '01900000-0000-7000-8000-0000000000aa',
+            'ageLegend' => [
+                ['band' => 0, 'words' => '0–30 days'],
+                ['band' => 3, 'words' => '91 or more days'],
+            ],
         ]);
         $html = ob_get_clean();
         self::assertIsString($html);
+        self::assertStringContainsString('vendor-age-swatch--0"></span> 0–30 days', $html);
+        self::assertStringContainsString('vendor-age-swatch--3"></span> 91 or more days', $html);
         self::assertStringContainsString('aria-current="page"', $html);
         self::assertStringContainsString('stock=out', $html);
         self::assertStringNotContainsString('role="search"', $html);

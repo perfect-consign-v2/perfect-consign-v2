@@ -5774,6 +5774,34 @@ CREATE FUNCTION public.half_up(amount bigint, bps bigint) RETURNS bigint
     SELECT (amount * bps + 5000) / 10000;
 $$;
 
+-- Days on the floor and the colour band for items on a vendor's items page,
+-- from business_date() and item_age_bands. An item with no intake day has no
+-- days; one with none left on hand has no band.
+CREATE FUNCTION public.item_floor_ages(target_items uuid[]) RETURNS TABLE(item_id uuid, days_on_floor integer, age_band integer)
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    WITH aged AS (
+        SELECT item.id,
+               item.quantity,
+               CASE WHEN item.intake_on IS NULL THEN NULL
+                    ELSE GREATEST(public.business_date() - item.intake_on, 0)
+               END AS days
+        FROM public.items AS item
+        WHERE item.id = ANY (target_items)
+    )
+    SELECT aged.id,
+           aged.days,
+           CASE WHEN aged.days IS NULL OR aged.quantity < 1 THEN NULL
+                ELSE (
+                    SELECT min(bands.band)
+                    FROM public.item_age_bands AS bands
+                    WHERE bands.up_to_days IS NULL OR aged.days <= bands.up_to_days
+                )
+           END
+    FROM aged
+$$;
+
 CREATE FUNCTION public.item_tax_exempt(p_item_id uuid) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog'
@@ -12888,6 +12916,17 @@ CREATE VIEW public.held_pieces AS
            FROM public.pickups pickup
           WHERE ((pickup.item_id = finding.item_id) AND (pickup.picked_up_on >= finding.noted_on))))));
 
+-- The colour bands on a vendor's items page. A band covers items on the floor
+-- up to its day count; the last band has no count and takes the rest. The
+-- page's legend is written from these rows.
+CREATE TABLE public.item_age_bands (
+    band integer NOT NULL,
+    up_to_days integer,
+    CONSTRAINT item_age_bands_band_chk CHECK (((band >= 0) AND (band <= 3))),
+    CONSTRAINT item_age_bands_last_chk CHECK (((band = 3) = (up_to_days IS NULL))),
+    CONSTRAINT item_age_bands_days_chk CHECK (((up_to_days IS NULL) OR ((up_to_days >= 0) AND (up_to_days <= 3650))))
+);
+
 CREATE TABLE public.item_buys (
     id uuid DEFAULT uuidv7() NOT NULL,
     journal_id uuid NOT NULL,
@@ -13938,6 +13977,8 @@ REVOKE ALL ON FUNCTION public.guard_vendor_letter_copy() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.guard_vendor_letter_copy() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.half_up(amount bigint, bps bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.half_up(amount bigint, bps bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.item_floor_ages(target_items uuid[]) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.item_tax_exempt(p_item_id uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.late_fees_due(today date) FROM PUBLIC;
@@ -14405,6 +14446,7 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.mall_sales TO pc2_poster;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.map_floors TO pc2_poster;
 GRANT ALL ON TABLE public.markdown_proposals TO pc2_poster;
 GRANT SELECT ON TABLE public.markdown_proposals TO pc2_backup;
+GRANT SELECT ON TABLE public.item_age_bands TO pc2_poster;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.markdown_steps TO pc2_poster;
 GRANT SELECT ON TABLE public.missed_sales TO pc2_poster;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.offers TO pc2_poster;
@@ -14484,6 +14526,11 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.wait_list TO pc2_poster;
 GRANT SELECT ON TABLE public.wait_list TO pc2_backup;
 
 -- Seed rows.
+INSERT INTO public.item_age_bands (band, up_to_days) VALUES (0, 30);
+INSERT INTO public.item_age_bands (band, up_to_days) VALUES (1, 60);
+INSERT INTO public.item_age_bands (band, up_to_days) VALUES (2, 90);
+INSERT INTO public.item_age_bands (band, up_to_days) VALUES (3, NULL);
+
 INSERT INTO public.ledger_books (id, code, name, currency, currency_scale, is_default, created_at) VALUES ('01900000-0000-7000-8000-000000000001', 'mall', 'Mall', 'USD', 2, true, '2026-10-20 17:42:50.440076-07');
 
 INSERT INTO public.accounts (id, book_id, code, name, account_type, normal_balance, is_postable, is_control, subledger_type, created_at) VALUES ('01900000-0000-7000-8000-000000000010', '01900000-0000-7000-8000-000000000001', '1000', 'Cash', 'asset', 'debit', true, false, NULL, '2026-10-20 17:42:50.443136-07');
@@ -15191,6 +15238,9 @@ ALTER TABLE ONLY public.markdown_steps
     ADD CONSTRAINT markdown_steps_days_key UNIQUE (days_on_floor);
 ALTER TABLE ONLY public.markdown_steps
     ADD CONSTRAINT markdown_steps_percent_key UNIQUE (percent);
+ALTER TABLE ONLY public.item_age_bands
+    ADD CONSTRAINT item_age_bands_pkey PRIMARY KEY (band);
+
 ALTER TABLE ONLY public.markdown_steps
     ADD CONSTRAINT markdown_steps_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.missed_sales
