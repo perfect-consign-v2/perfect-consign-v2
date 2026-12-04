@@ -55,45 +55,43 @@ SELECT tenant_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.seed_vendor(
     'mall vendor'
 );
 
+-- The store's own poster writes no ledger row by hand: it posts only through
+-- the store's posting functions, which check every rule before they write.
 DO $$
 BEGIN
     SET LOCAL ROLE poster_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;
-    INSERT INTO tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.journals (
-        id, book_id, posting_key, posting_date, occurred_at, period_id,
-        currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
-    ) VALUES (
-        '01900000-0000-7000-8000-00000000f031',
-        '01900000-0000-7000-8000-000000000001',
-        'adjustment:tenant-proof',
-        '2026-03-03',
-        '2026-03-03 12:00:00+00',
-        '01900000-0000-7000-8000-00000000f021',
-        'USD',
-        'adjustment',
-        'tenant-proof',
-        'Tenant proof adjustment',
-        1000,
-        1000
-    );
-    INSERT INTO tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.journal_lines (
-        journal_id, book_id, line_no, account_id, debit_minor, credit_minor
-    ) VALUES
-        (
-            '01900000-0000-7000-8000-00000000f031',
+    BEGIN
+        INSERT INTO tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.journals (
+            id, book_id, posting_key, posting_date, occurred_at, period_id,
+            currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
+        ) VALUES (
+            '01900000-0000-7000-8000-00000000f030',
             '01900000-0000-7000-8000-000000000001',
-            1,
-            '01900000-0000-7000-8000-000000000010',
+            'adjustment:by-hand',
+            '2026-03-03',
+            '2026-03-03 12:00:00+00',
+            '01900000-0000-7000-8000-00000000f021',
+            'USD',
+            'adjustment',
+            'by-hand',
+            'By hand',
             1000,
-            0
-        ),
-        (
-            '01900000-0000-7000-8000-00000000f031',
-            '01900000-0000-7000-8000-000000000001',
-            2,
-            '01900000-0000-7000-8000-000000000011',
-            0,
             1000
         );
+        RAISE EXCEPTION 'the poster wrote a journal by hand';
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            NULL;
+    END;
+    PERFORM tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.post_adjustment(
+        'tenant-proof',
+        'Tenant proof adjustment',
+        '2026-03-03',
+        jsonb_build_array(
+            jsonb_build_object('account', '01900000-0000-7000-8000-000000000010', 'side', 'debit', 'amount', 1000),
+            jsonb_build_object('account', '01900000-0000-7000-8000-000000000011', 'side', 'credit', 'amount', 1000)
+        )
+    );
     RESET ROLE;
 END $$;
 
@@ -133,9 +131,10 @@ BEGIN
     RESET ROLE;
 END $$;
 
+-- Even the schema owner, writing rows by hand, cannot point a line at the
+-- other store's vendor.
 DO $$
 BEGIN
-    SET LOCAL ROLE poster_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;
     INSERT INTO tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
@@ -181,7 +180,6 @@ EXCEPTION
         IF SQLERRM <> 'vendor payable subledger ref must be a vendor id' THEN
             RAISE;
         END IF;
-        RESET ROLE;
 END $$;
 
 DO $$
