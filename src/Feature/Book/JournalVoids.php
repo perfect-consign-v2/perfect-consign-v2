@@ -8,7 +8,7 @@ use PerfectConsign\Shared\Database\Statements;
 
 /**
  * What Money record asks before it offers or posts a void. The database
- * decides (journal_voidable); void_journal posts it.
+ * decides (books_voidable); void_journal posts it.
  */
 final class JournalVoids
 {
@@ -16,9 +16,13 @@ final class JournalVoids
     {
     }
 
+    /**
+     * Whether the Money record may void this entry. A sale is voided at its
+     * receipt, where the clawback and the sign-off go with it.
+     */
     public function voidable(string $journalId): bool
     {
-        $rows = $this->statements->bound('SELECT journal_voidable(?::uuid)::text AS voidable', [$journalId]);
+        $rows = $this->statements->bound('SELECT books_voidable(?::uuid)::text AS voidable', [$journalId]);
 
         return ($rows[0]['voidable'] ?? null) === 'true';
     }

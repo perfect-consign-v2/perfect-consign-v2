@@ -7,6 +7,27 @@
 
 BEGIN;
 
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
+
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
     '01900000-0000-7000-8000-00000000e821',
@@ -147,6 +168,8 @@ DECLARE
     posted uuid;
 BEGIN
     SET LOCAL ROLE pc2_poster;
+    PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'needs its sign-off');
+    PERFORM pg_temp.signed('booth.correct', '01900000-0000-7000-8000-00000000e840');
     PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e822'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
     PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e831'', ''01900000-0000-7000-8000-00000000e8ff'', DATE ''2096-03-03'')', '23514', 'Choose the booth that should have been paid.');
     PERFORM pg_temp.refused('SELECT booth_correction(''01900000-0000-7000-8000-00000000e840'', ''01900000-0000-7000-8000-00000000e833'', ''01900000-0000-7000-8000-00000000e823'', DATE ''2096-03-03'')', '23514', 'that item is not on the ticket');

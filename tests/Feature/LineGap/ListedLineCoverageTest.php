@@ -810,7 +810,7 @@ final class ListedLineCoverageTest extends TestCase
         }
 
         $offRegister = $this->createStub(Statements::class);
-        $offRegister->method('bound')->willReturnCallback(static fn (string $sql): array => str_contains($sql, 'journal_voidable')
+        $offRegister->method('bound')->willReturnCallback(static fn (string $sql): array => str_contains($sql, 'books_voidable')
             ? [['voidable' => 'true']]
             : []);
         $voiding = $this->createMock(\PerfectConsign\Ledger\PostingFunctions::class);

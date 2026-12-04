@@ -2,6 +2,27 @@
 
 BEGIN;
 
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
+
 -- Discounts and tax-free sales stand only with a sign-off for their shift in
 -- the same transaction (T3). A cashier signs off each shift below, as the
 -- register does; the second-signature rule is off, so no second person.
@@ -230,6 +251,17 @@ EXCEPTION
 END $$;
 
 SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+    UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp() WHERE id = '01900000-0000-7000-8000-00000000f901';
+    RAISE EXCEPTION 'a payout run closed without its sign-off';
+EXCEPTION
+    WHEN SQLSTATE '23514' THEN
+        IF SQLERRM NOT LIKE '%needs its sign-off%' THEN
+            RAISE;
+        END IF;
+END $$;
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp() WHERE id = '01900000-0000-7000-8000-00000000f901';
 
 DO $$
@@ -531,6 +563,7 @@ BEGIN
     END IF;
 END $$;
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f910';
@@ -819,6 +852,7 @@ VALUES (
     2, '01900000-0000-7000-8000-000000000017', 0, 1000
 );
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE status = 'draft'
@@ -1145,6 +1179,7 @@ INSERT INTO journal_lines (
     ('01900000-0000-7000-8000-00000000fa43', '01900000-0000-7000-8000-000000000001', 1, '01900000-0000-7000-8000-000000000015', 1000, 0, 'assignment', '01900000-0000-7000-8000-00000000fc14'),
     ('01900000-0000-7000-8000-00000000fa44', '01900000-0000-7000-8000-000000000001', 2, '01900000-0000-7000-8000-000000000014', 0, 3000, 'vendor', '01900000-0000-7000-8000-00000000f214');
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE status = 'draft'
@@ -1289,6 +1324,7 @@ UPDATE tickets
 SET status = 'posted', posted_journal_id = '01900000-0000-7000-8000-00000000fa50'
 WHERE id = '01900000-0000-7000-8000-00000000f710';
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE status = 'draft'
@@ -2174,6 +2210,7 @@ INSERT INTO payout_run_sales (
     1000, 0, 0, 200, 1
 );
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f91f';
@@ -2353,6 +2390,7 @@ INSERT INTO journal_lines (
     2, '01900000-0000-7000-8000-000000000014', 0, 3000, 'vendor', '01900000-0000-7000-8000-00000000f220'
 );
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE status = 'draft'

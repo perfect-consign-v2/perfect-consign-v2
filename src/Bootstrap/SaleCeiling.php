@@ -55,12 +55,20 @@ class SaleCeiling
     }
 
     /**
-     * A void, waive, payout, booth correction or return-tender change. Runs in
-     * the caller's transaction, so the sign-off stands with the money.
+     * A void, waive, payout, booth correction or return-tender change. The
+     * sign-off and $work (the posting it allows) share one transaction, which
+     * is the only way the database accepts that posting.
+     *
+     * @param (callable(): void)|null $work
      */
-    public function second(string $action, string $entityId, string $overrideUser, #[\SensitiveParameter] string $overridePassword): void
-    {
-        $this->signed($action, $entityId, null, $overrideUser, $overridePassword, 'journal', null);
+    public function second(
+        string $action,
+        string $entityId,
+        string $overrideUser,
+        #[\SensitiveParameter] string $overridePassword,
+        ?callable $work = null,
+    ): void {
+        $this->signed($action, $entityId, null, $overrideUser, $overridePassword, 'journal', $work);
     }
 
     /**

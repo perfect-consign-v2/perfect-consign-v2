@@ -2,6 +2,27 @@
 
 BEGIN;
 
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
+
 SET CONSTRAINTS ALL DEFERRED;
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
@@ -196,6 +217,7 @@ INSERT INTO payout_run_journals (run_id, journal_id, role) VALUES
 
 SET CONSTRAINTS ALL IMMEDIATE;
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f902';
 
@@ -352,6 +374,7 @@ SELECT assert_frozen_checksum('01900000-0000-7000-8000-00000000f903');
 
 SET CONSTRAINTS ALL IMMEDIATE;
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs
 SET status = 'settled', settled_at = clock_timestamp()
 WHERE id = '01900000-0000-7000-8000-00000000f903';

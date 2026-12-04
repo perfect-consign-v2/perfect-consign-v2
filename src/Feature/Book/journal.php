@@ -47,4 +47,6 @@ $issued = $sourceType === 'gift_certificate_issue'
     </form>
 <?php elseif (in_array($sourceType, ['check_disbursement', 'cash_disbursement', 'safe_disbursement', 'settlement'], true)): ?>
     <p class="muted">Undo a payout run with payout reverse. This entry cannot be voided from here.</p>
+<?php elseif ($sourceType === 'sale' && !in_array($journal['is_reversal'] ?? null, [true, 1, '1', 't', 'true'], true)): ?>
+    <p class="muted">Void a sale from its receipt at the register. This entry cannot be voided from here.</p>
 <?php endif; ?>

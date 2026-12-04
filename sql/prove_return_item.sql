@@ -2,9 +2,31 @@
 -- store deal and the vendor's share (from the open payable first, the rest as
 -- a clawback), pays the buyer what they paid for it in one register tender or
 -- stored value, keeps the return row, and posts once. A sale void is the exact
--- reverse through void_journal on an open shift. The script rolls back.
+-- reverse through void_journal on an open shift, with its sign-off, and only
+-- from its receipt. The script rolls back.
 
 BEGIN;
+
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
 
 UPDATE mall SET tax_bps = 800, commission_bps = 2500, cash_round_minor = 0;
 
@@ -69,6 +91,8 @@ BEGIN
 
     SELECT * INTO line FROM sale_lines WHERE journal_id = sale AND item_id = '01900000-0000-7000-8000-00000000b301';
     payable_before := vendor_open_payable(vendor);
+    PERFORM pg_temp.refused(format('SELECT return_item(%L, %L, %L, NULL, NULL, %L, %L)', sale, '01900000-0000-7000-8000-00000000b301', 'cash', business_date(), shift), '23514', 'needs its sign-off');
+    PERFORM pg_temp.signed('sale.return_tender', sale::text);
     back := return_item(sale, '01900000-0000-7000-8000-00000000b301', 'cash', NULL, NULL, business_date(), shift);
     SET CONSTRAINTS ALL IMMEDIATE;
     IF pg_temp.role_total(back, 'cash', false) <> line.price_minor - line.discount_minor - line.store_discount_minor + line.tax_minor
@@ -110,6 +134,11 @@ BEGIN
                       jsonb_build_array(jsonb_build_object('role', 'card', 'amount', ticket_due('01900000-0000-7000-8000-00000000b402'))),
                       NULL, NULL, NULL, business_date(), shift);
     SET CONSTRAINTS ALL IMMEDIATE;
+    IF books_voidable(sale) OR NOT journal_voidable(sale) THEN
+        RAISE EXCEPTION 'a sale is voided at its receipt, never from the money record';
+    END IF;
+    PERFORM pg_temp.refused(format('SELECT void_journal(%L, %L, %L)', sale, business_date(), shift), '23514', 'sale void needs its sign-off');
+    PERFORM pg_temp.signed('sale.void', sale::text);
     PERFORM pg_temp.refused(format('SELECT void_journal(%L, %L, NULL)', sale, business_date()), '23514', 'needs an open register');
     voided := void_journal(sale, business_date(), shift);
     SET CONSTRAINTS ALL IMMEDIATE;

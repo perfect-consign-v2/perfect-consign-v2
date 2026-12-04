@@ -33,13 +33,15 @@ final class BoothCorrection
             throw new DatabaseRefusal('Choose the booth that should have been paid.');
         }
 
-        return $this->postings->post(
-            $date,
-            'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)',
-            [$journalId, $itemId, $toVendorId, $date],
-            beforeCommit: function () use ($journalId, $overrideUser, $overridePassword): void {
-                $this->ceiling->second('booth.correct', $journalId, $overrideUser, $overridePassword);
-            },
-        );
+        $posted = '';
+        $this->ceiling->second('booth.correct', $journalId, $overrideUser, $overridePassword, function () use ($date, $journalId, $itemId, $toVendorId, &$posted): void {
+            $posted = $this->postings->post(
+                $date,
+                'booth_correction(?::uuid, ?::uuid, ?::uuid, ?::date)',
+                [$journalId, $itemId, $toVendorId, $date],
+            );
+        });
+
+        return $posted;
     }
 }

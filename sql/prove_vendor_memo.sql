@@ -2,6 +2,27 @@
 
 BEGIN;
 
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
+
 SELECT seed_vendor('01900000-0000-7000-8000-00000000e301', 'memo', 'Mina', 'Memo', 0);
 SELECT seed_vendor('01900000-0000-7000-8000-00000000e302', 'zero', 'Otto', 'Zero', 0);
 
@@ -300,6 +321,7 @@ BEGIN
     END IF;
 END $$;
 
+SELECT pg_temp.sign_drafts();
 UPDATE payout_runs SET status = 'settled' WHERE id = '01900000-0000-7000-8000-00000000e901';
 
 DO $$

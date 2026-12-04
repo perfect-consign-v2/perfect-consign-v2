@@ -7,6 +7,7 @@ namespace PerfectConsign\Tests\Integration\Payout;
 use PDO;
 use PerfectApp\Session\Session;
 use PerfectConsign\Bootstrap\Actor;
+use PerfectConsign\Bootstrap\SaleCeiling;
 use PerfectConsign\Feature\Dev\DemoSubject;
 use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Party\PartyStore;
@@ -27,6 +28,7 @@ use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Ledger\JournalCash;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Shared\Database\Statements;
+use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
@@ -156,6 +158,7 @@ final class PayoutRunTest extends TestCase
                 'Cole'
             );
             $runs->review($runId);
+            (new SaleCeiling($statements, $actor, $audit, new Request('POST', '/', [], [])))->second('payout.close', $runId, '', '');
             $settler->close($runId, $date);
             $lines->remember($runId, $vendorId);
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');

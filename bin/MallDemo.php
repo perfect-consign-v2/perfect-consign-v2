@@ -107,6 +107,8 @@ final class MallDemo
 
     private readonly PostingFunctions $postings;
 
+    private readonly \PerfectConsign\Bootstrap\SaleCeiling $ceiling;
+
     private readonly PartyStore $parties;
 
     private readonly \PerfectConsign\Feature\Party\AssignmentBook $stays;
@@ -180,7 +182,7 @@ final class MallDemo
             new \PerfectConsign\Feature\Party\PartyIdentity($this->statements),
         );
         $pricing = new TicketPricing($this->statements);
-        $ceiling = new \PerfectConsign\Bootstrap\SaleCeiling(
+        $this->ceiling = $ceiling = new \PerfectConsign\Bootstrap\SaleCeiling(
             $this->statements,
             $actor,
             $journalAudit,
@@ -897,9 +899,12 @@ final class MallDemo
         $this->useMall();
         $window = (new PayoutWindow($this->statements))->window($postingDate);
         $runId = $this->runs->ensureDraft($window['from'], $window['to'], $window['rent'], $postingDate);
-        $this->runs->review($runId);
-        $this->settler->close($runId, $postingDate);
-        $this->disburser->pay($runId, $postingDate);
+        $this->statements->transaction(function () use ($runId, $postingDate): void {
+            $this->ceiling->second('payout.close', $runId, '', '');
+            $this->runs->review($runId);
+            $this->settler->close($runId, $postingDate);
+            $this->disburser->pay($runId, $postingDate);
+        });
         $this->note( '  payout ' . $window['from'] . ' through ' . $window['to'] . ' posted ' . $postingDate . "\n");
     }
 

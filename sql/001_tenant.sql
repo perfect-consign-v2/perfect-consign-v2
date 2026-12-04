@@ -4387,6 +4387,15 @@ $$;
 -- T6 (audit 2026-11-27). A sale paid the wrong booth: the database moves that
 -- piece's vendor share (its price less discount and the store's take) from
 -- the vendor the sale paid to the one who should have been paid, once.
+CREATE FUNCTION public.books_voidable(target_journal uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT public.journal_voidable(target_journal)
+       AND NOT EXISTS (SELECT 1 FROM public.journals WHERE id = target_journal AND source_type = 'sale')
+$$;
+
+
 CREATE FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -4401,6 +4410,10 @@ BEGIN
         WHERE sale.id = sale_journal AND sale.source_type = 'sale' AND NOT sale.is_reversal
     ) THEN
         RAISE EXCEPTION 'that sale is not posted'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT public.signed_off('booth.correct', sale_journal::text) THEN
+        RAISE EXCEPTION 'a booth correction needs its sign-off'
             USING ERRCODE = '23514';
     END IF;
     IF EXISTS (SELECT 1 FROM public.journals WHERE reverses_journal_id = sale_journal AND is_reversal) THEN
@@ -10392,6 +10405,11 @@ BEGIN
         RAISE EXCEPTION 'a payout run status cannot skip'
             USING ERRCODE = '23514';
     END IF;
+    IF OLD.status = 'draft' AND NEW.status = 'settled' AND NEW.kind = 'batch' AND NEW.reverses_run_id IS NULL
+       AND NOT public.signed_off('payout.close', NEW.id::text) THEN
+        RAISE EXCEPTION 'closing a payout run needs its sign-off'
+            USING ERRCODE = '23514';
+    END IF;
     IF OLD.status <> 'draft' AND (
         NEW.sales_from IS DISTINCT FROM OLD.sales_from
         OR NEW.sales_to IS DISTINCT FROM OLD.sales_to
@@ -11926,6 +11944,19 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
+    IF refund_role IS DISTINCT FROM (
+        SELECT role.role
+        FROM public.journal_lines AS line
+        JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        WHERE line.journal_id = target_sale
+          AND line.debit_minor > 0
+          AND role.role IN ('cash', 'card', 'checks', 'gift_certificate', 'gift_card', 'store_credit')
+        ORDER BY line.line_no
+        LIMIT 1
+    ) AND NOT public.signed_off('sale.return_tender', target_sale::text) THEN
+        RAISE EXCEPTION 'paying a return back another way needs its sign-off'
+            USING ERRCODE = '23514';
+    END IF;
     total := sold.price - sold.discount - sold.store_discount + sold.tax;
     IF sold.placement = 'store' THEN
         IF sold.price - sold.discount > 0 THEN
@@ -12555,6 +12586,19 @@ BEGIN
     RETURN found_role;
 END;
 $$;
+
+CREATE FUNCTION public.signed_off(wanted_action text, entity text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.sign_offs AS signed
+        WHERE signed.written_xid = pg_current_xact_id()
+          AND signed.action = wanted_action
+          AND signed.entity_id = entity
+    )
+$$;
+
 
 CREATE FUNCTION public.sticker_deal(item uuid) RETURNS text
     LANGUAGE plpgsql STABLE
@@ -13739,6 +13783,10 @@ BEGIN
         RAISE EXCEPTION 'That entry cannot be voided.'
             USING ERRCODE = '23514';
     END IF;
+    IF original.source_type = 'sale' AND NOT public.signed_off('sale.void', target_journal::text) THEN
+        RAISE EXCEPTION 'a sale void needs its sign-off'
+            USING ERRCODE = '23514';
+    END IF;
     dated := COALESCE(on_date, original.posting_date);
     IF dated <> original.posting_date AND NOT (dated = public.business_date() AND dated >= original.posting_date) THEN
         RAISE EXCEPTION 'void posting date must be the original date or today'
@@ -13800,6 +13848,16 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM public.journals AS prior WHERE prior.reverses_journal_id = fee.id) THEN
         RAISE EXCEPTION 'That late fee is already waived.'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NOT public.signed_off('rent.waive', (
+        SELECT assignment.vendor_id::text
+        FROM public.journal_lines AS line
+        JOIN public.booth_assignments AS assignment ON assignment.id::text = line.subledger_ref
+        WHERE line.journal_id = fee.id AND line.subledger_type = 'assignment'
+        LIMIT 1
+    )) THEN
+        RAISE EXCEPTION 'a late fee waive needs its sign-off'
             USING ERRCODE = '23514';
     END IF;
     entry_day := GREATEST(on_date, fee.posting_date);
@@ -15136,6 +15194,8 @@ REVOKE ALL ON FUNCTION public.mall_reject_delete() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mall_reject_delete() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.mall_reject_zone() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mall_reject_zone() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.signed_off(wanted_action text, entity text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.signed_off(wanted_action text, entity text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_expire_password_resets() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_expire_password_resets() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_sign_in_directory() FROM PUBLIC;
@@ -15261,6 +15321,8 @@ GRANT ALL ON FUNCTION public.assignment_rated(target_assignment uuid, period_sta
 REVOKE ALL ON FUNCTION public.bad_debts(from_date date, to_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.bad_debts(from_date date, to_date date) TO pc2_poster;
 GRANT ALL ON FUNCTION public.bad_debts(from_date date, to_date date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.books_voidable(target_journal uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.books_voidable(target_journal uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_vendor uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.booth_due(target_booth uuid, start_on date, end_on date, rent_minor bigint, today date) FROM PUBLIC;

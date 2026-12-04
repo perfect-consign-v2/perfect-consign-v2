@@ -56,7 +56,7 @@ final class SaleReversal
      * The database takes the item back: return_item gives back the tax,
      * commission, store deal and the vendor's share, and pays the buyer what
      * they paid for it in the tender chosen. Paying back in a tender the sale
-     * was not paid with needs a second person.
+     * was not paid with needs its sign-off in the same transaction.
      */
     public function returnItem(
         string $sessionId,
@@ -69,30 +69,34 @@ final class SaleReversal
         string $overrideUser = '',
         #[\SensitiveParameter] string $overridePassword = '',
     ): string {
-        return $this->postings->post(
+        $post = fn (): string => $this->postings->post(
             $date,
             'return_item(?::uuid, ?::uuid, ?, ?, ?, ?::date, ?::uuid)',
             [$saleId, $itemId, $refundRole, $refundRef, $check, $date, $sessionId],
-            beforeCommit: function (string $journalId) use ($saleId, $refundRole, $overrideUser, $overridePassword): void {
+            beforeCommit: function (string $journalId): void {
                 $fresh = $this->statements->bound(
                     'SELECT 1 FROM journals WHERE id = ?::uuid AND posting_xid = pg_current_xact_id()',
                     [$journalId]
                 );
-                if ($fresh === []) {
-                    return;
+                if ($fresh !== []) {
+                    $this->ceiling->note('sale.return', 'journal', $journalId);
                 }
-                $this->requireReturnTender($saleId, $refundRole, $overrideUser, $overridePassword);
-                $this->ceiling->note('sale.return', 'journal', $journalId);
             },
         );
+        if ($this->paidWith($saleId) === $refundRole) {
+            return $post();
+        }
+        $posted = '';
+        $this->ceiling->second('sale.return_tender', $saleId, $overrideUser, $overridePassword, function () use ($post, &$posted): void {
+            $posted = $post();
+        });
+
+        return $posted;
     }
 
-    private function requireReturnTender(
-        string $saleId,
-        string $refundRole,
-        string $overrideUser,
-        #[\SensitiveParameter] string $overridePassword,
-    ): void {
+    /** The first register tender or stored value the sale was paid with; '' when none was. */
+    private function paidWith(string $saleId): string
+    {
         $rows = $this->statements->bound(
             "SELECT role.role
              FROM journal_lines AS line
@@ -104,11 +108,8 @@ final class SaleReversal
              LIMIT 1",
             [$saleId]
         );
-        $original = RowValue::string($rows[0]['role'] ?? null);
-        if ($original === '' || $original === $refundRole) {
-            return;
-        }
-        $this->ceiling->second('sale.return_tender', $saleId, $overrideUser, $overridePassword);
+
+        return RowValue::string($rows[0]['role'] ?? null);
     }
 
     /**

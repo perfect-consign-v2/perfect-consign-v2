@@ -35,8 +35,8 @@ final class PayoutOnce
     ): void {
         try {
             $this->statements->transaction(function () use ($from, $to, $rent, $today, $tender, $sessionId, $overrideUser, $overridePassword): void {
-                $this->ceiling->second('payout.close', $rent, $overrideUser, $overridePassword);
                 $runId = $this->runs->ensureDraft($from, $to, $rent, $today, $tender);
+                $this->ceiling->second('payout.close', $runId, $overrideUser, $overridePassword);
                 $this->runs->review($runId);
                 $this->settler->close($runId, $today);
                 $this->disburser->pay($runId, $today, $sessionId);

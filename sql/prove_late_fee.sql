@@ -4,6 +4,27 @@
 
 BEGIN;
 
+INSERT INTO staff (id, username, display_name, password_hash, role)
+VALUES ('01900000-0000-7000-8000-00000000a5fe', 'proofsigner', 'Proof Signer', '$2y$10$proofproofproofproofproofproo', 'cashier');
+
+-- A void, waive, booth correction, payout close or return in another tender
+-- stands only with its sign-off in the same transaction; this cashier signs.
+CREATE FUNCTION pg_temp.signed(wanted text, entity text) RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off(wanted, entity, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL);
+$fn$;
+
+CREATE FUNCTION pg_temp.sign_drafts() RETURNS void
+    LANGUAGE sql
+    AS $fn$
+    SELECT sign_off('payout.close', run.id::text, '01900000-0000-7000-8000-00000000a5fe', 'proofsigner', NULL, NULL)
+    FROM payout_runs AS run
+    WHERE run.status = 'draft' AND run.kind = 'batch' AND NOT signed_off('payout.close', run.id::text);
+$fn$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.signed(text, text) TO pc2_poster;
+
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES (
     '01900000-0000-7000-8000-00000000e831',
@@ -258,6 +279,8 @@ DECLARE
 BEGIN
     SELECT id INTO second FROM journals
     WHERE posting_key = 'late-fee:01900000-0000-7000-8000-00000000e8a1:2097-04:2';
+    PERFORM pg_temp.refused(format('SELECT waive_late_fee(%L, %L, %L)', second, '2097-04-22', 'Called ahead'), 'needs its sign-off');
+    PERFORM pg_temp.signed('rent.waive', (SELECT vendor_id::text FROM booth_assignments WHERE id = '01900000-0000-7000-8000-00000000e8a1'));
     waived := waive_late_fee(second, '2097-04-22', 'Called ahead');
     SET CONSTRAINTS ALL IMMEDIATE;
     IF assignment_open_rent('01900000-0000-7000-8000-00000000e8a1') <> 7500 THEN
