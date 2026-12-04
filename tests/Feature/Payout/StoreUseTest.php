@@ -29,6 +29,7 @@ final class StoreUseTest extends TestCase
     {
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturn([['fresh' => 'true']]);
+        $statements->method('affected')->willReturn(1);
         $calls = [];
         $postings = $this->createMock(PostingFunctions::class);
         $postings->expects(self::once())->method('post')->willReturnCallback(

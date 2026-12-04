@@ -236,7 +236,14 @@ final class MallMissCoverageTest extends TestCase
 
     public function testOpeningRefusalsABadAmountAndAPostedOpening(): void
     {
-        $closed = $this->opening(false);
+        $closed = $this->opening(false, [
+            'line_account_1' => self::OFFER,
+            'line_amount_1' => '10.00',
+            'line_side_1' => 'debit',
+            'line_account_2' => self::VENDOR,
+            'line_amount_2' => '10.00',
+            'line_side_2' => 'credit',
+        ]);
         $html = $this->capture(function () use ($closed): void {
             $closed['controller']->submit(MallDoor::SLUG);
         });
