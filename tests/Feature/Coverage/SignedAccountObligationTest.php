@@ -49,7 +49,7 @@ use PerfectConsign\Feature\Payout\PayoutRunLines;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\RentPayment;
@@ -218,7 +218,7 @@ final class SignedAccountObligationTest extends TestCase
         $pdo->method('beginTransaction')->willReturn(true);
         $ledger = $this->createStub(LedgerStore::class);
         $postings = $this->createStub(PostingFunctions::class);
-        $payouts = new PayoutStore($pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow());
+        $payouts = new PayoutStore($pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow());
         $receipts = new RentReceipt(
             $pdo,
             $statements,

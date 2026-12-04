@@ -102,7 +102,7 @@ final class VendorMoneyTest extends TestCase
             self::assertNotSame('', $rent['payments'][0]['cashier'] ?? '');
             $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
             $balances = new VendorBalances(
-                new PayoutStore($pdo, $statements, $runs, new PayoutWindow()),
+                new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements)),
                 new VendorClawback($postings, $statements),
                 new VendorYearPaid($statements),
                 new RentHistory($statements),

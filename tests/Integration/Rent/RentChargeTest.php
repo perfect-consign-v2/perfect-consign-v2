@@ -92,7 +92,7 @@ final class RentChargeTest extends TestCase
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $receipts = new RentReceipt(
             $pdo,
             $statements,
@@ -264,7 +264,7 @@ final class RentChargeTest extends TestCase
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $settings = new MallPayoutSettings($statements);
         $fees = new LateFee($postings);
         $receipts = new RentReceipt(

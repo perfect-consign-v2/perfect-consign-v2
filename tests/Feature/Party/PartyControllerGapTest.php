@@ -21,7 +21,7 @@ use PerfectConsign\Feature\Password\PasswordChoice;
 use PerfectConsign\Feature\Password\RecoveryAddress;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Staff\StaffStore;
@@ -96,7 +96,7 @@ final class PartyControllerGapTest extends TestCase
         $roster = new VendorRoster(new VendorPlacement());
         $runs = new PayoutRunStore($door->statements, new OccupiedPack($door->statements));
         $balances = new VendorBalances(
-            new PayoutStore($door->pdo, $door->statements, $runs, new PayoutWindow()),
+            new PayoutStore($door->pdo, $door->statements, $runs, new FixedPayoutWindow()),
             new VendorClawback($door->postings, $door->statements),
             new VendorYearPaid($door->statements),
             new \PerfectConsign\Feature\Party\RentHistory($door->statements),

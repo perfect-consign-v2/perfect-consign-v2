@@ -12,7 +12,7 @@ use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Vendor\VendorCheck;
 use PerfectConsign\Shared\Database\Statements;
 use PHPUnit\Framework\TestCase;
@@ -62,7 +62,7 @@ final class VendorCheckMutationTest extends TestCase
 
         return new VendorCheck(
             $statements,
-            new PayoutStore($pdo, $statements, $runs, new PayoutWindow()),
+            new PayoutStore($pdo, $statements, $runs, new FixedPayoutWindow()),
             $mall
         );
     }

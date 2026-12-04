@@ -15,9 +15,8 @@ use PerfectConsign\Feature\Payout\PayoutRunSheets;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\RentShortfall;
-use PerfectConsign\Feature\Rent\RentCycle;
 use PerfectConsign\Ledger\LedgerStore;
 use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
@@ -63,7 +62,7 @@ final class PayoutMutationTest extends TestCase
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $pay = new PayoutDisburser(
             $ledger,
-            new PayoutStore($this->createStub(PDO::class), $statements, $runs, new PayoutWindow()),
+            new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()),
             $runs,
             new PayoutRunLines($statements),
             new PayoutRunChecks($statements),
@@ -84,8 +83,7 @@ final class PayoutMutationTest extends TestCase
         self::assertSame('1.05', $open[0]['collect'] ?? null);
         $saved = $this->debtors('00000000-0000-7000-8000-000000000020', 1);
         self::assertSame('SAVED', $saved[0]['code'] ?? null);
-        $window = $this->debtorWindow(28);
-        self::assertSame((new RentCycle(28))->payout('2026-10-18')['from'], $window);
+        self::assertSame((new FixedPayoutWindow())->window('2026-10-18')['from'], $this->debtorWindow());
     }
 
     public function testASettledRunMatchesAndAZeroCheckIsSkipped(): void
@@ -216,7 +214,7 @@ final class PayoutMutationTest extends TestCase
             $this->createStub(PDO::class),
             $this->mallStatements(null, 1, $flag, 0),
             new PayoutRunStore($this->mallStatements(null, 1, $flag, 0), new OccupiedPack($this->createStub(Statements::class))),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
         );
         $quoted = $store->quote('00000000-0000-7000-8000-0000000000a1', '2026-10-18');
         self::assertNotNull($quoted);
@@ -234,20 +232,20 @@ final class PayoutMutationTest extends TestCase
             $this->createStub(PDO::class),
             $statements,
             new PayoutRunStore($statements, new OccupiedPack($statements)),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
         );
 
         return $store->debtors('2026-10-18');
     }
 
-    private function debtorWindow(int $cycleDay): string
+    private function debtorWindow(): string
     {
-        $statements = $this->mallStatements(null, $cycleDay, false, 105);
+        $statements = $this->mallStatements(null, 1, false, 105);
         $store = new PayoutStore(
             $this->createStub(PDO::class),
             $statements,
             new PayoutRunStore($statements, new OccupiedPack($statements)),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
         );
         $store->debtors('2026-10-18');
 
@@ -407,7 +405,7 @@ final class PayoutMutationTest extends TestCase
             new PayoutSettler(
                 $this->createStub(LedgerStore::class),
                 $this->createStub(PostingFunctions::class),
-                new PayoutStore($this->createStub(PDO::class), $runs, $store, new PayoutWindow()),
+                new PayoutStore($this->createStub(PDO::class), $runs, $store, new FixedPayoutWindow()),
                 $store,
                 new PayoutRunLines($runs),
                 QuietAudit::make($runs),
@@ -415,7 +413,7 @@ final class PayoutMutationTest extends TestCase
             ),
             new PayoutDisburser(
                 $this->createStub(LedgerStore::class),
-                new PayoutStore($this->createStub(PDO::class), $runs, $store, new PayoutWindow()),
+                new PayoutStore($this->createStub(PDO::class), $runs, $store, new FixedPayoutWindow()),
                 $store,
                 new PayoutRunLines($runs),
                 new PayoutRunChecks($runs),

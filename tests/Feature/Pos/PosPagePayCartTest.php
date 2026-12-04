@@ -7,7 +7,7 @@ namespace PerfectConsign\Tests\Feature\Pos;
 use PerfectApp\Session\Session;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\LayawayBook;
 use PerfectConsign\Feature\Pos\PosCartView;
@@ -158,7 +158,7 @@ final class PosPagePayCartTest extends TestCase
                 $pdo,
                 $this->createStub(Statements::class),
                 (new ReflectionClass(PayoutRunStore::class))->newInstanceWithoutConstructor(),
-                new PayoutWindow(),
+                new FixedPayoutWindow(),
             ),
         ]);
         $panel = $view->salePanel('demo', 'session-1', [

@@ -5,20 +5,21 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Rent;
 
 /**
- * The dates a rent charge covers. A stay that starts after the period opens runs from that day through the period end.
+ * The words for the days a rent charge covers. The database's
+ * rent_partial_cover() decides the days; this only writes them out.
  */
 final class RentCover
 {
-    public static function partial(int $cycleDay, string $postingDate, string $startsOn): string
+    /**
+     * "10-15-2026 through 10-31-2026", or '' when the charge covers its whole period.
+     */
+    public static function between(?string $from, ?string $to): string
     {
-        $cycle = new RentCycle($cycleDay);
-        $start = $cycle->start($postingDate);
-        $end = $cycle->end($start);
-        if ($startsOn <= $start || $startsOn > $end) {
+        if ($from === null || $from === '' || $to === null || $to === '') {
             return '';
         }
 
-        return self::day($startsOn) . ' through ' . self::day($end);
+        return self::day($from) . ' through ' . self::day($to);
     }
 
     private static function day(string $date): string

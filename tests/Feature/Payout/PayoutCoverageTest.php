@@ -19,7 +19,7 @@ use PerfectConsign\Feature\Payout\PayoutRunSheets;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\RentShortfall;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\PostingFunctions;
@@ -540,7 +540,7 @@ final class PayoutCoverageTest extends TestCase
         $query->method('fetchColumn')->willReturn($payable);
         $pdo->method('prepare')->willReturn($query);
 
-        return new PayoutStore($pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow());
+        return new PayoutStore($pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow());
     }
 
     private function payoutOnce(Statements $runs, Statements $sheets): PayoutOnce

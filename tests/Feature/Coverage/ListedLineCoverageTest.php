@@ -46,7 +46,7 @@ use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\RentPayment;
 use PerfectConsign\Feature\Rent\RentPosting;
@@ -1356,7 +1356,7 @@ final class ListedLineCoverageTest extends TestCase
         $ledger->method('newId')->willReturn(self::VENDOR);
         $ledger->method('roleAccount')->willReturn(self::ACCOUNT);
         $ledger->method('post')->willReturn(self::VENDOR);
-        $payouts = new PayoutStore($this->createStub(PDO::class), $quoted, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($this->createStub(PDO::class), $quoted, $runs, new FixedPayoutWindow());
 
         return new RentPosting(
             $ledger,
@@ -1397,15 +1397,15 @@ final class ListedLineCoverageTest extends TestCase
         $posting = new RentPosting(
             $ledger,
             $postings,
-            new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
-            new PayoutSettler($ledger, $postings, new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()), new PayoutRunStore($statements, new OccupiedPack($statements)), new \PerfectConsign\Feature\Payout\PayoutRunLines($statements), QuietAudit::journal($statements, new Actor($this->createStub(\PerfectApp\Session\Session::class))), new \PerfectConsign\Feature\Payout\VendorClawback($postings, $statements)),
+            new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
+            new PayoutSettler($ledger, $postings, new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()), new PayoutRunStore($statements, new OccupiedPack($statements)), new \PerfectConsign\Feature\Payout\PayoutRunLines($statements), QuietAudit::journal($statements, new Actor($this->createStub(\PerfectApp\Session\Session::class))), new \PerfectConsign\Feature\Payout\VendorClawback($postings, $statements)),
             new MallPayoutSettings($statements),
         );
 
         return new RentReceipt(
             $this->createStub(PDO::class),
             $statements,
-            new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+            new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new MallPayoutSettings($statements),
             $posting,
             new RentSlip($statements),
@@ -1547,7 +1547,7 @@ final class ListedLineCoverageTest extends TestCase
         });
         $checks = new VendorCheck(
             $statements,
-            new PayoutStore($door->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+            new PayoutStore($door->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             $door->mall,
         );
 
@@ -1557,7 +1557,7 @@ final class ListedLineCoverageTest extends TestCase
             new VendorAccount($door->statements, new ItemQueries($door->statements), new ItemForm(new IntakeCatalog($door->statements), new NameListStore($door->statements, new CatalogLinks($door->statements)), $door->mall, new StoreTake()), new StoreTake()),
             $checks,
             new VendorSales($door->statements),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
             $door->mall,
             new LabelCatalog(),
             $this->stickers($door),

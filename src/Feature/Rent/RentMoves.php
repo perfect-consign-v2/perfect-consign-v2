@@ -60,12 +60,15 @@ final class RentMoves
                        stay.booth_id::text AS booth_id,
                        stay.id::text AS stay_id,
                        line.debit_minor, line.credit_minor,
-                       to_char(stay.starts_on, 'YYYY-MM-DD') AS starts_on
+                       cover.cover_from::text AS cover_from,
+                       cover.cover_to::text AS cover_to
                 FROM journal_lines AS line
                 JOIN journals AS journal ON journal.id = line.journal_id
                 JOIN chart_roles AS role ON role.account_id = line.account_id
                 JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
                 JOIN booths AS booth ON booth.id = stay.booth_id
+                LEFT JOIN LATERAL rent_partial_cover(journal.posting_date, stay.starts_on) AS cover
+                    ON journal.source_type = 'rent_charge'
                 WHERE role.role = 'booth_rent_receivable'
                   AND line.subledger_type = 'assignment'
                   AND (line.debit_minor > 0 OR line.credit_minor > 0)
@@ -78,15 +81,16 @@ final class RentMoves
         $params = [$vendorId];
         $sql .= ' ORDER BY journal.posting_date, journal.journal_no, line.line_no';
         $moves = [];
-        $cycleDay = $this->settings->getCycleDay();
         foreach ($this->statements->bound($sql, $params) as $row) {
-            $source = RowValue::string($row['source'] ?? null);
             $postedOn = RowValue::string($row['posted_on'] ?? null);
-            $startsOn = RowValue::optionalString($row['starts_on'] ?? null);
+            $cover = RentCover::between(
+                RowValue::optionalString($row['cover_from'] ?? null),
+                RowValue::optionalString($row['cover_to'] ?? null),
+            );
             $moves[] = [
                 'journal_id' => RowValue::string($row['journal_id'] ?? null),
-                'source' => $source,
-                'date' => $this->covered($source, $postedOn, $startsOn, $cycleDay),
+                'source' => RowValue::string($row['source'] ?? null),
+                'date' => $cover !== '' ? $cover : $postedOn,
                 'booth' => RowValue::string($row['booth'] ?? null),
                 'booth_id' => RowValue::string($row['booth_id'] ?? null),
                 'stay_id' => RowValue::string($row['stay_id'] ?? null),
@@ -108,22 +112,26 @@ final class RentMoves
         }
         $sql = "SELECT book.booth_code AS booth, book.booth_id::text AS booth_id,
                        book.assignment_id::text AS stay_id,
-                       to_char(book.starts_on, 'YYYY-MM-DD') AS starts_on,
                        to_char(book.period_start, 'YYYY-MM-DD') AS period_start,
-                       book.quote_minor
+                       book.quote_minor,
+                       cover.cover_from::text AS cover_from,
+                       cover.cover_to::text AS cover_to
                 FROM rent_book(
                     COALESCE((SELECT min(starts_on) FROM booth_assignments WHERE vendor_id = ?::uuid), ?::date),
                     ?::date
                 ) AS book
+                LEFT JOIN LATERAL rent_partial_cover(GREATEST(book.starts_on, book.period_start), book.starts_on) AS cover
+                    ON true
                 WHERE book.vendor_id = ?::uuid
                   AND book.chargeable
                 ORDER BY book.period_start, book.booth_code";
-        $cycleDay = $this->settings->getCycleDay();
         $moves = [];
         foreach ($this->statements->bound($sql, [$vendorId, $today, $today, $vendorId]) as $row) {
-            $startsOn = RowValue::string($row['starts_on'] ?? null);
             $period = RowValue::string($row['period_start'] ?? null);
-            $partial = RentCover::partial($cycleDay, $startsOn > $period ? $startsOn : $period, $startsOn);
+            $partial = RentCover::between(
+                RowValue::optionalString($row['cover_from'] ?? null),
+                RowValue::optionalString($row['cover_to'] ?? null),
+            );
             $moves[] = [
                 'journal_id' => '',
                 'source' => 'rent_charge',
@@ -137,15 +145,5 @@ final class RentMoves
         }
 
         return $moves;
-    }
-
-    private function covered(string $source, string $postedOn, ?string $startsOn, int $cycleDay): string
-    {
-        if ($source !== 'rent_charge' || $startsOn === null) {
-            return $postedOn;
-        }
-        $partial = RentCover::partial($cycleDay, $postedOn, $startsOn);
-
-        return $partial !== '' ? $partial : $postedOn;
     }
 }

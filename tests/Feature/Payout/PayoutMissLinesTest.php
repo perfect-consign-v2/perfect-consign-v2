@@ -26,7 +26,7 @@ use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutSingle;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\PrintedChecks;
 use PerfectConsign\Feature\Payout\RentShortfall;
 use PerfectConsign\Feature\Payout\VendorClawback;
@@ -100,7 +100,7 @@ final class PayoutMissLinesTest extends TestCase
         $settler = new PayoutSettler(
             $ledger,
             $this->postings(),
-            new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+            new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new PayoutRunStore($statements, new OccupiedPack($statements)),
             new PayoutRunLines($statements),
             QuietAudit::journal($statements, MallDoor::open($this, new Request('GET', '/', [], []))->actor),
@@ -140,11 +140,11 @@ final class PayoutMissLinesTest extends TestCase
         $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 4]]];
         $single = new PayoutSingle(
             $statements,
-            new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+            new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new PayoutSettler(
                 $this->ledger(),
                 $this->postings(),
-                new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+                new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
                 new PayoutRunStore($statements, new OccupiedPack($statements)),
                 new PayoutRunLines($statements),
                 QuietAudit::journal($statements, MallDoor::open($this, new Request('GET', '/', [], []))->actor),
@@ -152,7 +152,7 @@ final class PayoutMissLinesTest extends TestCase
             ),
             new PayoutDisburser(
                 $this->ledger(),
-                new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()),
+                new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
                 new PayoutRunStore($statements, new OccupiedPack($statements)),
                 new PayoutRunLines($statements),
                 new PayoutRunChecks($statements),
@@ -235,7 +235,7 @@ final class PayoutMissLinesTest extends TestCase
             'tender' => 'check',
         ]));
         $today = $door->mall->today();
-        $window = (new PayoutWindow())->window($today, 1);
+        $window = (new FixedPayoutWindow())->window($today);
         $door->statements->paidRun = [
             'id' => self::RUN,
             'run_no' => 4,
@@ -259,7 +259,7 @@ final class PayoutMissLinesTest extends TestCase
         self::assertStringContainsString('missing', strtolower($html));
 
         $today = $door->mall->today();
-        $window = (new PayoutWindow())->window($today, 1);
+        $window = (new FixedPayoutWindow())->window($today);
         $door->statements->paidRun = [
             'id' => self::RUN,
             'run_no' => 4,
@@ -341,8 +341,8 @@ final class PayoutMissLinesTest extends TestCase
         return new PayoutOnce(
             $runs,
             new PayoutRunSheets($statements),
-            new PayoutSettler($ledger, $this->postings(), new PayoutStore($this->createStub(PDO::class), $statements, $runs, new PayoutWindow()), $runs, $lines, $audit, new VendorClawback($this->postings(), $statements)),
-            new PayoutDisburser($ledger, new PayoutStore($this->createStub(PDO::class), $statements, $runs, new PayoutWindow()), $runs, $lines, new PayoutRunChecks($statements), $audit),
+            new PayoutSettler($ledger, $this->postings(), new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()), $runs, $lines, $audit, new VendorClawback($this->postings(), $statements)),
+            new PayoutDisburser($ledger, new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()), $runs, $lines, new PayoutRunChecks($statements), $audit),
             $statements,
             new CheckWords(),
             new RentShortfall($statements),
@@ -378,7 +378,7 @@ final class PayoutMissLinesTest extends TestCase
     private function singlePage(MallDoor $door, RoutedStatements $statements): PayoutController
     {
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $window = new PayoutWindow();
+        $window = new FixedPayoutWindow();
         $payouts = new PayoutStore($door->pdo, $statements, $runs, $window);
 
         return new PayoutController(
@@ -403,7 +403,7 @@ final class PayoutMissLinesTest extends TestCase
     {
         $runs = new PayoutRunStore($door->statements, new OccupiedPack($door->statements));
         $sheets = new PayoutRunSheets($door->statements);
-        $window = new PayoutWindow();
+        $window = new FixedPayoutWindow();
         $payouts = new PayoutStore($door->pdo, $door->statements, $runs, $window);
         $lines = new PayoutRunLines($door->statements);
         $audit = QuietAudit::journal($door->statements, $door->actor);

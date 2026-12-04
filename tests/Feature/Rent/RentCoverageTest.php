@@ -9,7 +9,7 @@ use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Feature\Payout\OccupiedPack;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Rent\LateFee;
 use PerfectConsign\Feature\Rent\LateFeeDue;
 use PerfectConsign\Feature\Rent\RentForm;
@@ -66,7 +66,7 @@ final class RentCoverageTest extends TestCase
         $pdo = $this->createStub(PDO::class);
         $statements = $this->createStub(Statements::class);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $owed = new RentOwed($statements, new PayoutStore($pdo, $statements, $runs, new PayoutWindow()), $settings, new RentPayment());
+        $owed = new RentOwed($statements, new PayoutStore($pdo, $statements, $runs, new FixedPayoutWindow()), $settings, new RentPayment());
         self::assertNull($owed->figure('', '', '2026-10-15'));
         $named = $this->createStub(Statements::class);
         $named->method('bound')->willReturnCallback(static function (string $sql): array {
@@ -79,7 +79,7 @@ final class RentCoverageTest extends TestCase
 
             return [];
         });
-        $empty = new RentOwed($named, new PayoutStore($pdo, $named, $runs, new PayoutWindow()), $settings, new RentPayment());
+        $empty = new RentOwed($named, new PayoutStore($pdo, $named, $runs, new FixedPayoutWindow()), $settings, new RentPayment());
         self::assertNull($empty->figure('', '00000000-0000-7000-8000-0000000000b1', '2026-10-15'));
         $full = $this->createStub(Statements::class);
         $full->method('bound')->willReturnCallback(static function (string $sql): array {
@@ -104,7 +104,7 @@ final class RentCoverageTest extends TestCase
 
             return [];
         });
-        $figure = (new RentOwed($full, new PayoutStore($pdo, $full, $runs, new PayoutWindow()), $settings, new RentPayment()))->figure(
+        $figure = (new RentOwed($full, new PayoutStore($pdo, $full, $runs, new FixedPayoutWindow()), $settings, new RentPayment()))->figure(
             '00000000-0000-7000-8000-0000000000a1',
             '00000000-0000-7000-8000-0000000000b1',
             '2026-10-15'
@@ -253,7 +253,7 @@ final class RentCoverageTest extends TestCase
 
         return new RentOwed(
             $statements,
-            new PayoutStore($pdo, $statements, $runs, new PayoutWindow()),
+            new PayoutStore($pdo, $statements, $runs, new FixedPayoutWindow()),
             new MallPayoutSettings($statements),
             new RentPayment()
         );

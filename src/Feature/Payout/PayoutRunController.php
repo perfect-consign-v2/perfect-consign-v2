@@ -37,7 +37,7 @@ final class PayoutRunController
     {
         $tenant = $this->app->open($slug, true);
         $today = $this->mall->today();
-        $window = $this->window->window($today, $this->mall->getCycleDay());
+        $window = $this->window->window($today);
         $requested = $this->app->request()->query('run');
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $requested) === 1 && $this->runs->checksVoided($requested)) {
             $this->app->redirect('/' . $slug . '/payouts/past', 'That check was voided.');
@@ -129,7 +129,7 @@ final class PayoutRunController
         $this->app->checkCsrf();
         $this->app->open($slug, true);
         $today = $this->mall->today();
-        $window = $this->window->window($today, $this->mall->getCycleDay());
+        $window = $this->window->window($today);
         if ($this->once->finishedRun($window['from'], $window['to'], $window['rent']) !== null) {
             $this->render($slug, 'This month is already paid.');
 
@@ -202,7 +202,7 @@ final class PayoutRunController
     {
         $tenant = $this->app->open($slug, true);
         $today = $this->mall->today();
-        $window = $this->window->window($today, $this->mall->getCycleDay());
+        $window = $this->window->window($today);
         $monthName = (new \DateTimeImmutable($window['rent']))->format('F');
         $finished = $this->once->finishedRun($window['from'], $window['to'], $window['rent']);
         $pack = $finished === null

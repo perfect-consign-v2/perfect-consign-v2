@@ -21,7 +21,7 @@ final class VendorQuote
             $pdo,
             $statements,
             new PayoutRunStore($statements, new OccupiedPack($statements)),
-            new PayoutWindow(),
+            new PayoutWindow($statements),
         );
     }
 

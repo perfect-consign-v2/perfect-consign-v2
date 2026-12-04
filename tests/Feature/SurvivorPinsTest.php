@@ -22,7 +22,7 @@ use PerfectConsign\Feature\Payout\PayoutRunLines;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\RentShortfall;
 use PerfectConsign\Feature\Rent\RentOwed;
 use PerfectConsign\Feature\Pos\GiftIssue;
@@ -318,7 +318,7 @@ final class SurvivorPinsTest extends TestCase
         $payable->method('fetchColumn')->willReturn(0);
         $ledger = $this->createStub(\PDO::class);
         $ledger->method('prepare')->willReturn($payable);
-        $payouts = new PayoutStore($ledger, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($ledger, $statements, $runs, new FixedPayoutWindow());
         $mall = new \PerfectConsign\Feature\Mall\MallSettings(
             $statements,
             new \PerfectConsign\Feature\Company\CompanyStore(
@@ -447,7 +447,7 @@ final class SurvivorPinsTest extends TestCase
             $pdo,
             $statements,
             (new ReflectionClass(PayoutRunStore::class))->newInstanceWithoutConstructor(),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
         );
         $tenders = new TicketTenders(
             $statements,
@@ -655,7 +655,7 @@ final class SurvivorPinsTest extends TestCase
         });
         $occupied = (new ReflectionClass(\PerfectConsign\Feature\Payout\OccupiedPack::class))->newInstanceWithoutConstructor();
         $runs = new PayoutRunStore($statements, $occupied);
-        $quoted = (new PayoutStore($this->createStub(\PDO::class), $statements, $runs, new PayoutWindow()))
+        $quoted = (new PayoutStore($this->createStub(\PDO::class), $statements, $runs, new FixedPayoutWindow()))
             ->quote('01900000-0000-7000-8000-0000000000aa', '2026-06-15');
 
         self::assertNotNull($quoted);

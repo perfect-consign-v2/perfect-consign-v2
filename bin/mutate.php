@@ -686,12 +686,6 @@ function equivalentReason(string $file, int $line, string $from, string $to): ?s
     if ($file === 'src\\Shared\\Web\\layout.php' && $line === 192 && $from === '&&' && $to === '||') {
         return 'preview mode only lists vendor links, and an empty preview leaves the address unchanged';
     }
-    if ($file === 'src\\Feature\\Payout\\PayoutWindow.php' && $line === 16 && $from === '>=' && $to === '>') {
-        return 'day 1 is the fallback, so the strict comparison stores the same day';
-    }
-    if ($file === 'src\\Feature\\Rent\\RentCover.php' && $line === 14 && $from === '>=' && $to === '>') {
-        return 'day 1 is the fallback, so the strict comparison stores the same day';
-    }
     if ($file === 'src\\Feature\\Mall\\settings.php' && $line === 9 && $from === '>=' && $to === '>') {
         return 'day 1 is the fallback, so the strict comparison stores the same day';
     }

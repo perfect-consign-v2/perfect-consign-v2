@@ -52,7 +52,7 @@ final class PayoutRunTest extends TestCase
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo), new JournalCash($pdo));
         $postings = new PostingFunctions($pdo, new LedgerPeriods($pdo), new JournalCash($pdo));
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $lines = new PayoutRunLines($statements);
         $settler = new PayoutSettler($ledger, $postings, $payouts, $runs, $lines, $audit, new VendorClawback($postings, $statements));
         $disburser = new PayoutDisburser($ledger, $payouts, $runs, $lines, new PayoutRunChecks($statements), $audit);
@@ -93,7 +93,7 @@ final class PayoutRunTest extends TestCase
                 'INSERT INTO booth_rent_rates (booth_id, amount_minor) VALUES (?::uuid, 1000)',
                 [$boothId]
             );
-            $window = (new PayoutWindow())->window($date);
+            $window = (new PayoutWindow($statements))->window($date);
             self::assertNull($runs->openDraft($window['from'], $window['to'], $window['rent']));
             $previewed = $payouts->quote($vendorId, $date);
             self::assertNotNull($previewed);

@@ -34,7 +34,7 @@ use PerfectConsign\Feature\Payout\PayoutRunLines;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Register\RegisterActivity;
 use PerfectConsign\Feature\Register\RegisterStore;
@@ -372,7 +372,7 @@ final class RentControllerCoverageTest extends TestCase
             ],
         ]);
         $clock = new MallClock($mall);
-        $payouts = new PayoutStore($app['pdo'], $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow());
+        $payouts = new PayoutStore($app['pdo'], $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow());
         $fees = new LateFee($postings);
         $receipts = new RentReceipt(
             $app['pdo'],

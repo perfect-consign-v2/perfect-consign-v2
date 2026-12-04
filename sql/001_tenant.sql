@@ -7149,6 +7149,26 @@ BEGIN
 END;
 $$;
 
+-- The payout due on a day: the sales period that has just closed, and the rent
+-- period that has just opened, which those sales pay. Pay vendors, the month
+-- report, a vendor's sales page and a vendor's quote all read it here, so no
+-- screen works rent periods out on its own.
+CREATE FUNCTION public.payout_window(on_date date) RETURNS TABLE(sales_from date, sales_to date, rent_from date)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF on_date IS NULL THEN
+        RAISE EXCEPTION 'a payout needs a day'
+            USING ERRCODE = '22023';
+    END IF;
+    rent_from := public.rent_period_start(on_date);
+    sales_to := rent_from - 1;
+    sales_from := public.rent_period_start(sales_to);
+    RETURN NEXT;
+END;
+$$;
+
 CREATE FUNCTION public.person_display_name(first_name text, last_name text, display_name text DEFAULT NULL::text) RETURNS text
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'pg_catalog', 'public'
@@ -9745,6 +9765,31 @@ CREATE FUNCTION public.rent_paid_ahead_due(today date) RETURNS TABLE(assignment_
       AND public.rent_period_start(assignment.starts_on) <= today
       AND public.rent_paid_ahead(assignment.id) > 0
     ORDER BY assignment.starts_on, assignment.id
+$$;
+
+-- The days a rent charge covers when the stay starts after its period opens:
+-- from the start through the period's end. No row when the charge covers the
+-- whole period. Rent receipts and the vendor's rent lines show these dates.
+CREATE FUNCTION public.rent_partial_cover(posting_date date, starts_on date) RETURNS TABLE(cover_from date, cover_to date)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    period_start date;
+    period_end date;
+BEGIN
+    IF posting_date IS NULL OR starts_on IS NULL THEN
+        RETURN;
+    END IF;
+    period_start := public.rent_period_start(posting_date);
+    period_end := public.rent_period_end(period_start);
+    IF starts_on <= period_start OR starts_on > period_end THEN
+        RETURN;
+    END IF;
+    cover_from := starts_on;
+    cover_to := period_end;
+    RETURN NEXT;
+END;
 $$;
 
 -- How a rent payment spreads over a vendor's stays: the stay with the oldest
@@ -13983,6 +14028,8 @@ REVOKE ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date,
 GRANT ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.payout_window(on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_window(on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.person_display_name(first_name text, last_name text, display_name text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) FROM PUBLIC;
@@ -14158,6 +14205,8 @@ GRANT ALL ON FUNCTION public.rent_paid_ahead(target_assignment uuid) TO pc2_back
 REVOKE ALL ON FUNCTION public.rent_paid_ahead_due(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rent_paid_ahead_due(today date) TO pc2_poster;
 GRANT ALL ON FUNCTION public.rent_paid_ahead_due(today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.rent_partial_cover(posting_date date, starts_on date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rent_partial_cover(posting_date date, starts_on date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) TO pc2_poster;
 GRANT ALL ON FUNCTION public.rent_payment_split(target_vendor uuid, amount bigint) TO pc2_backup;

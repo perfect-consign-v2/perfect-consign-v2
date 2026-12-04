@@ -54,7 +54,7 @@ A markdown schedule is days on the floor and a percent off the original asking p
 
 An expired consigned item that is still on hand cannot be sold until it is returned, donated, or bought. A return sets quantity to zero. A donation makes it store stock with no cost. A booth piece does not reach that gate.
 
-The rent period starts on the cycle day, a whole number from 1 to 28. Day 1 is a calendar month. Any other day runs from that day through the day before it next month. The cycle day cannot change after a rent charge is posted.
+The rent period starts on the cycle day, a whole number from 1 to 28. Day 1 is a calendar month. Any other day runs from that day through the day before it next month. The cycle day cannot change after a rent charge is posted. Periods are worked out only in the database: `rent_period_start` and `rent_period_end` for one period, `payout_window` for the payout due on a day (the sales period that just closed and the rent period those sales pay), and `rent_partial_cover` for the days a move-in charge covers. Pay vendors, the month report, a vendor's sales page, a vendor's quote and Collect rent all read these; no screen works a period out on its own.
 
 Rent belongs to the stay, not to the booth. A stay is one vendor in one booth from a start date to an end date. Every rent charge, rent payment, late fee, booth charge, and booth deposit names its stay, so two vendors who held the same booth never share a balance.
 

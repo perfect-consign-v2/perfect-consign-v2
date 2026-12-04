@@ -7,36 +7,23 @@ namespace PerfectConsign\Tests\Feature\Rent;
 use PerfectConsign\Feature\Rent\RentCover;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * RentCover only writes out the days rent_partial_cover() chose. Which days a
+ * charge covers is proved in the database by sql/prove_rent_periods.sql.
+ */
 final class RentCoverTest extends TestCase
 {
-    public function testAFullPeriodKeepsTheChargeDate(): void
+    public function testAFullPeriodHasNoWords(): void
     {
-        self::assertSame('', RentCover::partial(1, '2026-10-01', '2026-06-01'));
-        self::assertSame('', RentCover::partial(1, '2026-10-01', '2026-10-01'));
+        self::assertSame('', RentCover::between(null, null));
+        self::assertSame('', RentCover::between('', ''));
+        self::assertSame('', RentCover::between('2026-10-15', null));
+        self::assertSame('', RentCover::between(null, '2026-10-31'));
     }
 
-    public function testAMoveInRunsFromTheStartThroughThePeriodEnd(): void
+    public function testAMoveInReadsMonthDayYear(): void
     {
-        self::assertSame('10-15-2026 through 10-31-2026', RentCover::partial(1, '2026-10-15', '2026-10-15'));
-        self::assertSame('09-15-2026 through 09-30-2026', RentCover::partial(1, '2026-09-15', '2026-09-15'));
-    }
-
-    public function testALaterCycleDayEndsTheDayBeforeTheNextOpen(): void
-    {
-        self::assertSame('03-20-2026 through 04-14-2026', RentCover::partial(15, '2026-03-20', '2026-03-20'));
-        self::assertSame('10-31-2026 through 10-31-2026', RentCover::partial(1, '2026-10-20', '2026-10-31'));
-        self::assertSame('03-01-2026 through 03-27-2026', RentCover::partial(28, '2026-03-01', '2026-03-01'));
-    }
-
-    public function testACycleDayTheStoreCannotHaveIsRefusedNotGuessed(): void
-    {
-        foreach ([0, 29] as $day) {
-            try {
-                RentCover::partial($day, '2026-10-01', '2026-06-01');
-                self::fail('rent day ' . $day . ' was read as another day');
-            } catch (\InvalidArgumentException $error) {
-                self::assertSame('the rent cycle day is a whole number from 1 to 28', $error->getMessage());
-            }
-        }
+        self::assertSame('10-15-2026 through 10-31-2026', RentCover::between('2026-10-15', '2026-10-31'));
+        self::assertSame('03-20-2026 through 04-14-2026', RentCover::between('2026-03-20', '2026-04-14'));
     }
 }

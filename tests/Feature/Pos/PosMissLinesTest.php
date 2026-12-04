@@ -39,7 +39,7 @@ use PerfectConsign\Feature\Party\SellerPaths;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Pos\BoothCorrection;
 use PerfectConsign\Feature\Pos\CheckoutBasket;
@@ -514,7 +514,7 @@ final class PosMissLinesTest extends TestCase
                 new TicketCustomer($statements, new CustomerStore($statements, new PartyIdentity($statements))),
                 new SaleCeiling($statements, $this->actor(), QuietAudit::journal($statements, $this->actor()), new Request('GET', '/', [], [])),
                 new TicketPriceChange($statements, new TicketPricing($statements), QuietAudit::journal($statements, $this->actor())),
-            ), new TicketTenders($statements, $ledger, new RegisterStore($statements, new MallClock($this->mall($statements)), new RegisterActivity($statements, new MallClock($this->mall($statements)))), new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new PayoutWindow()), $this->mall($statements)), new LayawayBook($statements, $ledger)),
+            ), new TicketTenders($statements, $ledger, new RegisterStore($statements, new MallClock($this->mall($statements)), new RegisterActivity($statements, new MallClock($this->mall($statements)))), new PayoutStore($this->createStub(PDO::class), $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()), $this->mall($statements)), new LayawayBook($statements, $ledger)),
             $this->split($this->door('GET', '/', [], [])),
             $poster,
             $this->mall($statements),
@@ -537,8 +537,8 @@ final class PosMissLinesTest extends TestCase
         $cash->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];
         $cash->rowRoutes[] = ['match' => 'tax_bps', 'rows' => [['tax_bps' => 0, 'cash_round_minor' => 0]]];
         $checkout = new SaleCheckout(
-            new CheckoutBasket($this->store($cash, $ledger), new TicketTenders($cash, $ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new PayoutWindow()), $this->mall($cash)), new LayawayBook($cash, $ledger)),
-            new TenderSplit($ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new PayoutWindow()), $this->mall($cash)),
+            new CheckoutBasket($this->store($cash, $ledger), new TicketTenders($cash, $ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new FixedPayoutWindow()), $this->mall($cash)), new LayawayBook($cash, $ledger)),
+            new TenderSplit($ledger, new RegisterStore($cash, new MallClock($this->mall($cash)), new RegisterActivity($cash, new MallClock($this->mall($cash)))), new PayoutStore($this->createStub(PDO::class), $cash, new PayoutRunStore($cash, new OccupiedPack($cash)), new FixedPayoutWindow()), $this->mall($cash)),
             $poster,
             $this->mall($cash),
             new SaleHold($this->door('GET', '/', [], [])->session),
@@ -924,7 +924,7 @@ final class PosMissLinesTest extends TestCase
         $ceiling = new SaleCeiling($statements, $door->actor, QuietAudit::journal($statements, $door->actor), $door->app->request());
         $tickets = $this->store($statements, $ledger, $ceiling);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($door->pdo, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($door->pdo, $statements, $runs, new FixedPayoutWindow());
         $clock = new MallClock($door->mall);
         $register = new PosRegister(
             $tickets,
@@ -1172,7 +1172,7 @@ final class PosMissLinesTest extends TestCase
             $this->gate($door),
             $this->page($door, $door->statements),
             $this->store($door->statements, $door->ledger),
-            new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new PayoutWindow()), $door->mall),
+            new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall),
             new GiftIssue($door->statements, $door->ledger),
             new LayawayBook($door->statements, $door->ledger),
             new SaleHold($door->session),
@@ -1186,7 +1186,7 @@ final class PosMissLinesTest extends TestCase
         return new TenderSplit(
             $door->ledger,
             new RegisterStore($door->statements, $clock, new RegisterActivity($door->statements, $clock)),
-            new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new PayoutWindow()),
+            new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()),
             $door->mall,
         );
     }
@@ -1194,7 +1194,7 @@ final class PosMissLinesTest extends TestCase
     private function checkout(MallDoor $door): SaleCheckout
     {
         return new SaleCheckout(
-            new CheckoutBasket($this->store($door->statements, $door->ledger), new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new PayoutWindow()), $door->mall), new LayawayBook($door->statements, $door->ledger)),
+            new CheckoutBasket($this->store($door->statements, $door->ledger), new TicketTenders($door->statements, $door->ledger, new RegisterStore($door->statements, new MallClock($door->mall), new RegisterActivity($door->statements, new MallClock($door->mall))), new PayoutStore($door->pdo, $door->statements, new PayoutRunStore($door->statements, new OccupiedPack($door->statements)), new FixedPayoutWindow()), $door->mall), new LayawayBook($door->statements, $door->ledger)),
             $this->split($door),
             new SalePoster($door->ledger, new SaleReceipt($door->ledger, $door->statements), new ReceiptChange(), new SaleTicketAttach($door->statements), $this->reversal($door->ledger, $door->statements), QuietAudit::make($door->statements)),
             $door->mall,

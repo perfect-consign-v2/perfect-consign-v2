@@ -46,7 +46,7 @@ final class PayoutStore
      */
     public function quote(string $vendorId, string $today): ?array
     {
-        $window = $this->window->window($today, $this->cycleDay());
+        $window = $this->window->window($today);
         $runId = $this->runs->openDraft($window['from'], $window['to'], $window['rent']);
         if ($runId === null) {
             $rows = $this->statements->bound(
@@ -85,7 +85,7 @@ final class PayoutStore
      */
     public function quotedRun(string $vendorId, string $today): ?array
     {
-        $window = $this->window->window($today, $this->cycleDay());
+        $window = $this->window->window($today);
         $this->runs->ensureDraft($window['from'], $window['to'], $window['rent'], $today);
 
         return $this->quote($vendorId, $today);
@@ -129,7 +129,7 @@ final class PayoutStore
      */
     public function salesRent(string $today): array
     {
-        $window = $this->window->window($today, $this->cycleDay());
+        $window = $this->window->window($today);
         $runId = $this->runs->openDraft($window['from'], $window['to'], $window['rent']);
         if ($runId === null) {
             return [];
@@ -172,7 +172,7 @@ final class PayoutStore
      */
     public function debtors(string $today): array
     {
-        $window = $this->window->window($today, $this->cycleDay());
+        $window = $this->window->window($today);
         $runId = $this->runs->openDraft($window['from'], $window['to'], $window['rent']);
         $sql = $runId === null
             ? "SELECT pack.vendor_id::text AS vendor_id, pack.code, pack.name, pack.booth, pack.owes,
@@ -233,11 +233,5 @@ final class PayoutStore
         }
 
         return $shares;
-    }
-
-    private function cycleDay(): int
-    {
-        $rows = $this->statements->rows('SELECT rent_cycle_day FROM mall');
-        return RowValue::integer($rows[0]['rent_cycle_day'] ?? null);
     }
 }

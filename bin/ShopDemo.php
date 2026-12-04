@@ -205,7 +205,7 @@ final class ShopDemo
             $journalAudit,
         );
         $this->runs = new PayoutRunStore($this->statements, new OccupiedPack($this->statements));
-        $payouts = new PayoutStore($pdo, $this->statements, $this->runs, new PayoutWindow());
+        $payouts = new PayoutStore($pdo, $this->statements, $this->runs, new PayoutWindow($this->statements));
         $lines = new PayoutRunLines($this->statements);
         $this->settler = new PayoutSettler(
             $this->ledger,
@@ -713,7 +713,7 @@ final class ShopDemo
     private function payout(string $postingDate): void
     {
         $this->useShop();
-        $window = (new PayoutWindow())->window($postingDate);
+        $window = (new PayoutWindow($this->statements))->window($postingDate);
         $runId = $this->runs->ensureDraft($window['from'], $window['to'], $window['rent'], $postingDate);
         $this->runs->review($runId);
         $this->settler->close($runId, $postingDate);

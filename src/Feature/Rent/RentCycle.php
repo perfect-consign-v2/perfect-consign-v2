@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PerfectConsign\Feature\Rent;
 
-use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * One rent period. Day 1 is a calendar month. Any other day runs from that day through the day before it next month.
+ * The plain sentence the Settings page shows for the store's rent day. Day 1 is
+ * a calendar month; any other day runs from that day through the day before it
+ * next month. The periods themselves are worked out only in the database
+ * (rent_period_start, payout_window, rent_partial_cover).
  */
 final class RentCycle
 {
@@ -17,74 +19,6 @@ final class RentCycle
         if ($day < 1 || $day > 28) {
             throw new InvalidArgumentException('the rent cycle day is a whole number from 1 to 28');
         }
-    }
-
-    public function day(): int
-    {
-        return $this->day;
-    }
-
-    public function start(string $date): string
-    {
-        if ($this->day === 1) {
-            return substr($date, 0, 7) . '-01';
-        }
-        $monthStart = substr($date, 0, 8) . '01';
-        $anchor = $this->shift($monthStart, $this->day - 1);
-        if ($date >= $anchor) {
-            return $anchor;
-        }
-
-        return $this->shift((new DateTimeImmutable($monthStart))->modify('-1 month')->format('Y-m-d'), $this->day - 1);
-    }
-
-    public function end(string $periodStart): string
-    {
-        return (new DateTimeImmutable($periodStart))->modify('+1 month')->modify('-1 day')->format('Y-m-d');
-    }
-
-    public function suffix(string $periodStart): string
-    {
-        if ($this->day === 1) {
-            return substr($periodStart, 0, 7);
-        }
-
-        return $periodStart;
-    }
-
-    /**
-     * @return array{from: string, to: string, rent: string}
-     */
-    public function payout(string $today): array
-    {
-        $rent = $this->start($today);
-        $to = (new DateTimeImmutable($rent))->modify('-1 day')->format('Y-m-d');
-
-        return [
-            'from' => $this->start($to),
-            'to' => $to,
-            'rent' => $rent,
-        ];
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function suffixesTouching(string $month): array
-    {
-        if ($this->day === 1) {
-            return [$month];
-        }
-        $start = $month . '-01';
-        $end = (new DateTimeImmutable($start))->modify('last day of this month')->format('Y-m-d');
-        $suffixes = [];
-        $cursor = $this->start($start);
-        while ($cursor <= $end) {
-            $suffixes[] = $this->suffix($cursor);
-            $cursor = (new DateTimeImmutable($cursor))->modify('+1 month')->format('Y-m-d');
-        }
-
-        return $suffixes;
     }
 
     public function sentence(bool $fromSales): string
@@ -98,15 +32,6 @@ final class RentCycle
             : 'Pay vendors their sales. Collect rent at the register.';
 
         return $period . ' ' . $collect;
-    }
-
-    private function shift(string $date, int $days): string
-    {
-        if ($days === 0) {
-            return $date;
-        }
-
-        return (new DateTimeImmutable($date))->modify('+' . $days . ' days')->format('Y-m-d');
     }
 
     private function ordinal(int $day): string

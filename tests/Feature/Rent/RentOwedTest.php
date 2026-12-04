@@ -8,7 +8,7 @@ use PerfectConsign\Feature\Mall\MallPayoutSettings;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Rent\RentOwed;
 use PerfectConsign\Feature\Rent\RentPayment;
 use PerfectConsign\Shared\Database\Statements;
@@ -169,7 +169,7 @@ final class RentOwedTest extends TestCase
             $this->createStub(PDO::class),
             $statements,
             new PayoutRunStore($statements, new OccupiedPack($statements)),
-            new PayoutWindow(),
+            new FixedPayoutWindow(),
         );
 
         return (new RentOwed($statements, $payouts, new MallPayoutSettings($statements), new RentPayment()))

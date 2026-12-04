@@ -11,7 +11,7 @@ use PerfectConsign\Feature\Party\PartyIdentity;
 use PerfectConsign\Feature\Payout\OccupiedPack;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\VendorClawback;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
@@ -84,7 +84,7 @@ final class PosPageGapTest extends TestCase
             new TicketPriceChange($statements, $pricing, QuietAudit::journal($statements, $door->actor)),
         );
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
-        $payouts = new PayoutStore($door->pdo, $statements, $runs, new PayoutWindow());
+        $payouts = new PayoutStore($door->pdo, $statements, $runs, new FixedPayoutWindow());
         $clock = new MallClock($door->mall);
         $register = new PosRegister(
             $tickets,

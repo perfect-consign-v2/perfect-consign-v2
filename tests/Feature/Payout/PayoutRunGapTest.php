@@ -20,7 +20,7 @@ use PerfectConsign\Feature\Payout\PayoutRunSheets;
 use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutSettler;
 use PerfectConsign\Feature\Payout\PayoutStore;
-use PerfectConsign\Feature\Payout\PayoutWindow;
+use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Payout\PrintedChecks;
 use PerfectConsign\Feature\Payout\RentShortfall;
 use PerfectConsign\Feature\Payout\VendorClawback;
@@ -75,7 +75,7 @@ final class PayoutRunGapTest extends TestCase
     {
         $door = MallDoor::open($this, $this->post('/' . MallDoor::SLUG . '/payouts/close', ['tender' => 'check']));
         $today = $door->mall->today();
-        $window = (new PayoutWindow())->window($today, 1);
+        $window = (new FixedPayoutWindow())->window($today);
         $door->statements->paidRun = [
             'id' => MallDoor::RUN,
             'run_no' => 4,
@@ -142,7 +142,7 @@ final class PayoutRunGapTest extends TestCase
     {
         $runs = new PayoutRunStore($door->statements, new OccupiedPack($door->statements));
         $sheets = new PayoutRunSheets($door->statements);
-        $window = new PayoutWindow();
+        $window = new FixedPayoutWindow();
         $payouts = new PayoutStore($door->pdo, $door->statements, $runs, $window);
         $lines = new PayoutRunLines($door->statements);
         $audit = QuietAudit::journal($door->statements, $door->actor);
