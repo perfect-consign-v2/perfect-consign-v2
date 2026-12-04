@@ -55,6 +55,9 @@ SELECT tenant_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.seed_vendor(
     'mall vendor'
 );
 
+-- This proof posts on a fixed day, so it opens a replay as the cutover load does.
+SELECT tenant_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.open_replay('tenant proof on a fixed day');
+
 -- The store's own poster writes no ledger row by hand: it posts only through
 -- the store's posting functions, which check every rule before they write.
 DO $$
