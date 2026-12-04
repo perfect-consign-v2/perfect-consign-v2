@@ -36,7 +36,6 @@ final class CloseController
         $this->app->open($slug, true);
         $periodId = $this->app->request()->field('period_id');
         $posted = $this->app->request()->field('ends_on');
-        $date = $posted !== '' ? $posted : $this->mall->today();
         try {
             $journalId = $this->postings->postOrNothing(
                 'post_period_close(?::uuid, ?::date)',

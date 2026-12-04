@@ -36,7 +36,7 @@ final class UnclaimedController
     {
         $this->app->checkCsrf();
         $this->attempt($slug, $id, 'Moved to unclaimed money. They can now be made inactive.', function () use ($id): void {
-            $this->unclaimed->move($id, $this->app->request()->field('reason'), $this->mall->today());
+            $this->unclaimed->move($id, $this->app->request()->field('reason'));
         });
     }
 
@@ -53,7 +53,6 @@ final class UnclaimedController
                 $way,
                 $request->field('check_number'),
                 $way === 'cash' ? $this->register->current($slug, true) : '',
-                $this->mall->today(),
             );
         });
     }
@@ -68,7 +67,6 @@ final class UnclaimedController
                 $id,
                 Money::parseMinor($request->field('amount')),
                 $request->field('state_reference'),
-                $this->mall->today(),
             );
         });
     }

@@ -51,21 +51,21 @@ final class UnclaimedMoneyTest extends TestCase
             $this->owedFromASale($statements, $periods, $vendor, $shift, 6000, '2026-06-02');
 
             self::assertSame(['owed' => 6000, 'since' => '2026-06-02', 'movable_on' => '2029-06-01', 'held' => 0], $moveOut->unpaid($vendor));
-            $this->refused('What the store owes Una Gone' . $tag . ' can be moved to unclaimed money from 06-01-2029.', fn () => $unclaimed->move($vendor, 'No reply', $today), $pdo);
+            $this->refused('What the store owes Una Gone' . $tag . ' can be moved to unclaimed money from 06-01-2029.', fn () => $unclaimed->move($vendor, 'No reply'), $pdo);
             $statements->change('UPDATE mall SET unclaimed_dormancy_days = 30', []);
             $session->set('actor_role', 'manager');
-            $this->refused('Only the owner can do that.', fn () => $unclaimed->move($vendor, 'No reply', $today), $pdo);
+            $this->refused('Only the owner can do that.', fn () => $unclaimed->move($vendor, 'No reply'), $pdo);
             DemoSubject::stamp($pdo, $schema, $session);
 
-            self::assertNotSame('', $unclaimed->move($vendor, 'Checks never cashed', $today));
+            self::assertNotSame('', $unclaimed->move($vendor, 'Checks never cashed'));
             self::assertSame(0, $moveOut->unpaid($vendor)['owed']);
             self::assertSame(6000, $moveOut->unpaid($vendor)['held']);
 
-            $this->refused('Open the register first to take or give back money.', fn () => $unclaimed->pay($vendor, 1000, 'cash', '', '', $today), $pdo);
-            $unclaimed->pay($vendor, 1000, 'cash', '', $shift, $today);
-            $unclaimed->pay($vendor, 2000, 'check', '1042', '', $today);
-            $this->refused('The store holds $30.00 for them.', fn () => $unclaimed->remit($vendor, 3001, 'CA-77', $today), $pdo);
-            $unclaimed->remit($vendor, 3000, 'CA-77', $today);
+            $this->refused('Open the register first to take or give back money.', fn () => $unclaimed->pay($vendor, 1000, 'cash', '', ''), $pdo);
+            $unclaimed->pay($vendor, 1000, 'cash', '', $shift);
+            $unclaimed->pay($vendor, 2000, 'check', '1042', '');
+            $this->refused('The store holds $30.00 for them.', fn () => $unclaimed->remit($vendor, 3001, 'CA-77'), $pdo);
+            $unclaimed->remit($vendor, 3000, 'CA-77');
             self::assertSame(0, $moveOut->unpaid($vendor)['held']);
 
             $rows = array_values(array_filter((new VendorMoney($statements))->unclaimed($today), static fn (array $row): bool => $row['vendor_id'] === $vendor));

@@ -26,7 +26,7 @@ final class UnclaimedMoney
     ) {
     }
 
-    public function move(string $vendorId, string $reason, string $today): string
+    public function move(string $vendorId, string $reason): string
     {
         [$account, $username] = $this->owner();
 
@@ -39,7 +39,7 @@ final class UnclaimedMoney
     /**
      * Pays the vendor from what is held: cash on the open register, or a check.
      */
-    public function pay(string $vendorId, int $amountMinor, string $way, string $checkNumber, string $sessionId, string $today): string
+    public function pay(string $vendorId, int $amountMinor, string $way, string $checkNumber, string $sessionId): string
     {
         [$account, $username] = $this->owner();
         if ($way === 'cash' && $sessionId === '') {
@@ -52,7 +52,7 @@ final class UnclaimedMoney
         ));
     }
 
-    public function remit(string $vendorId, int $amountMinor, string $stateReference, string $today): string
+    public function remit(string $vendorId, int $amountMinor, string $stateReference): string
     {
         [$account, $username] = $this->owner();
 

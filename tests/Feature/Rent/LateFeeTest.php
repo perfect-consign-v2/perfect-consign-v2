@@ -75,6 +75,23 @@ final class LateFeeTest extends TestCase
             $first = RowValue::string($fees[0]['id'] ?? null);
             $second = RowValue::string($fees[1]['id'] ?? null);
 
+            // A waive stands only with its sign-off in the same transaction.
+            $signer = $ledger->newId();
+            $statements->change('UPDATE mall SET require_second_signature = false', []);
+            $statements->change(
+                "INSERT INTO staff (id, username, display_name, password_hash, role) VALUES (?::uuid, ?, 'Waive Signer', ?, 'cashier')",
+                [$signer, 'w' . $tag, '$2y$10$proofproofproofproofproofproo'],
+            );
+            $pdo->exec('SAVEPOINT unsigned');
+            try {
+                $fee->waive($first, '2026-10-12', 'Not signed');
+                self::fail('a waive without its sign-off was accepted');
+            } catch (DatabaseRefusal $error) {
+                self::assertSame('a late fee waive needs its sign-off', $error->getMessage());
+            }
+            $pdo->exec('ROLLBACK TO SAVEPOINT unsigned');
+            $statements->bound("SELECT sign_off('rent.waive', ?, ?::uuid, ?, NULL, NULL)", [$vendorId, $signer, 'w' . $tag]);
+
             $pdo->exec('SAVEPOINT long_note');
             try {
                 $fee->waive($first, '2026-10-12', str_repeat('n', 501));

@@ -29,11 +29,11 @@ final class BadDebts
     /**
      * Writes off every debt the vendor owes, today. Returns how many were written off.
      */
-    public function writeOff(string $vendorId, string $reason, string $today): int
+    public function writeOff(string $vendorId, string $reason): int
     {
         [$account, $username] = $this->owner();
         $posted = 0;
-        $this->statements->transaction(function () use ($vendorId, $reason, $today, $account, $username, &$posted): void {
+        $this->statements->transaction(function () use ($vendorId, $reason, $account, $username, &$posted): void {
             $posted = $this->postings->postBatch(
                 'write_off(?::uuid, ?, ?::uuid, ?)',
                 [$vendorId, $reason, $account, $username]
@@ -47,11 +47,11 @@ final class BadDebts
     /**
      * Takes back up to what one write-off took, when the vendor pays after it.
      */
-    public function recover(string $writeOffId, int $amountMinor, string $today): string
+    public function recover(string $writeOffId, int $amountMinor): string
     {
         [$account, $username] = $this->owner();
         $journal = '';
-        $this->statements->transaction(function () use ($writeOffId, $amountMinor, $today, $account, $username, &$journal): void {
+        $this->statements->transaction(function () use ($writeOffId, $amountMinor, $account, $username, &$journal): void {
             $journal = $this->postings->post(
                 'write_off_recover(?::uuid, ?, ?::uuid, ?)',
                 [$writeOffId, $amountMinor, $account, $username]

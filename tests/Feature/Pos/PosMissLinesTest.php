@@ -743,7 +743,7 @@ final class PosMissLinesTest extends TestCase
         $posted->boundRoutes[] = ['match' => 'sale.item_id', 'rows' => [$line]];
         $posted->boundRoutes[] = ['match' => 'item.placement', 'rows' => [$line]];
         $posted->boundRoutes[] = ['match' => 'AS total', 'rows' => [['total' => 0]]];
-        $posted->boundRoutes[] = ['match' => 'line.debit_minor > 0', 'rows' => [['account_id' => MallDoor::ACCOUNT]]];
+        $posted->boundRoutes[] = ['match' => 'line.debit_minor > 0', 'rows' => [['role' => 'cash']]];
         $ready = new SalePoster($sale, new SaleReceipt($sale, $posted), new SaleTickets($posted), $this->reversal($sale, $posted), QuietAudit::make($posted), $this->createStub(\PerfectConsign\Ledger\PostingFunctions::class), new \PerfectConsign\Ledger\JournalCash($this->createStub(\PDO::class)));
         $again = $this->door('POST', '/' . MallDoor::SLUG . '/pos/receipt/' . MallDoor::JOURNAL . '/return', [], [
             'csrf' => 'csrf-token',

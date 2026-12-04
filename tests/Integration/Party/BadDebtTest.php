@@ -71,11 +71,11 @@ final class BadDebtTest extends TestCase
             self::assertSame(['kind' => 'rent', 'booth' => 'w' . $tag, 'open' => 7000, 'since' => '2026-07-01', 'eligible_on' => '2026-09-29'], $debts[0]);
 
             $session->set('actor_role', 'manager');
-            $this->refused('Only the owner can do that.', fn () => $badDebts->writeOff($vendor, 'Moved away', $today), $pdo);
+            $this->refused('Only the owner can do that.', fn () => $badDebts->writeOff($vendor, 'Moved away'), $pdo);
             DemoSubject::stamp($pdo, $schema, $session);
-            $this->refused('Say why it is written off.', fn () => $badDebts->writeOff($vendor, ' ', $today), $pdo);
+            $this->refused('Say why it is written off.', fn () => $badDebts->writeOff($vendor, ' '), $pdo);
 
-            self::assertSame(1, $badDebts->writeOff($vendor, 'Moved out of state', $today));
+            self::assertSame(1, $badDebts->writeOff($vendor, 'Moved out of state'));
             self::assertSame([], $moveOut->debts($vendor, $today));
             $written = $moveOut->writeOffs($vendor);
             self::assertCount(1, $written);
@@ -88,8 +88,8 @@ final class BadDebtTest extends TestCase
             self::assertCount(1, $mine);
             self::assertSame(['rent', 7000, 0, 'Moved out of state'], [$mine[0]['kind'], $mine[0]['amount'], $mine[0]['recovered'], $mine[0]['reason']]);
 
-            $this->refused('You can take back up to $70.00 for this write-off.', fn () => $badDebts->recover($written[0]['journal_id'], 7001, $today), $pdo);
-            self::assertNotSame('', $badDebts->recover($written[0]['journal_id'], 2500, $today));
+            $this->refused('You can take back up to $70.00 for this write-off.', fn () => $badDebts->recover($written[0]['journal_id'], 7001), $pdo);
+            self::assertNotSame('', $badDebts->recover($written[0]['journal_id'], 2500));
             self::assertSame(4500, $moveOut->writeOffs($vendor)[0]['left']);
             self::assertSame(2500, RowValue::integer($statements->bound('SELECT assignment_open_rent(?::uuid) AS open', [$stay])[0]['open'] ?? null));
 

@@ -48,7 +48,7 @@ final class WriteOffController
             $total += $debt['open'];
         }
         try {
-            $this->badDebts->writeOff($id, $reason, $this->mall->today());
+            $this->badDebts->writeOff($id, $reason);
         } catch (DatabaseRefusal $refusal) {
             $this->page($slug, $id, $this->app->catchRefusal($refusal), $reason);
 
@@ -68,7 +68,7 @@ final class WriteOffController
         $this->owned($slug, $id);
         try {
             $amount = Money::parseMinor($this->app->request()->field('amount'));
-            $this->badDebts->recover($journal, $amount, $this->mall->today());
+            $this->badDebts->recover($journal, $amount);
         } catch (DatabaseRefusal | \InvalidArgumentException $error) {
             $this->app->redirect($this->paths->record($slug, $id), null, $this->app->catchRefusal($error));
         }

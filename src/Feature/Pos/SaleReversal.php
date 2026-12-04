@@ -108,7 +108,9 @@ final class SaleReversal
             [$saleId]
         );
 
-        return RowValue::string($rows[0]['role'] ?? null);
+        $role = $rows[0]['role'] ?? null;
+
+        return is_string($role) ? $role : '';
     }
 
     /**
