@@ -48,13 +48,16 @@ live=https://v2.perfectconsign.com/
 prev=""
 rollback_armed=0
 migrate_started=0
+# The .env prefix deploy_migrate reads. One-time: a rollback to a tree from
+# before 2026-12-03 sets it to STALL; remove it with the .env rename above.
+env_prefix=PC2
 
 # Platform and tenant migrate, the demo-store reload after a recreated database,
 # and the owner and admin plants. It runs the PHP scripts of whatever tree is
 # checked out: the deploy runs it for ${sha}, a rollback runs it again for ${prev}.
 deploy_migrate() {
     allow_reinstall=0
-    if grep -Eq '^PC2_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$' "${root}/.env"; then
+    if grep -Eq "^${env_prefix}_ALLOW_PLATFORM_REINSTALL=(1|true|yes)$" "${root}/.env"; then
         if [[ -f "${root}/sql/PRODUCTION_BASELINE" ]]; then
             echo "deploy-demo: sql/PRODUCTION_BASELINE exists; remove PC2_ALLOW_PLATFORM_REINSTALL from .env (real stores are never wiped)" >&2
             exit 1
@@ -104,13 +107,24 @@ deploy_migrate() {
     fi
     "$php_bin" "${root}/bin/migrate.php" tenant-all
 
+    # The web, worker and backup logins take their passwords from .env on every
+    # deploy. The installer creates those roles without a login, so a recreated
+    # database or a renamed role cannot be signed in to until this runs.
+    if [[ -f "${root}/bin/enable-app-logins.php" ]]; then
+        "$php_bin" "${root}/bin/enable-app-logins.php"
+    elif [[ -f "${root}/bin/enable-stall-app.php" ]]; then
+        # One-time, remove with the .env rename above: a rollback to a tree from
+        # before 2026-12-03 still has the script under its old name.
+        "$php_bin" "${root}/bin/enable-stall-app.php"
+    fi
+
     # A recreated or storeless database leaves the demo with no mall, no shop and
     # no owner sign-ins. On this disposable host (reinstall allowed), load both
     # demo stores and their owners now, the same way seed-demo does, so an
     # installer change on master never leaves the demo without its test logins.
     demo_seeded=0
     if [[ "$allow_reinstall" -eq 1 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then
-        if grep -Eq '^PC2_OWNER_PASSWORD=.+' "${root}/.env"; then
+        if grep -Eq "^${env_prefix}_OWNER_PASSWORD=.+" "${root}/.env"; then
             echo "deploy-demo: the database has no demo stores; loading mall and shop books and their owner sign-ins"
             "$php_bin" "${root}/bin/seed-mall.php"
             demo_seeded=1
@@ -121,7 +135,7 @@ deploy_migrate() {
 
     # Demo convenience: plant or refresh mall owner from .env. set-owner.php is
     # idempotent when the password already matches (no credentials_version bump).
-    if grep -Eq '^PC2_OWNER_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq "^${env_prefix}_OWNER_PASSWORD=.+" "${root}/.env"; then
         if [[ "$demo_seeded" -eq 0 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then
             echo "deploy-demo: skipping set-owner until seed-demo provisions mall"
         elif ! owner_err=$("$php_bin" "${root}/bin/set-owner.php" mall owner 2>&1); then
@@ -137,7 +151,7 @@ deploy_migrate() {
     # Platform admin forgot-password and operator notices need a planted admin and
     # PC2_MAIL_TRANSPORT (and PC2_SMTP_* for smtp) in .env. set-platform-admin.php is idempotent
     # when the password already matches (no credentials_version bump).
-    if grep -Eq '^PC2_PLATFORM_ADMIN_PASSWORD=.+' "${root}/.env"; then
+    if grep -Eq "^${env_prefix}_PLATFORM_ADMIN_PASSWORD=.+" "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
 }
@@ -161,12 +175,12 @@ deploy_probe() {
     # HTTPS public origin requires Secure cookies: native HTTPS (Plesk sets HTTPS) or a
     # trusted proxy peer. Empty PC2_TRUSTED_PROXIES is valid when the live origin
     # already marks the session cookie Secure.
-    if ! origin=$(grep -E '^PC2_PUBLIC_ORIGIN=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'); then
+    if ! origin=$(grep -E "^${env_prefix}_PUBLIC_ORIGIN=" "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'); then
         echo "deploy-demo: PC2_PUBLIC_ORIGIN is missing from .env" >&2
         return 1
     fi
     if [[ "${origin}" == https://* ]]; then
-        proxies=$(grep -E '^PC2_TRUSTED_PROXIES=' "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
+        proxies=$(grep -E "^${env_prefix}_TRUSTED_PROXIES=" "${root}/.env" | head -n1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//' || true)
         if [[ -z "${proxies}" ]] && ! printf '%s' "$headers" | grep -qiE '^[Ss]et-[Cc]ookie:.*[;[:space:]][Ss]ecure([;[:space:]]|$)'; then
             echo "deploy-demo: PC2_PUBLIC_ORIGIN is https but PC2_TRUSTED_PROXIES is empty and ${live} did not set a Secure cookie; Secure cookies need a trusted proxy or process HTTPS" >&2
             return 1
@@ -210,6 +224,16 @@ deploy_rollback() {
     if [[ "$(git rev-parse HEAD 2>/dev/null)" != "$prev" ]]; then
         echo "deploy-demo: rollback could not reset HEAD to ${prev}" >&2
         failed=1
+    fi
+
+    # One-time, remove with the .env rename above: a tree from before
+    # 2026-12-03 reads the settings under their old names, so put them back.
+    if git grep -q "STALL_DB_HOST" HEAD -- src/Shared/Http/EnvScope.php 2>/dev/null && grep -q '^PC2_' .env; then
+        restored_env=$(mktemp "${root}/.env.XXXXXX")
+        chmod --reference=.env "$restored_env"
+        sed 's/^PC2_/STALL_/' .env > "$restored_env" && mv -f "$restored_env" .env || failed=1
+        env_prefix=STALL
+        echo "deploy-demo: renamed the PC2_ settings in .env back to STALL_ for ${prev}" >&2
     fi
 
     export PATH="${php_bin%/*}:${PATH:-}"

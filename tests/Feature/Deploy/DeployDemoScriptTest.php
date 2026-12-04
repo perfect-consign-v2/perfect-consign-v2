@@ -168,7 +168,7 @@ final class DeployDemoScriptTest extends TestCase
             $script,
             'if [[ "$allow_reinstall" -eq 1 ]] && [[ "$reinstalled" -eq 1 || "$mall_missing" -eq 1 ]]; then'
         );
-        $passwordAt = strpos($script, "if grep -Eq '^PC2_OWNER_PASSWORD=.+'", (int) $gateAt);
+        $passwordAt = strpos($script, 'if grep -Eq "^${env_prefix}_OWNER_PASSWORD=.+"', (int) $gateAt);
         $seedAt = strpos($script, '"$php_bin" "${root}/bin/seed-mall.php"' . "\n            demo_seeded=1");
         $ownerAt = strpos($script, 'bin/set-owner.php" mall owner');
         self::assertNotFalse($reinstallAt);
@@ -183,6 +183,10 @@ final class DeployDemoScriptTest extends TestCase
         self::assertGreaterThan($passwordAt, $seedAt);
         self::assertGreaterThan($seedAt, $ownerAt);
         self::assertSame(1, substr_count($script, 'bin/seed-mall.php'));
+        $loginsAt = strpos($script, '"$php_bin" "${root}/bin/enable-app-logins.php"');
+        self::assertNotFalse($loginsAt, 'a deploy must give the app logins their passwords');
+        self::assertGreaterThan($tenantAllAt, $loginsAt);
+        self::assertGreaterThan($loginsAt, $seedAt);
         self::assertStringContainsString('PC2_OWNER_PASSWORD is not set; set it, then run seed-demo', $script);
     }
 
@@ -193,7 +197,8 @@ final class DeployDemoScriptTest extends TestCase
         self::assertIsString($script);
         self::assertStringContainsString('set-platform-admin.php', $script);
         self::assertStringContainsString('ensure-admin-mfa-key.php', $script);
-        self::assertStringContainsString('PC2_PLATFORM_ADMIN_PASSWORD', $script);
+        self::assertStringContainsString('"^${env_prefix}_PLATFORM_ADMIN_PASSWORD=.+"', $script);
+        self::assertStringContainsString('env_prefix=PC2', $script);
         self::assertStringNotContainsString('ensure-mail-key.php', $script);
         $mfaKeyAt = strpos($script, 'ensure-admin-mfa-key.php');
         $ownerAt = strpos($script, 'set-owner.php');

@@ -9,6 +9,9 @@ if (PHP_SAPI !== 'cli' || !isset($argv[0]) || realpath($argv[0]) !== realpath(__
 require_once __DIR__ . '/load-env.php';
 loadDotEnv(dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env');
 
+// The web login is required. The worker and backup logins get a password only
+// when .env names one: a host that runs no worker leaves that login unable to
+// sign in, which is safe, and says so.
 $password = getenv('PC2_APP_PASSWORD');
 $backupPassword = getenv('PC2_BACKUP_PASSWORD');
 $workerPassword = getenv('PC2_WORKER_PASSWORD');
@@ -17,12 +20,8 @@ $port = getenv('PC2_DB_PORT');
 $name = getenv('PC2_DB_NAME');
 $user = getenv('PC2_DB_USER');
 $adminPassword = getenv('PC2_DB_PASSWORD');
-if (
-    !is_string($password) || $password === ''
-    || !is_string($backupPassword) || $backupPassword === ''
-    || !is_string($workerPassword) || $workerPassword === ''
-) {
-    fwrite(STDERR, "PC2_APP_PASSWORD, PC2_BACKUP_PASSWORD, and PC2_WORKER_PASSWORD are required\n");
+if (!is_string($password) || $password === '') {
+    fwrite(STDERR, "PC2_APP_PASSWORD is required\n");
     exit(1);
 }
 if (!is_string($host) || $host === '') {
@@ -47,19 +46,23 @@ $pdo = new PDO(
     $adminPassword,
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
-$backupRole = $pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'pc2_backup'");
-if ($backupRole === false || $backupRole->fetchColumn() === false) {
-    fwrite(STDERR, "pc2_backup is missing. Apply sql/000_platform.sql first.\n");
-    exit(1);
+$logins = [
+    'pc2_app' => $password,
+    'pc2_backup' => is_string($backupPassword) ? $backupPassword : '',
+    'pc2_worker' => is_string($workerPassword) ? $workerPassword : '',
+];
+$settings = ['pc2_app' => 'PC2_APP_PASSWORD', 'pc2_backup' => 'PC2_BACKUP_PASSWORD', 'pc2_worker' => 'PC2_WORKER_PASSWORD'];
+foreach ($logins as $role => $secret) {
+    $found = $pdo->prepare('SELECT 1 FROM pg_roles WHERE rolname = ?');
+    $found->execute([$role]);
+    if ($found->fetchColumn() === false) {
+        fwrite(STDERR, $role . " is missing. Apply sql/000_platform.sql first.\n");
+        exit(1);
+    }
+    if ($secret === '') {
+        fwrite(STDOUT, $settings[$role] . ' is not set; ' . $role . " cannot log in\n");
+        continue;
+    }
+    $pdo->exec('ALTER ROLE ' . $role . ' LOGIN PASSWORD ' . $pdo->quote($secret));
+    fwrite(STDOUT, $role . " can log in\n");
 }
-$workerRole = $pdo->query("SELECT 1 FROM pg_roles WHERE rolname = 'pc2_worker'");
-if ($workerRole === false || $workerRole->fetchColumn() === false) {
-    fwrite(STDERR, "pc2_worker is missing. Apply sql/000_platform.sql first.\n");
-    exit(1);
-}
-$pdo->exec('ALTER ROLE pc2_app LOGIN PASSWORD ' . $pdo->quote($password));
-$pdo->exec('ALTER ROLE pc2_backup LOGIN PASSWORD ' . $pdo->quote($backupPassword));
-$pdo->exec('ALTER ROLE pc2_worker LOGIN PASSWORD ' . $pdo->quote($workerPassword));
-fwrite(STDOUT, "pc2_app can log in\n");
-fwrite(STDOUT, "pc2_backup can log in\n");
-fwrite(STDOUT, "pc2_worker can log in\n");
