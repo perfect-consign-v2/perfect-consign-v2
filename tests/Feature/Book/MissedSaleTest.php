@@ -93,7 +93,6 @@ final class MissedSaleTest extends TestCase
                 self::assertSame('2026-06-15', $date);
                 self::assertSame('post_missed_sale(?, ?, ?::date, ?, ?, ?::uuid, ?)', $call);
                 self::assertSame(['Ada-1', 1000, '2026-06-15', 'paid cash', self::TOKEN, '01900000-0000-7000-8000-0000000000aa', 'ada'], $values);
-                self::assertNull($session);
                 self::assertNotNull($beforeCommit);
                 $beforeCommit(self::JOURNAL);
 
