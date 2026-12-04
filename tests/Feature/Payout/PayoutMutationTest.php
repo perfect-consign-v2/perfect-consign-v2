@@ -61,15 +61,13 @@ final class PayoutMutationTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $pay = new PayoutDisburser(
-            $ledger,
-            new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()),
+            $this->createStub(PostingFunctions::class),
             $runs,
             new PayoutRunLines($statements),
             new PayoutRunChecks($statements),
             QuietAudit::make($statements),
         );
-        self::assertSame('', $pay->disburse('run', 'vendor', '2026-10-18', 0, null));
-        self::assertSame('', $pay->disburse('run', 'vendor', '2026-10-18', -5, null));
+        self::assertSame('', $pay->disburse('run', 'vendor', '2026-10-18'));
     }
 
     public function testSalesFlagsAndDebtorCentsStayExact(): void
@@ -403,7 +401,6 @@ final class PayoutMutationTest extends TestCase
             $store,
             new PayoutRunSheets($sheets),
             new PayoutSettler(
-                $this->createStub(LedgerStore::class),
                 $this->createStub(PostingFunctions::class),
                 new PayoutStore($this->createStub(PDO::class), $runs, $store, new FixedPayoutWindow()),
                 $store,
@@ -412,8 +409,7 @@ final class PayoutMutationTest extends TestCase
                 (new \ReflectionClass(\PerfectConsign\Feature\Payout\VendorClawback::class))->newInstanceWithoutConstructor(),
             ),
             new PayoutDisburser(
-                $this->createStub(LedgerStore::class),
-                new PayoutStore($this->createStub(PDO::class), $runs, $store, new FixedPayoutWindow()),
+                $this->createStub(PostingFunctions::class),
                 $store,
                 new PayoutRunLines($runs),
                 new PayoutRunChecks($runs),

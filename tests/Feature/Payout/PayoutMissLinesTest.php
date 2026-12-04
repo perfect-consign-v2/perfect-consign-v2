@@ -98,7 +98,6 @@ final class PayoutMissLinesTest extends TestCase
         $statements->boundRoutes[] = ['match' => 'FROM payout_pack', 'rows' => [$this->packRow()]];
         $ledger = $this->ledger();
         $settler = new PayoutSettler(
-            $ledger,
             $this->postings(),
             new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new PayoutRunStore($statements, new OccupiedPack($statements)),
@@ -112,7 +111,7 @@ final class PayoutMissLinesTest extends TestCase
         $settler->close(self::RUN, '2026-11-12');
         $statements->boundRoutes[] = ['match' => 'rent_payment_split', 'rows' => [['assignment_id' => MallDoor::DRAWER, 'amount_minor' => 1]]];
         $this->expectException(DatabaseRefusal::class);
-        $settler->settle(self::RUN, self::VENDOR, '2026-11-12', 4);
+        $settler->settle(self::RUN, self::VENDOR, '2026-11-12');
     }
 
     public function testASinglePayoutLinksTheClawbackTheRentAndTheSettlement(): void
@@ -142,7 +141,6 @@ final class PayoutMissLinesTest extends TestCase
             $statements,
             new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
             new PayoutSettler(
-                $this->ledger(),
                 $this->postings(),
                 new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
                 new PayoutRunStore($statements, new OccupiedPack($statements)),
@@ -151,8 +149,7 @@ final class PayoutMissLinesTest extends TestCase
                 new VendorClawback($this->postings(), $statements),
             ),
             new PayoutDisburser(
-                $this->ledger(),
-                new PayoutStore(MallDoor::open($this, new Request('GET', '/', [], []))->pdo, $statements, new PayoutRunStore($statements, new OccupiedPack($statements)), new FixedPayoutWindow()),
+                $this->createStub(PostingFunctions::class),
                 new PayoutRunStore($statements, new OccupiedPack($statements)),
                 new PayoutRunLines($statements),
                 new PayoutRunChecks($statements),
@@ -341,8 +338,8 @@ final class PayoutMissLinesTest extends TestCase
         return new PayoutOnce(
             $runs,
             new PayoutRunSheets($statements),
-            new PayoutSettler($ledger, $this->postings(), new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()), $runs, $lines, $audit, new VendorClawback($this->postings(), $statements)),
-            new PayoutDisburser($ledger, new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()), $runs, $lines, new PayoutRunChecks($statements), $audit),
+            new PayoutSettler( $this->postings(), new PayoutStore($this->createStub(PDO::class), $statements, $runs, new FixedPayoutWindow()), $runs, $lines, $audit, new VendorClawback($this->postings(), $statements)),
+            new PayoutDisburser($this->createStub(PostingFunctions::class), $runs, $lines, new PayoutRunChecks($statements), $audit),
             $statements,
             new CheckWords(),
             new RentShortfall($statements),
@@ -388,8 +385,8 @@ final class PayoutMissLinesTest extends TestCase
             new PayoutSingle(
                 $statements,
                 $payouts,
-                new PayoutSettler($door->ledger, $door->postings, $payouts, $runs, new PayoutRunLines($statements), QuietAudit::journal($statements, $door->actor), new VendorClawback($door->postings, $statements)),
-                new PayoutDisburser($door->ledger, $payouts, $runs, new PayoutRunLines($statements), new PayoutRunChecks($statements), QuietAudit::journal($statements, $door->actor)),
+                new PayoutSettler( $door->postings, $payouts, $runs, new PayoutRunLines($statements), QuietAudit::journal($statements, $door->actor), new VendorClawback($door->postings, $statements)),
+                new PayoutDisburser($door->postings, $runs, new PayoutRunLines($statements), new PayoutRunChecks($statements), QuietAudit::journal($statements, $door->actor)),
                 new PayoutRunLines($statements),
                 new PayoutReverser($door->ledger, $statements, $door->actor, QuietAudit::journal($statements, $door->actor)),
                 new VendorClawback($door->postings, $statements),
@@ -407,8 +404,8 @@ final class PayoutMissLinesTest extends TestCase
         $payouts = new PayoutStore($door->pdo, $door->statements, $runs, $window);
         $lines = new PayoutRunLines($door->statements);
         $audit = QuietAudit::journal($door->statements, $door->actor);
-        $settler = new PayoutSettler($door->ledger, $door->postings, $payouts, $runs, $lines, $audit, new VendorClawback($door->postings, $door->statements));
-        $disburser = new PayoutDisburser($door->ledger, $payouts, $runs, $lines, new PayoutRunChecks($door->statements), $audit);
+        $settler = new PayoutSettler( $door->postings, $payouts, $runs, $lines, $audit, new VendorClawback($door->postings, $door->statements));
+        $disburser = new PayoutDisburser($door->postings, $runs, $lines, new PayoutRunChecks($door->statements), $audit);
         $once = new PayoutOnce($runs, $sheets, $settler, $disburser, $door->statements, new CheckWords(), new RentShortfall($door->statements), new SaleCeiling($door->statements, $door->actor, QuietAudit::journal($door->statements, $door->actor), $door->app->request()));
 
         return new PayoutRunController(

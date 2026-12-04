@@ -54,8 +54,8 @@ final class PayoutRunTest extends TestCase
         $runs = new PayoutRunStore($statements, new OccupiedPack($statements));
         $payouts = new PayoutStore($pdo, $statements, $runs, new PayoutWindow($statements));
         $lines = new PayoutRunLines($statements);
-        $settler = new PayoutSettler($ledger, $postings, $payouts, $runs, $lines, $audit, new VendorClawback($postings, $statements));
-        $disburser = new PayoutDisburser($ledger, $payouts, $runs, $lines, new PayoutRunChecks($statements), $audit);
+        $settler = new PayoutSettler( $postings, $payouts, $runs, $lines, $audit, new VendorClawback($postings, $statements));
+        $disburser = new PayoutDisburser($postings, $runs, $lines, new PayoutRunChecks($statements), $audit);
         $reverser = new PayoutReverser($ledger, $statements, $actor, $audit);
         $mall = new MallPayoutSettings($statements);
         $parties = new PartyStore(
@@ -161,7 +161,7 @@ final class PayoutRunTest extends TestCase
             $settler->close($runId, $date);
             $lines->remember($runId, $vendorId);
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
-            self::assertSame('', $disburser->disburse($runId, $vendorId, $date, 0, null));
+            self::assertSame('', $disburser->disburse($runId, $vendorId, $date));
             $disburser->pay($runId, $date);
             $this->assertZeroSheetsStayZero($statements, $runId);
             $check = $statements->bound(
@@ -179,7 +179,7 @@ final class PayoutRunTest extends TestCase
                 'Bea',
                 'Idle'
             );
-            self::assertSame('', $settler->settle($runId, $idle, $date, 0));
+            self::assertSame('', $settler->settle($runId, $idle, $date));
             $backdated = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(
                 $statements,
@@ -223,7 +223,7 @@ final class PayoutRunTest extends TestCase
             self::assertNotNull($owedRow);
             self::assertSame(90000, $owedRow['owes']);
             self::assertSame(0, $owedRow['check']);
-            self::assertSame('', $disburser->disburse($runId, $backdated, $date, $owedRow['check'], null));
+            self::assertSame('', $disburser->disburse($runId, $backdated, $date));
             self::assertNotSame('', $reversed);
             self::assertNotSame([], $pack);
             // stored( guard( materialize( carryPack( link( attachSettlement( attachDisbursement( checks( assignNumbers( numberChecks( run( envelopes( copySales( copyVendorSales( checksVoided( voidedChecks( source( report( mark( sheets( storedSheets( openSheets( previewSheets( day( tender( stamp( begin( finishedRun( savedChecks( savedPack( openPack(

@@ -157,7 +157,6 @@ final class SurvivorPinsTest extends TestCase
             return 'journal';
         });
         $settler = new PayoutSettler(
-            $ledger,
             $postings,
             (new ReflectionClass(PayoutStore::class))->newInstanceWithoutConstructor(),
             (new ReflectionClass(PayoutRunStore::class))->newInstanceWithoutConstructor(),
@@ -166,7 +165,7 @@ final class SurvivorPinsTest extends TestCase
             (new ReflectionClass(\PerfectConsign\Feature\Payout\VendorClawback::class))->newInstanceWithoutConstructor(),
         );
 
-        self::assertSame('', $settler->settle('run', 'vendor', '2026-06-01', 0));
+        self::assertSame('', $settler->settle('run', 'vendor', '2026-06-01'));
         self::assertSame(0, $posts);
     }
 

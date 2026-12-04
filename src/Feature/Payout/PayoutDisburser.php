@@ -6,16 +6,12 @@ namespace PerfectConsign\Feature\Payout;
 
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Ledger\DatabaseRefusal;
-use PerfectConsign\Ledger\JournalDraft;
-use PerfectConsign\Ledger\JournalSource;
-use PerfectConsign\Ledger\LedgerStore;
-use PerfectConsign\Ledger\PostedLines;
+use PerfectConsign\Ledger\PostingFunctions;
 
 final class PayoutDisburser
 {
     public function __construct(
-        private readonly LedgerStore $ledger,
-        private readonly PayoutStore $payouts,
+        private readonly PostingFunctions $postings,
         private readonly PayoutRunStore $runs,
         private readonly PayoutRunLines $lines,
         private readonly PayoutRunChecks $checks,
@@ -31,24 +27,7 @@ final class PayoutDisburser
         }
         $this->lines->guard($runId, true);
         foreach ($this->checks->checks($runId) as $line) {
-            $open = $this->payouts->openPayout($line['vendor_id'])['payable'];
-            if ($open !== $line['check_minor']) {
-                throw new DatabaseRefusal('the open payable changed after review');
-            }
-            $source = $this->source($run['tender']);
-            $session = $run['tender'] === 'drawer_cash' ? $sessionId : null;
-            $journalId = $this->disburse(
-                $runId,
-                $line['vendor_id'],
-                $postingDate,
-                $line['check_minor'],
-                null,
-                $source['source'],
-                $source['role'],
-                $session,
-            );
-            $this->lines->link($runId, $journalId, 'disbursement');
-            $this->lines->attachDisbursement($runId, $line['vendor_id'], $journalId, null);
+            $this->disburse($runId, $line['vendor_id'], $postingDate, $run['tender'] === 'drawer_cash' ? $sessionId : null);
         }
         $this->lines->mark($runId, 'paid');
     }
@@ -64,45 +43,22 @@ final class PayoutDisburser
     }
 
     /**
-     * @return array{source: string, role: string}
+     * The database pays the vendor: post_disbursement takes the run's stored
+     * check amount, refuses it if the open payable changed after review, pays
+     * from the drawer, the safe or the bank as the run's tender says, and links
+     * the journal to the run. '' when the run pays them nothing.
      */
-    private function source(string $tender): array
+    public function disburse(string $runId, string $vendorId, string $postingDate, ?string $sessionId = null): string
     {
-        if ($tender === 'drawer_cash') {
-            return ['source' => 'cash_disbursement', 'role' => 'cash'];
-        }
-        if ($tender === 'safe_cash') {
-            return ['source' => 'safe_disbursement', 'role' => 'cash_in_safe'];
-        }
-
-        return ['source' => 'check_disbursement', 'role' => 'bank'];
-    }
-
-    public function disburse(
-        string $runId,
-        string $vendorId,
-        string $postingDate,
-        int $amount,
-        ?string $checkNumber,
-        string $source = 'check_disbursement',
-        string $creditRole = 'bank',
-        ?string $sessionId = null,
-    ): string {
-        if ($amount <= 0) {
-            return '';
-        }
-
-        return $this->ledger->post(new JournalDraft(
-            postingKey: 'disbursement:' . $runId . ':' . $vendorId,
-            postingDate: $postingDate,
-            source: new JournalSource($source, $vendorId, 'Check'),
-            lines: [
-                PostedLines::entry($this->ledger->roleAccount('vendor_payable'), $amount, 0, 'vendor', $vendorId),
-                PostedLines::entry($this->ledger->roleAccount($creditRole), 0, $amount, null, null),
-            ],
-            checkNumber: $checkNumber,
-            sessionId: $sessionId,
-            beforeCommit: $this->audit->on('payout.disburse'),
-        ));
+        return $this->postings->postOrNothing(
+            $postingDate,
+            'post_disbursement(?::uuid, ?::uuid, ?::date, ?::uuid)',
+            [$runId, $vendorId, $postingDate, $sessionId],
+            function (?string $journalId): void {
+                if ($journalId !== null) {
+                    $this->audit->record('payout.disburse', 'journal', $journalId);
+                }
+            },
+        ) ?? '';
     }
 }

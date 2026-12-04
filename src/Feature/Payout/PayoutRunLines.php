@@ -117,25 +117,6 @@ final class PayoutRunLines
         );
     }
 
-    public function attachSettlement(string $runId, string $vendorId, string $journalId): void
-    {
-        $this->statements->change(
-            'UPDATE payout_run_lines SET settlement_journal_id = ?::uuid
-             WHERE run_id = ?::uuid AND vendor_id = ?::uuid',
-            [$journalId, $runId, $vendorId]
-        );
-    }
-
-    public function attachDisbursement(string $runId, string $vendorId, string $journalId, ?string $checkNumber): void
-    {
-        $this->statements->change(
-            'UPDATE payout_run_lines
-             SET disbursement_journal_id = ?::uuid, check_number = ?
-             WHERE run_id = ?::uuid AND vendor_id = ?::uuid',
-            [$journalId, $checkNumber, $runId, $vendorId]
-        );
-    }
-
     public function mark(string $runId, string $status): void
     {
         if ($status === 'settled') {

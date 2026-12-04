@@ -49,8 +49,7 @@ final class PayoutCoverageTest extends TestCase
             'rent_month' => '2026-10-01',
         ]]);
         $pay = new PayoutDisburser(
-            $this->createStub(LedgerStore::class),
-            $this->payouts($draft, '50'),
+            $this->createStub(PostingFunctions::class),
             new PayoutRunStore($draft, new OccupiedPack($draft)),
             new PayoutRunLines($draft),
             new PayoutRunChecks($draft),
@@ -72,8 +71,6 @@ final class PayoutCoverageTest extends TestCase
             '00000000-0000-7000-8000-000000000020',
             '00000000-0000-7000-8000-0000000000a1',
             '2026-10-01',
-            0,
-            null
         ));
         $settled = $this->runStatements(
             [[
@@ -89,8 +86,7 @@ final class PayoutCoverageTest extends TestCase
             ]]
         );
         $changed = new PayoutDisburser(
-            $this->createStub(LedgerStore::class),
-            $this->payouts($settled, '50'),
+            $this->createStub(PostingFunctions::class),
             new PayoutRunStore($settled, new OccupiedPack($settled)),
             new PayoutRunLines($settled),
             new PayoutRunChecks($settled),
@@ -122,7 +118,6 @@ final class PayoutCoverageTest extends TestCase
         $statements = $this->createStub(Statements::class);
         $statements->method('bound')->willReturn([]);
         $settler = new PayoutSettler(
-            $this->createStub(LedgerStore::class),
             $this->createStub(PostingFunctions::class),
             $this->payouts($statements, '0'),
             new PayoutRunStore($statements, new OccupiedPack($statements)),
@@ -130,7 +125,7 @@ final class PayoutCoverageTest extends TestCase
             QuietAudit::make($statements),
             (new \ReflectionClass(\PerfectConsign\Feature\Payout\VendorClawback::class))->newInstanceWithoutConstructor(),
         );
-        self::assertSame('', $settler->settle('run', 'vendor', '2026-10-01', 0));
+        self::assertSame('', $settler->settle('run', 'vendor', '2026-10-01'));
         self::assertSame([], $settler->chargeMissing('run', 'vendor'));
     }
 
@@ -550,10 +545,9 @@ final class PayoutCoverageTest extends TestCase
         return new PayoutOnce(
             $store,
             new PayoutRunSheets($sheets),
-            new PayoutSettler($this->createStub(LedgerStore::class), $this->createStub(PostingFunctions::class), $this->payouts($runs, '0'), $store, new PayoutRunLines($runs), QuietAudit::make($runs), (new \ReflectionClass(\PerfectConsign\Feature\Payout\VendorClawback::class))->newInstanceWithoutConstructor()),
+            new PayoutSettler( $this->createStub(PostingFunctions::class), $this->payouts($runs, '0'), $store, new PayoutRunLines($runs), QuietAudit::make($runs), (new \ReflectionClass(\PerfectConsign\Feature\Payout\VendorClawback::class))->newInstanceWithoutConstructor()),
             new PayoutDisburser(
-                $this->createStub(LedgerStore::class),
-                $this->payouts($runs, '0'),
+                $this->createStub(PostingFunctions::class),
                 $store,
                 new PayoutRunLines($runs),
                 new PayoutRunChecks($runs),

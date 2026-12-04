@@ -7497,6 +7497,76 @@ BEGIN
 END;
 $$;
 
+-- Pays a vendor their check from a settled payout run: the run's stored check
+-- amount, from the drawer, the safe or the bank as the run's tender says. A
+-- drawer payment names the open shift it came from. The journal is linked to
+-- the run and its line. NULL when the run pays that vendor nothing; posting it
+-- twice returns the first.
+CREATE FUNCTION public.post_disbursement(target_run uuid, target_vendor uuid, on_date date, drawer_shift uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    run record;
+    amount bigint;
+    source text;
+    paid_from text;
+    posted uuid;
+BEGIN
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'disbursement:' || target_run::text || ':' || target_vendor::text;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    SELECT line.check_minor INTO amount
+    FROM public.payout_run_lines AS line
+    WHERE line.run_id = target_run AND line.vendor_id = target_vendor AND line.mode = 'pay';
+    IF amount IS NULL OR amount <= 0 THEN
+        RETURN NULL;
+    END IF;
+    SELECT payout.status, payout.tender INTO run FROM public.payout_runs AS payout WHERE payout.id = target_run;
+    IF NOT FOUND OR run.status <> 'settled' THEN
+        RAISE EXCEPTION 'a check is written only while the run is settled'
+            USING ERRCODE = '23514';
+    END IF;
+    IF public.vendor_open_payable(target_vendor) <> amount THEN
+        RAISE EXCEPTION 'the open payable changed after review'
+            USING ERRCODE = '23514';
+    END IF;
+    IF run.tender = 'drawer_cash' THEN
+        source := 'cash_disbursement';
+        paid_from := 'cash';
+        IF drawer_shift IS NULL OR NOT EXISTS (
+            SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL
+        ) THEN
+            RAISE EXCEPTION 'a drawer journal needs an open register'
+                USING ERRCODE = '23514';
+        END IF;
+    ELSIF run.tender = 'safe_cash' THEN
+        source := 'safe_disbursement';
+        paid_from := 'cash_in_safe';
+    ELSE
+        source := 'check_disbursement';
+        paid_from := 'bank';
+    END IF;
+    posted := public.post_lines(
+        'disbursement:' || target_run::text || ':' || target_vendor::text, on_date, source, target_vendor::text, 'Check',
+        jsonb_build_array(
+            public.posting_line('vendor_payable', amount, 0, 'vendor', target_vendor::text),
+            public.posting_line(paid_from, 0, amount)
+        )
+    );
+    IF run.tender = 'drawer_cash' THEN
+        INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
+    END IF;
+    INSERT INTO public.payout_run_journals (run_id, journal_id, role) VALUES (target_run, posted, 'disbursement');
+    UPDATE public.payout_run_lines SET disbursement_journal_id = posted, check_number = NULL
+    WHERE run_id = target_run AND vendor_id = target_vendor;
+    RETURN posted;
+END;
+$$;
+
 -- The store buys one of its expired consigned pieces from the consignor at a
 -- price the owner names: store purchases to the consignor's payable, and the
 -- buy row, which makes the piece store stock. The same form posts once.
@@ -7862,6 +7932,54 @@ BEGIN
     RETURN public.post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines);
 END;
 $_$;
+
+-- A payout run takes what a vendor owes in booth rent out of what the store
+-- owes them: the run's stored settled amount for that vendor, split over their
+-- stays by rent_payment_split. The journal is linked to the run and its line.
+-- NULL when the run settles nothing for that vendor; posting it twice returns
+-- the first.
+CREATE FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    applied bigint;
+    placed bigint := 0;
+    lines jsonb;
+    share record;
+    posted uuid;
+BEGIN
+    SELECT journal.id INTO posted
+    FROM public.journals AS journal
+    WHERE journal.posting_key = 'settlement:' || target_run::text || ':' || target_vendor::text;
+    IF posted IS NOT NULL THEN
+        RETURN posted;
+    END IF;
+    SELECT line.settled_minor INTO applied
+    FROM public.payout_run_lines AS line
+    WHERE line.run_id = target_run AND line.vendor_id = target_vendor AND line.mode = 'pay';
+    IF applied IS NULL OR applied <= 0 THEN
+        RETURN NULL;
+    END IF;
+    lines := jsonb_build_array(public.posting_line('vendor_payable', applied, 0, 'vendor', target_vendor::text));
+    FOR share IN SELECT * FROM public.rent_payment_split(target_vendor, applied)
+    LOOP
+        lines := lines || public.posting_line('booth_rent_receivable', 0, share.amount_minor, 'assignment', share.assignment_id::text);
+        placed := placed + share.amount_minor;
+    END LOOP;
+    IF placed <> applied THEN
+        RAISE EXCEPTION 'the settlement does not match the open booth rent'
+            USING ERRCODE = '23514';
+    END IF;
+    posted := public.post_lines(
+        'settlement:' || target_run::text || ':' || target_vendor::text, on_date, 'settlement', target_vendor::text, 'Settlement', lines
+    );
+    INSERT INTO public.payout_run_journals (run_id, journal_id, role) VALUES (target_run, posted, 'settlement');
+    UPDATE public.payout_run_lines SET settlement_journal_id = posted
+    WHERE run_id = target_run AND vendor_id = target_vendor;
+    RETURN posted;
+END;
+$$;
 
 -- The store takes one of a vendor's pieces for its own use at an agreed price:
 -- store purchases to vendor payable, and the store use row naming the piece.
@@ -14611,6 +14729,8 @@ REVOKE ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount b
 GRANT ALL ON FUNCTION public.post_booth_charge(target_assignment uuid, amount bigint, reference text, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_booth_deposit(target_assignment uuid, amount bigint, reference text, on_date date, releasing boolean) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_disbursement(target_run uuid, target_vendor uuid, on_date date, drawer_shift uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_disbursement(target_run uuid, target_vendor uuid, on_date date, drawer_shift uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_expired_buy(target_item uuid, amount bigint, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_late_fees(today date) FROM PUBLIC;
@@ -14627,6 +14747,8 @@ REVOKE ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_st
 GRANT ALL ON FUNCTION public.post_rent_charge(target_assignment uuid, period_start date, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_rent_payment(target_vendor uuid, cash_minor bigint, card_minor bigint, checks_minor bigint, on_date date, form_key text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_settlement(target_run uuid, target_vendor uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_store_use(target_vendor uuid, tag_code text, amount bigint, piece text, memo text, on_date date, token text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.post_tax_payment(reference text, amount bigint, on_date date) FROM PUBLIC;
