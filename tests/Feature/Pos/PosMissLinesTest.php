@@ -531,7 +531,7 @@ final class PosMissLinesTest extends TestCase
         $cash->boundRoutes[] = ['match' => 'SELECT id FROM tickets WHERE session_id', 'rows' => [['id' => self::TICKET]]];
         $cash->boundRoutes[] = ['match' => 'count(*) AS lines', 'rows' => [['lines' => 1]]];
         $cash->boundRoutes[] = ['match' => 'SELECT posting_key', 'rows' => [['posting_key' => 'ticket-key']]];
-        $cash->boundRoutes[] = ['match' => 'layaway_deposit', 'rows' => [['balance' => 0]]];
+        $cash->boundRoutes[] = ['match' => 'layaway_balance(', 'rows' => [['balance' => 0]]];
         $cash->rowRoutes[] = ['match' => 'mall_sales', 'rows' => []];
         $cash->rowRoutes[] = ['match' => 'SELECT time_zone FROM mall', 'rows' => [['time_zone' => 'America/Los_Angeles']]];
         $cash->rowRoutes[] = ['match' => StoreToday::QUERY, 'rows' => StoreToday::rows('America/Los_Angeles')];

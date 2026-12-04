@@ -818,8 +818,9 @@ final class ListedLineCoverageTest extends TestCase
         $voiding->expects(self::once())->method('post')
             ->with('1999-01-01', 'void_journal(?::uuid, ?::date, ?::uuid)', [self::TENANT, '1999-01-01', null])
             ->willReturn(self::ACCOUNT);
+        $plainBag = $this->ownerBag();
         $plain = new \PerfectConsign\Feature\Book\JournalController(
-            $this->mallApp($this->mallPdo(true), $this->session($this->ownerBag()), $voidRequest),
+            $this->mallApp($this->mallPdo(true), $this->session($plainBag), $voidRequest),
             $ledger,
             $voiding,
             new \PerfectConsign\Feature\Book\JournalVoids($offRegister),
