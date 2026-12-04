@@ -187,38 +187,41 @@ final class RentChargeTest extends TestCase
             self::assertSame('1001', $check['check_number']);
             self::assertSame($before + 1000, $this->expected($statements, $sessionId));
             try {
-                $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '50.00', [
+                // The database refuses; a savepoint keeps the test's transaction usable.
+                $statements->isolated(fn () => $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '50.00', [
                     'cash' => '50.00',
                     'card' => '',
                     'checks' => '',
                     'tendered' => '50.00',
                     'check' => '',
-                ]);
+                ]));
                 self::fail('a rent receipt above the open rent was accepted');
             } catch (DatabaseRefusal $refusal) {
                 self::assertSame('a rent receipt cannot exceed the open rent', $refusal->getMessage());
             }
             try {
-                $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '1.00', [
+                // The database refuses; a savepoint keeps the test's transaction usable.
+                $statements->isolated(fn () => $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '1.00', [
                     'cash' => '',
                     'card' => '',
                     'checks' => '1.00',
                     'tendered' => '',
                     'check' => '',
-                ]);
+                ]));
                 self::fail('a rent check without a number was accepted');
             } catch (DatabaseRefusal $refusal) {
                 self::assertSame('a rent check needs a check number', $refusal->getMessage());
             }
             try {
-                $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '', [
+                // The database refuses; a savepoint keeps the test's transaction usable.
+                $statements->isolated(fn () => $receipts->collect($vendorId, $boothId, '2026-06-15', $sessionId, '', [
                     'way' => 'card',
                     'cash' => '',
                     'card' => '100.00',
                     'checks' => '',
                     'tendered' => '',
                     'check' => '',
-                ]);
+                ]));
                 self::fail('a card rent receipt above the open rent was accepted');
             } catch (DatabaseRefusal $refusal) {
                 self::assertSame('a rent receipt cannot exceed the open rent', $refusal->getMessage());
