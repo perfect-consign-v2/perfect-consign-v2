@@ -6,6 +6,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 UPDATE mall SET store_stock_enabled = true;
 
 SELECT seed_vendor('01900000-0000-7000-8000-00000000f251', 'pbuy', 'Bo', 'Buy');

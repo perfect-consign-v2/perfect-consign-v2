@@ -8,6 +8,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 CREATE FUNCTION pg_temp.refused(attempt text, wanted text, needle text) RETURNS void
     LANGUAGE plpgsql
     AS $fn$

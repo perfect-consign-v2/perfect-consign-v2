@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Payout;
 
 use InvalidArgumentException;
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\Money;
@@ -15,6 +16,7 @@ final class StoreUseController
     public function __construct(
         private readonly MallApp $app,
         private readonly StoreUse $uses,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -37,15 +39,16 @@ final class StoreUseController
         $date = $this->app->request()->field('posting_date');
         try {
             $amount = Money::parseMinor($this->app->request()->field('amount'));
-            $journalId = $this->uses->record(
+            $token = $this->app->request()->field('form_token');
+            $journalId = $this->backdate->dated($date, $this->app->request()->field('backdate_reason'), fn (): string => $this->uses->record(
                 $vendorId,
                 $itemCode,
                 $amount,
                 $date,
                 $description,
                 $memo,
-                $this->app->request()->field('form_token'),
-            );
+                $token,
+            ));
             $this->app->redirect('/' . $slug . '/journals/' . $journalId, 'Store use posted.');
         } catch (DatabaseRefusal $refusal) {
             $this->app->show('Feature/Payout/store-use', $this->page($tenant->displayName, $tenant->slug, $this->app->catchRefusal($refusal)));
@@ -71,6 +74,7 @@ final class StoreUseController
             'amount' => $this->app->request()->field('amount'),
             'memo' => $this->app->request()->field('memo'),
             'postingDate' => $this->app->request()->field('posting_date'),
+            'backdateReason' => $this->app->request()->field('backdate_reason'),
             'formToken' => $this->formToken(),
         ];
     }

@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Book;
 
 use InvalidArgumentException;
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
 use PerfectConsign\Ledger\Money;
@@ -16,6 +17,7 @@ final class MissedSaleController
     public function __construct(
         private readonly MallApp $app,
         private readonly MissedSale $sales,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -43,7 +45,13 @@ final class MissedSaleController
             }
             // The database checks everything again, and a second press of the
             // same form returns the entry it already posted.
-            $journalId = $this->sales->record($tagCode, $price, $request->field('posting_date'), $request->field('memo'), $this->formToken());
+            $date = $request->field('posting_date');
+            $token = $this->formToken();
+            $journalId = $this->backdate->dated(
+                $date,
+                $request->field('backdate_reason'),
+                fn (): string => $this->sales->record($tagCode, $price, $date, $request->field('memo'), $token),
+            );
         } catch (DatabaseRefusal $refusal) {
             $this->app->show('Feature/Book/missed-sale', $this->page($tenant->displayName, $tenant->slug, $this->app->catchRefusal($refusal), null));
 
@@ -78,6 +86,7 @@ final class MissedSaleController
             'price' => $request->field('price'),
             'memo' => $request->field('memo'),
             'postingDate' => $request->field('posting_date'),
+            'backdateReason' => $request->field('backdate_reason'),
             'formToken' => $this->formToken(),
         ];
     }

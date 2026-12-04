@@ -211,6 +211,7 @@ final class CopyBranchesTest extends TestCase
             'amount' => '',
             'reason' => '',
             'postingDate' => '',
+            'backdateReason' => '',
             'today' => '2026-06-01',
             'formToken' => 'token',
             'consignmentOnly' => true,

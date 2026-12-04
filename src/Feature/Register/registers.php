@@ -254,6 +254,8 @@ $renameAction = $modal === 'register-rename' && $registerId !== ''
                     <label for="drop-date-<?= View::text($id) ?>">Posting date</label>
                     <?php $openedOn = is_string($register['opened_on'] ?? null) ? $register['opened_on'] : ''; ?>
                     <input class="input" id="drop-date-<?= View::text($id) ?>" name="posting_date" type="date" value="<?= View::text($today) ?>" min="<?= View::text($openedOn) ?>" max="<?= View::text($today) ?>" required>
+                    <label for="drop-backdate-<?= View::text($id) ?>">If this is dated before today, why? Only the owner can do this.</label>
+                    <input class="input" id="drop-backdate-<?= View::text($id) ?>" name="backdate_reason" maxlength="500">
                     <div class="row gap-2">
                         <button class="btn btn-primary" type="submit">Drop cash</button>
                         <button class="btn" type="button" data-close-modal="drop-<?= View::text($id) ?>">Cancel</button>

@@ -21,6 +21,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\Replay;
 
 final class VoidSecondSignatureTest extends TestCase
 {
@@ -34,6 +35,7 @@ final class VoidSecondSignatureTest extends TestCase
         $statements = new Statements($pdo);
         $ledger = new LedgerStore($pdo, $statements, new LedgerPeriods($pdo));
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $statements->change(
                 'UPDATE mall SET require_second_signature = true',

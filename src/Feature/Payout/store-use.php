@@ -15,6 +15,7 @@ use PerfectConsign\Shared\Http\View;
 /** @var string $memo */
 /** @var string $postingDate */
 /** @var string $today */
+/** @var string $backdateReason */
 /** @var string $formToken */
 $memoValue = $memo !== '' ? $memo : 'Bought for the business, not for resale';
 $dateValue = $postingDate !== '' ? $postingDate : $today;
@@ -45,6 +46,8 @@ $dateValue = $postingDate !== '' ? $postingDate : $today;
     <label for="memo">What the store will do with it</label>
     <input id="memo" name="memo" required maxlength="200" value="<?= View::text($memoValue) ?>">
     <label for="posting_date">Posting date</label>
-    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" required>
+    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" max="<?= View::text($today) ?>" required>
+    <label for="backdate_reason">If this is dated before today, why? Only the owner can do this.</label>
+    <input id="backdate_reason" name="backdate_reason" maxlength="500" value="<?= View::text($backdateReason) ?>">
     <p><button type="submit">Post purchase</button></p>
 </form>

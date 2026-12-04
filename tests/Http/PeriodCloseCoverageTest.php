@@ -43,6 +43,7 @@ final class PeriodCloseCoverageTest extends WebTestCase
         $posted = $this->client->post('/' . self::SLUG . '/adjustment', [
             'source_reference' => 'yr16' . bin2hex(random_bytes(3)),
             'posting_date' => '2016-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => '2016 commission',
             'line_account_1' => $cash,
             'line_side_1' => 'debit',

@@ -5,6 +5,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 SELECT seed_vendor('01900000-0000-7000-8000-00000000f151', 'puse', 'Pat', 'Use');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)

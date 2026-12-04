@@ -93,6 +93,7 @@ final class BookMoneyCoverageTest extends WebTestCase
             'amount' => 'nope',
             'reason' => 'rent fix',
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'form_token' => 'nope',
         ]);
         self::assertSees('enter an amount in dollars and cents', $badAmount);
@@ -384,6 +385,7 @@ final class BookMoneyCoverageTest extends WebTestCase
             'price' => $price,
             'memo' => $memo,
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'form_token' => $token,
         ];
         if ($post) {
@@ -410,6 +412,7 @@ final class BookMoneyCoverageTest extends WebTestCase
             'amount' => $amount,
             'reason' => $reason,
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'form_token' => $token,
         ];
         if ($post) {
@@ -437,6 +440,7 @@ final class BookMoneyCoverageTest extends WebTestCase
             'amount' => $amount,
             'memo' => $memo,
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'form_token' => $token,
         ];
     }

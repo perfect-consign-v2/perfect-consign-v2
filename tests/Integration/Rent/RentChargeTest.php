@@ -40,6 +40,7 @@ use PerfectConsign\Shared\Http\Request;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\Replay;
 
 final class RentChargeTest extends TestCase
 {
@@ -54,6 +55,7 @@ final class RentChargeTest extends TestCase
         $postings = new PostingFunctions($pdo);
         $rent = new RentStore($statements, $this->mall($pdo, $statements), $postings);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             self::assertSame('', (new JournalCash($pdo))->tendered($ledger->newId()));
             self::assertIsArray((new CatalogLinks($statements))->referenced('items'));
@@ -123,6 +125,7 @@ final class RentChargeTest extends TestCase
         );
         $rent = new RentStore($statements, $this->mall($pdo, $statements), $postings);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $statements->change('UPDATE mall SET rent_prepaid_from_prior_sales = false', []);
             $vendorId = $ledger->newId();
@@ -303,6 +306,7 @@ final class RentChargeTest extends TestCase
         );
         $rent = new RentStore($statements, $this->mall($pdo, $statements), $postings);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $statements->change('UPDATE mall SET rent_prepaid_from_prior_sales = false', []);
             $vendorId = $ledger->newId();

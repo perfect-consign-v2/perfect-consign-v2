@@ -13,6 +13,7 @@ use PerfectConsign\Shared\Http\View;
 /** @var string $memo */
 /** @var string $postingDate */
 /** @var string $today */
+/** @var string $backdateReason */
 $seller = !empty($consignmentOnly) ? 'consignor' : 'vendor';
 $dateValue = $postingDate !== '' ? $postingDate : $today;
 ?>
@@ -32,7 +33,9 @@ $dateValue = $postingDate !== '' ? $postingDate : $today;
     <label for="memo">What happened</label>
     <input id="memo" name="memo" required maxlength="200" placeholder="For example: paid cash at the counter, the piece was not scanned" value="<?= View::text($memo) ?>">
     <label for="posting_date">Day it was sold</label>
-    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" required>
+    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" max="<?= View::text($today) ?>" required>
+    <label for="backdate_reason">If this is dated before today, why? Only the owner can do this.</label>
+    <input id="backdate_reason" name="backdate_reason" maxlength="500" value="<?= View::text($backdateReason) ?>">
     <?php if ($quote !== null) { ?>
         <p><strong><?= View::text($quote['piece']) ?></strong> belongs to <?= View::text($quote['vendor']) ?>. Their share is <?= View::text($quote['share']) ?>. The piece leaves the count.</p>
         <input type="hidden" name="post" value="1">

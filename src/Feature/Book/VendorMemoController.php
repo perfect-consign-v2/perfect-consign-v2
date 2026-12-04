@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Book;
 
 use InvalidArgumentException;
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -18,6 +19,7 @@ final class VendorMemoController
         private readonly MallApp $app,
         private readonly VendorMemo $memos,
         private readonly MallSettings $mall,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -49,14 +51,15 @@ final class VendorMemoController
                 ));
                 return;
             }
-            $journalId = $this->memos->record(
+            $token = $this->formToken();
+            $journalId = $this->backdate->dated($date, $this->app->request()->field('backdate_reason'), fn (): string => $this->memos->record(
                 $vendorId,
                 $direction,
                 $amount,
                 $date,
                 $reason,
-                $this->formToken(),
-            );
+                $token,
+            ));
             $this->app->redirect('/' . $slug . '/journals/' . $journalId, $this->mall->getPartyLabel('Vendor memo posted.', 'Consignor memo posted.'));
         } catch (DatabaseRefusal $refusal) {
             $this->app->show('Feature/Book/vendor-memo', $this->page(
@@ -94,6 +97,7 @@ final class VendorMemoController
             'amount' => $this->app->request()->field('amount'),
             'reason' => $this->app->request()->field('reason'),
             'postingDate' => $this->app->request()->field('posting_date'),
+            'backdateReason' => $this->app->request()->field('backdate_reason'),
             'formToken' => $this->formToken(),
         ];
     }

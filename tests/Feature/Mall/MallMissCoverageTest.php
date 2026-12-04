@@ -391,7 +391,7 @@ final class MallMissCoverageTest extends TestCase
         }
 
         return [
-            'controller' => new OpeningController($door->app, $ledger, $postings, new OpeningStore($pdo), $parties, QuietAudit::journal($door->statements, $door->actor)),
+            'controller' => new OpeningController($door->app, $ledger, $postings, new OpeningStore($pdo), $parties, QuietAudit::journal($door->statements, $door->actor), new \PerfectConsign\Bootstrap\Backdate($door->statements, $door->actor)),
             'ledger' => $ledger,
             'door' => $door,
         ];

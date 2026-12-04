@@ -32,6 +32,7 @@ use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\Replay;
 
 final class PayoutRunTest extends TestCase
 {
@@ -64,6 +65,7 @@ final class PayoutRunTest extends TestCase
         );
         $date = $this->openDate($statements);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $vendorId = $ledger->newId();
             \PerfectConsign\Tests\Support\SeedVendor::withId(

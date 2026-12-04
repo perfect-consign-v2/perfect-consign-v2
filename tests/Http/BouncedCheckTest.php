@@ -62,12 +62,14 @@ final class BouncedCheckTest extends WebTestCase
             'journal_id' => 'nope',
             'number' => $number,
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('Choose the check that bounced.', $notOne);
         $unknown = $this->client->post('/' . self::SLUG . '/checks/nsf', [
             'journal_id' => '00000000-0000-7000-8000-000000000099',
             'number' => $number,
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('That check was not found.', $unknown);
 

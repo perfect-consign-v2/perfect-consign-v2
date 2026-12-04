@@ -9,6 +9,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES
     ('01900000-0000-7000-8000-00000000b021', '01900000-0000-7000-8000-000000000001', '2026-01-01', '2026-12-31', 'open'),
@@ -208,6 +211,8 @@ ROLLBACK;
 -- Cycle day 15: a calendar month touches two rent periods; each is its own row,
 -- charged and late-feed on its own.
 BEGIN;
+
+SELECT open_replay('proof on fixed days');
 
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES ('01900000-0000-7000-8000-00000000b031', '01900000-0000-7000-8000-000000000001', '2026-01-01', '2026-12-31', 'open');

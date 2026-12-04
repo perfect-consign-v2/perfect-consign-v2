@@ -383,6 +383,7 @@ final class FloorCoverageTest extends WebTestCase
             'amount' => '0.01',
             'credit' => 'bank',
             'posting_date' => '2017-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         $this->client->post('/' . self::SLUG . '/periods', [
             'starts_on' => '2017-01-01',

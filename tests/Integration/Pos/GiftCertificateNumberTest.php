@@ -12,6 +12,7 @@ use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PHPUnit\Framework\TestCase;
+use PerfectConsign\Tests\Support\Replay;
 
 final class GiftCertificateNumberTest extends TestCase
 {
@@ -29,6 +30,7 @@ final class GiftCertificateNumberTest extends TestCase
         $sessionId = $ledger->newId();
         [$lower, $expected] = $this->wedge($statements);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $statements->change(
                 'INSERT INTO registers (id, name) VALUES (?::uuid, ?)',

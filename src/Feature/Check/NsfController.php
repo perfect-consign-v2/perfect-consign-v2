@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Check;
 
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\Actor;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Bootstrap\SignedInPerson;
 use PerfectConsign\Feature\Mall\MallSettings;
@@ -22,6 +23,7 @@ final class NsfController
         private readonly ReceivedChecks $checks,
         private readonly MallSettings $mall,
         private readonly Actor $actor,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -46,7 +48,8 @@ final class NsfController
                 throw new DatabaseRefusal('Choose the check that bounced.');
             }
             $date = $request->field('posting_date');
-            $posted = $this->checks->bounce($journalId, $date === '' ? $this->mall->today() : $date);
+            $date = $date === '' ? $this->mall->today() : $date;
+            $posted = $this->backdate->dated($date, $request->field('backdate_reason'), fn (): string => $this->checks->bounce($journalId, $date));
         } catch (DatabaseRefusal $refusal) {
             $this->page($slug, $number, $this->app->catchRefusal($refusal));
 

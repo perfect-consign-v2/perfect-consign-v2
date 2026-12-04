@@ -18,6 +18,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\Replay;
 use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
@@ -42,6 +43,7 @@ final class UnclaimedMoneyTest extends TestCase
         $unclaimed = new UnclaimedMoney($statements, new PostingFunctions($pdo), QuietAudit::journal($statements, $actor, $session), $actor);
         $moveOut = new VendorMoveOut($statements);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $today = RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null);
             $tag = bin2hex(random_bytes(3));

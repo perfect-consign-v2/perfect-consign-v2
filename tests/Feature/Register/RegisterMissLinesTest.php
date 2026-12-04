@@ -182,6 +182,7 @@ final class RegisterMissLinesTest extends TestCase
             new RegisterSession($statements, $door->postings, QuietAudit::make($statements)),
             $door->register,
             new RegisterHub($door->app, $store, $door->register),
+            new \PerfectConsign\Bootstrap\Backdate($statements, $door->actor),
         );
     }
 }

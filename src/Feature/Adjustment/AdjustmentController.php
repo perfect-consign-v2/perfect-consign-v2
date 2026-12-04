@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Adjustment;
 
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -19,6 +20,7 @@ final class AdjustmentController
         private readonly LedgerStore $ledger,
         private readonly PostingFunctions $postings,
         private readonly JournalAudit $audit,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -42,11 +44,12 @@ final class AdjustmentController
         $request = $this->app->request();
         $date = $request->field('posting_date');
         try {
-            $journalId = $this->postings->post(
+            $lines = PostedLines::entered(PostedLines::read($request, 4, false));
+            $journalId = $this->backdate->dated($date, $request->field('backdate_reason'), fn (): string => $this->postings->post(
                 'post_adjustment(?, ?, ?::date, ?::jsonb)',
-                [$request->field('source_reference'), $request->field('description'), $date, PostedLines::entered(PostedLines::read($request, 4, false))],
+                [$request->field('source_reference'), $request->field('description'), $date, $lines],
                 beforeCommit: $this->audit->on('adjustment.post'),
-            );
+            ));
         } catch (DatabaseRefusal $refusal) {
             $this->app->show('Feature/Adjustment/adjustment', [
                 'title' => 'Fix a mistake',

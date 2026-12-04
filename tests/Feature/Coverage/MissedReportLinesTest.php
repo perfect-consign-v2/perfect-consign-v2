@@ -752,7 +752,7 @@ final class MissedReportLinesTest extends TestCase
         $taxQuery->method('fetchColumn')->willReturn(0);
         $taxPdo = $this->createStub(PDO::class);
         $taxPdo->method('query')->willReturn($taxQuery);
-        $tax = new TaxController($taxDoor->app, $taxPostings, new TaxStore($taxPdo), QuietAudit::journal($statements, $taxDoor->actor));
+        $tax = new TaxController($taxDoor->app, $taxPostings, new TaxStore($taxPdo), QuietAudit::journal($statements, $taxDoor->actor), new \PerfectConsign\Bootstrap\Backdate($taxDoor->statements, $taxDoor->actor));
         $taxPage = $this->capture(static function () use ($tax): void {
             $tax->submit(MallDoor::SLUG);
         });

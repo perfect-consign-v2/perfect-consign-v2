@@ -21,6 +21,7 @@ use PerfectConsign\Shared\Database\CatalogLinks;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\Replay;
 use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
@@ -44,6 +45,7 @@ final class BlankTagAllocateTest extends TestCase
         $store = new InventoryStore($statements, new CatalogLinks($statements), $mall, QuietAudit::journal($statements, new Actor($session), $session));
         $today = '2099-04-02';
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $vendorId = SeedVendor::create($statements, 'tg' . substr(bin2hex(random_bytes(3)), 0, 6), 'Tag', 'Blank');
             $id = $store->add(

@@ -254,11 +254,24 @@ final class MallDemo
         \PerfectConsign\Feature\Dev\DemoSubject::stamp($this->pdo, $this->schema, $this->session);
         $tenant = $this->tenant();
         $roles = new DatabaseRole($this->pdo);
-        $roles->assume($tenant->role);
+        // The demo's history happened on earlier days, so the whole load is one
+        // replay, opened by the schema owner before it acts as the store.
+        $this->pdo->beginTransaction();
         try {
-            $this->loadBooks($tenant);
-        } finally {
-            $roles->reset();
+            $this->statements->bound('SELECT ' . $tenant->schema . '.open_replay(?)::text AS opened', ['demo mall load']);
+            $roles->assume($tenant->role);
+            try {
+                $this->loadBooks($tenant);
+            } finally {
+                $roles->reset();
+            }
+            $this->pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
+            $this->pdo->commit();
+        } catch (\Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
         }
     }
 

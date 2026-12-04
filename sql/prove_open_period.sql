@@ -4,6 +4,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 SELECT seed_vendor('01900000-0000-7000-8000-00000000a931', 'yearopen', 'Yolanda', 'Open');
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
 VALUES ('01900000-0000-7000-8000-00000000a911', '01900000-0000-7000-8000-000000000001', '2091-03-01', '2091-06-30', 'open'),

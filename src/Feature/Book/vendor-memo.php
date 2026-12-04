@@ -15,6 +15,7 @@ use PerfectConsign\Shared\Http\View;
 /** @var string $reason */
 /** @var string $postingDate */
 /** @var string $today */
+/** @var string $backdateReason */
 $dateValue = $postingDate !== '' ? $postingDate : $today;
 $directionValue = $direction !== '' ? $direction : 'credit';
 ?>
@@ -45,7 +46,9 @@ $directionValue = $direction !== '' ? $direction : 'credit';
     <label for="reason">Reason</label>
     <input id="reason" name="reason" required maxlength="200" value="<?= View::text($reason) ?>">
     <label for="posting_date">Posting date</label>
-    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" required>
+    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($dateValue) ?>" max="<?= View::text($today) ?>" required>
+    <label for="backdate_reason">If this is dated before today, why? Only the owner can do this.</label>
+    <input id="backdate_reason" name="backdate_reason" maxlength="500" value="<?= View::text($backdateReason) ?>">
     <?php if ($owed !== null) { ?>
         <p>Open payable <?= View::text($owed) ?>.</p>
         <input type="hidden" name="post" value="1">

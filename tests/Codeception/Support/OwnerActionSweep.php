@@ -743,6 +743,7 @@ final class OwnerActionSweep
             $posted = $this->http->post('/adjustment', [
                 'source_reference' => 'adj' . $this->tag(),
                 'posting_date' => self::DATE,
+                'backdate_reason' => 'Entered late, for the test month',
                 'description' => 'Sweep adjustment',
                 'line_account_1' => $cash,
                 'line_side_1' => 'debit',
@@ -761,6 +762,7 @@ final class OwnerActionSweep
         $this->http->post('/opening', [
             'source_reference' => 'open' . $this->tag(),
             'posting_date' => self::DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ], ['an opening is available only while the book has no other journal', 'Opening posted.']);
         if ($this->vendorId !== '' && $this->missedCode !== '') {
             $token = bin2hex(random_bytes(16));
@@ -769,6 +771,7 @@ final class OwnerActionSweep
                 'memo' => 'Sweep: paid cash, not scanned',
                 'price' => '5.00',
                 'posting_date' => self::DATE,
+                'backdate_reason' => 'Entered late, for the test month',
                 'post' => '1',
                 'form_token' => $token,
             ], ['Posted: the vendor is paid for the piece that was not rung up.']);
@@ -778,6 +781,7 @@ final class OwnerActionSweep
                 'amount' => '1.00',
                 'reason' => 'Sweep memo',
                 'posting_date' => self::DATE,
+                'backdate_reason' => 'Entered late, for the test month',
                 'post' => '1',
                 'form_token' => bin2hex(random_bytes(16)),
             ], ['Vendor memo posted.', 'Consignor memo posted.']);
@@ -790,6 +794,7 @@ final class OwnerActionSweep
                 'memo' => 'Sweep',
                 'amount' => '2.00',
                 'posting_date' => self::DATE,
+                'backdate_reason' => 'Entered late, for the test month',
                 'form_token' => bin2hex(random_bytes(16)),
             ], ['Store use posted.']);
         }
@@ -814,6 +819,7 @@ final class OwnerActionSweep
                 'amount' => '0.01',
                 'credit' => 'bank',
                 'posting_date' => self::DATE,
+                'backdate_reason' => 'Entered late, for the test month',
             ], ['Tax payment posted.']);
         }
         $this->freshSale();
@@ -839,6 +845,7 @@ final class OwnerActionSweep
         $this->http->post('/adjustment', [
             'source_reference' => 'yr' . $year . $this->tag(),
             'posting_date' => $year . '-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => 'Year ' . $year,
             'line_account_1' => $cash,
             'line_side_1' => 'debit',

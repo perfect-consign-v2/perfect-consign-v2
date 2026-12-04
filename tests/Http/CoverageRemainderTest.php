@@ -451,12 +451,14 @@ final class CoverageRemainderTest extends WebTestCase
         $empty = $this->client->post('/' . self::SLUG . '/adjustment', [
             'source_reference' => '',
             'posting_date' => '2026-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => '',
         ]);
         self::assertSees('a source reference is required', $empty);
         $oneLine = $this->client->post('/' . self::SLUG . '/adjustment', [
             'source_reference' => 'one' . bin2hex(random_bytes(2)),
             'posting_date' => '2026-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => 'one line',
             'line_account_1' => $cash,
             'line_side_1' => 'debit',
@@ -467,6 +469,7 @@ final class CoverageRemainderTest extends WebTestCase
         $opened = $this->client->post('/' . self::SLUG . '/adjustment', [
             'source_reference' => $reference,
             'posting_date' => '2018-03-15',
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => 'Open 2018',
             'line_account_1' => $cash,
             'line_side_1' => 'debit',
@@ -487,7 +490,8 @@ final class CoverageRemainderTest extends WebTestCase
             'line_side_2' => 'credit',
             'line_amount_2' => '1.00',
         ]);
-        $this->assertOpenedDay($later);
+        // No one can date an entry after today.
+        self::assertSees('An entry cannot be dated after today.', $later);
         $overlap = $this->client->post('/' . self::SLUG . '/periods', [
             'starts_on' => ProbeMall::PERIOD_START,
             'ends_on' => ProbeMall::PERIOD_END,
@@ -520,12 +524,14 @@ final class CoverageRemainderTest extends WebTestCase
             'source_reference' => '',
             'amount' => '1.00',
             'posting_date' => '2026-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('a source reference is required', $tax);
         $tooMuch = $this->client->post('/' . self::SLUG . '/tax', [
             'source_reference' => 'tax' . bin2hex(random_bytes(2)),
             'amount' => '999999.99',
             'posting_date' => '2026-06-15',
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('a tax payment cannot be more than the sales tax the store holds', $tooMuch);
 

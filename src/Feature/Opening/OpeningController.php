@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Opening;
 
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Party\PartyStore;
@@ -22,6 +23,7 @@ final class OpeningController
         private readonly OpeningStore $openings,
         private readonly PartyStore $parties,
         private readonly JournalAudit $audit,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -39,11 +41,12 @@ final class OpeningController
         $request = $this->app->request();
         $date = $request->field('posting_date');
         try {
-            $journalId = $this->postings->post(
+            $lines = PostedLines::entered(PostedLines::read($request, 6, true));
+            $journalId = $this->backdate->dated($date, $request->field('backdate_reason'), fn (): string => $this->postings->post(
                 'post_opening(?::date, ?::jsonb)',
-                [$date, PostedLines::entered(PostedLines::read($request, 6, true))],
+                [$date, $lines],
                 beforeCommit: $this->audit->on('opening.post'),
-            );
+            ));
         } catch (DatabaseRefusal $refusal) {
             $this->render($slug, $this->app->catchRefusal($refusal));
             return;

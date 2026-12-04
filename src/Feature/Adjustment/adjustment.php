@@ -16,7 +16,9 @@ use PerfectConsign\Shared\Http\View;
     <label for="source_reference">Source reference</label>
     <input id="source_reference" name="source_reference" required>
     <label for="posting_date">Posting date</label>
-    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($today) ?>" required>
+    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($today) ?>" max="<?= View::text($today) ?>" required>
+    <label for="backdate_reason">If this is dated before today, why? Only the owner can do this.</label>
+    <input id="backdate_reason" name="backdate_reason" maxlength="500">
     <label for="description">Description</label>
     <input id="description" name="description" required>
     <?php

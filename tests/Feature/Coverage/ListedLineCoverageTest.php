@@ -609,7 +609,7 @@ final class ListedLineCoverageTest extends TestCase
         ]));
         $postings = $this->createStub(PostingFunctions::class);
         $postings->method('post')->willReturn(MallDoor::JOURNAL);
-        $controller = new TaxController($door->app, $postings, new TaxStore($door->pdo), QuietAudit::journal($door->statements, $door->actor));
+        $controller = new TaxController($door->app, $postings, new TaxStore($door->pdo), QuietAudit::journal($door->statements, $door->actor), new \PerfectConsign\Bootstrap\Backdate($door->statements, $door->actor));
         $html = $this->capture(static function () use ($controller): void {
             $controller->submit(MallDoor::SLUG);
         });

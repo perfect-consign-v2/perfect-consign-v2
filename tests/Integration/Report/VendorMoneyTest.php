@@ -24,6 +24,7 @@ use PerfectConsign\Ledger\PostingFunctions;
 use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
+use PerfectConsign\Tests\Support\Replay;
 use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
@@ -48,6 +49,7 @@ final class VendorMoneyTest extends TestCase
         $postings = new PostingFunctions($pdo);
         $money = new VendorMoney($statements);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $book = $statements->rows('SELECT id::text AS id FROM ledger_books WHERE is_default');
             self::assertSame(RowValue::string($book[0]['id'] ?? null), $periods->defaultBookId());

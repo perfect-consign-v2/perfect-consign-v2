@@ -36,7 +36,9 @@ use PerfectConsign\Shared\Http\View;
                     <input type="hidden" name="journal_id" value="<?= View::text($check['journal_id']) ?>">
                     <input type="hidden" name="number" value="<?= View::text($number) ?>">
                     <label for="posting_date-<?= View::text($check['journal_id']) ?>">Day the bank sent it back</label>
-                    <input id="posting_date-<?= View::text($check['journal_id']) ?>" name="posting_date" type="date" required value="<?= View::text($today) ?>">
+                    <input id="posting_date-<?= View::text($check['journal_id']) ?>" name="posting_date" type="date" required value="<?= View::text($today) ?>" max="<?= View::text($today) ?>">
+                    <label for="backdate_reason-<?= View::text($check['journal_id']) ?>">If this is dated before today, why? Only the owner can do this.</label>
+                    <input id="backdate_reason-<?= View::text($check['journal_id']) ?>" name="backdate_reason" maxlength="500">
                     <button type="submit">It bounced</button>
                 </form>
             <?php endif; ?>

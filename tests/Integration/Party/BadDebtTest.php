@@ -19,6 +19,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\Replay;
 use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
@@ -46,6 +47,7 @@ final class BadDebtTest extends TestCase
         $money = new VendorMoney($statements);
         $rules = new BadDebtRules($statements, $audit);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $today = RowValue::string($statements->rows('SELECT business_date()::text AS today')[0]['today'] ?? null);
             $tenant = RowValue::string($statements->rows('SELECT id::text AS id FROM platform.tenants WHERE schema_name = current_schema()')[0]['id'] ?? null);

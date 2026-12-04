@@ -6,6 +6,7 @@ namespace PerfectConsign\Feature\Register;
 
 use PerfectApp\Routing\Route;
 use PerfectConsign\Bootstrap\ActiveRegister;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -20,6 +21,7 @@ final class RegisterShiftController
         private readonly RegisterSession $sessions,
         private readonly ActiveRegister $drawers,
         private readonly RegisterHub $hub,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -106,11 +108,14 @@ final class RegisterShiftController
         }
         $postingDate = $this->app->request()->field('posting_date');
         try {
-            $this->sessions->drop(
-                $id,
-                DenominationCount::money($this->app->request()->field('amount'), false),
+            $amount = DenominationCount::money($this->app->request()->field('amount'), false);
+            $token = FormToken::required($this->app->request()->field('form_token'));
+            $this->backdate->dated(
                 $postingDate,
-                FormToken::required($this->app->request()->field('form_token')),
+                $this->app->request()->field('backdate_reason'),
+                function () use ($id, $amount, $postingDate, $token): void {
+                    $this->sessions->drop($id, $amount, $postingDate, $token);
+                },
             );
         } catch (DatabaseRefusal $refusal) {
             $this->hub->show($slug, $this->app->catchRefusal($refusal), 'drop-' . $id, $id, '');

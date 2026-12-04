@@ -18,6 +18,7 @@ use PerfectConsign\Shared\Database\Statements;
 use PerfectConsign\Shared\Scalar\RowValue;
 use PerfectConsign\Tests\Support\ProbeMall;
 use PerfectConsign\Tests\Support\QuietAudit;
+use PerfectConsign\Tests\Support\Replay;
 use PerfectConsign\Tests\Support\SeedVendor;
 use PHPUnit\Framework\TestCase;
 
@@ -43,6 +44,7 @@ final class BoothBookingTest extends TestCase
         $booking = new BoothBooking($statements, new PostingFunctions($pdo), QuietAudit::journal($statements, new Actor($session), $session));
         $book = new AssignmentBook($statements);
         $pdo->beginTransaction();
+        Replay::open($pdo);
         try {
             $vendorId = $ledger->newId();
             $tag = substr(str_replace('-', '', $vendorId), 0, 6);

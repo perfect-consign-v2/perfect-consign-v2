@@ -220,6 +220,7 @@ final class PosRegisterCoverageTest extends WebTestCase
             'form_token' => bin2hex(random_bytes(16)),
             'amount' => '1.00',
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ])->status);
         $page = $this->client->get('/' . self::SLUG . '/registers');
         $registerId = $this->registerId($page->body);
@@ -233,6 +234,7 @@ final class PosRegisterCoverageTest extends WebTestCase
             'form_token' => bin2hex(random_bytes(16)),
             'amount' => '0.00',
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('the amount must be greater than zero', $zeroDrop);
         $this->client->get('/' . self::SLUG . '/registers/new');
@@ -334,6 +336,7 @@ final class PosRegisterCoverageTest extends WebTestCase
         $badAdj = $this->client->post('/' . self::SLUG . '/adjustment', [
             'source_reference' => 'adj' . bin2hex(random_bytes(2)),
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'description' => 'bad amount',
             'line_account_1' => $cash,
             'line_side_1' => 'debit',
@@ -348,10 +351,12 @@ final class PosRegisterCoverageTest extends WebTestCase
             'amount' => 'nope',
             'credit' => 'bank',
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
         ]);
         self::assertSees('enter an amount in dollars and cents', $badTax);
         $this->client->post('/' . self::SLUG . '/opening', [
             'posting_date' => ProbeMall::POSTING_DATE,
+            'backdate_reason' => 'Entered late, for the test month',
             'line_account_1' => $cash,
             'line_side_1' => 'debit',
             'line_amount_1' => 'nope',

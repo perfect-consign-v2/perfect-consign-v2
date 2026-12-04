@@ -19,6 +19,8 @@ use PerfectConsign\Shared\Http\View;
     <input id="amount" name="amount" inputmode="decimal" required value="<?= View::text($amount ?? '') ?>">
     <p>This payment comes from the bank. It does not come out of the drawer.</p>
     <label for="posting_date">Posting date</label>
-    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($today) ?>" required>
+    <input id="posting_date" name="posting_date" type="date" value="<?= View::text($today) ?>" max="<?= View::text($today) ?>" required>
+    <label for="backdate_reason">If this is dated before today, why? Only the owner can do this.</label>
+    <input id="backdate_reason" name="backdate_reason" maxlength="500">
     <p><button type="submit">Post tax payment</button></p>
 </form>

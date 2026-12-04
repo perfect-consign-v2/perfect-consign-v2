@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PerfectConsign\Feature\Tax;
 
 use PerfectApp\Routing\Route;
+use PerfectConsign\Bootstrap\Backdate;
 use PerfectConsign\Bootstrap\JournalAudit;
 use PerfectConsign\Bootstrap\MallApp;
 use PerfectConsign\Ledger\DatabaseRefusal;
@@ -18,6 +19,7 @@ final class TaxController
         private readonly PostingFunctions $postings,
         private readonly TaxStore $tax,
         private readonly JournalAudit $audit,
+        private readonly Backdate $backdate,
     ) {
     }
 
@@ -36,13 +38,13 @@ final class TaxController
         $date = $this->app->request()->field('posting_date');
         try {
             $amount = Money::parseMinor($this->app->request()->field('amount'));
-            $journalId = $this->postings->post(
+            $journalId = $this->backdate->dated($date, $this->app->request()->field('backdate_reason'), fn (): string => $this->postings->post(
                 'post_tax_payment(?, ?, ?::date)',
                 [$reference, $amount, $date],
                 beforeCommit: function () use ($tenant): void {
                     $this->audit->record('tax.save', 'mall', $tenant->id);
                 },
-            );
+            ));
         } catch (DatabaseRefusal $refusal) {
             $this->render($slug, $this->app->catchRefusal($refusal));
             return;

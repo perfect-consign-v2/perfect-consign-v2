@@ -5,6 +5,9 @@
 
 BEGIN;
 
+-- This proof posts on fixed days, so it opens a replay as the cutover load does.
+SELECT open_replay('proof on fixed days');
+
 INSERT INTO booths (id, code, name)
 VALUES
     ('01900000-0000-7000-8000-000000000201', '12', 'Booth 12'),

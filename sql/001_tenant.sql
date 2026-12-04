@@ -4286,6 +4286,7 @@ BEGIN
         RAISE EXCEPTION 'Set the rent for this booth first.'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(today);
     INSERT INTO public.booth_assignments (booth_id, vendor_id, starts_on, ends_on)
     VALUES (target_booth, target_vendor, start_on, end_on)
     RETURNING id INTO stay;
@@ -4432,6 +4433,7 @@ BEGIN
         RAISE EXCEPTION 'That item was already moved to another booth.'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'booth-correction:' || reference, on_date, 'booth_correction', reference, 'Wrong booth',
         jsonb_build_array(
@@ -4559,6 +4561,7 @@ BEGIN
         RAISE EXCEPTION 'Choose to refund or keep the reservation.'
             USING ERRCODE = '22023';
     END IF;
+    PERFORM public.posting_day(today);
     UPDATE public.booth_assignments SET cancelled_on = today WHERE id = target_assignment;
     RETURN public.on_drawer(public.post_lines(
         'rent-advance-' || outcome || ':' || target_assignment::text, today, 'rent_advance', target_assignment::text,
@@ -4761,6 +4764,7 @@ BEGIN
         RAISE EXCEPTION 'There is no clawback to take out of this payout.'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'clawback_apply:' || run_ref || ':' || target_vendor::text, on_date, 'clawback_apply',
         run_ref || ':' || target_vendor::text, 'Apply clawback',
@@ -4817,6 +4821,7 @@ BEGIN
         PERFORM pg_advisory_xact_lock(87401, hashtext(credited.vendor_ref));
         shortfall := credited.amount - GREATEST(public.vendor_open_payable(credited.vendor_ref::uuid), 0);
         IF shortfall > 0 THEN
+            PERFORM public.posting_day(on_date);
             PERFORM public.post_lines(
                 'clawback_reclass:' || sale_journal::text || ':' || credited.vendor_ref, on_date, 'clawback_reclass',
                 sale_journal::text || ':' || credited.vendor_ref, 'Clawback after payout',
@@ -4959,6 +4964,7 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     IF difference <> 0 THEN
+        PERFORM public.posting_day(on_date);
         posted := public.post_lines(
             'register-variance:' || shift::text, on_date, 'register_variance', shift::text, 'Register over/short',
             CASE WHEN difference > 0 THEN jsonb_build_array(
@@ -5246,6 +5252,7 @@ BEGIN
         RAISE EXCEPTION 'A cash drop cannot be dated before the register was opened.'
             USING ERRCODE = '22023';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'cash-drop:' || token, on_date, 'cash_drop', token, 'Cash drop',
         jsonb_build_array(
@@ -6004,6 +6011,7 @@ BEGIN
         RAISE EXCEPTION 'That certificate number is already used.'
             USING ERRCODE = 'P1003';
     END IF;
+    PERFORM public.posting_day(on_date);
     INSERT INTO public.stored_values (kind, number) VALUES (wanted_kind, issued) RETURNING id INTO held;
     posted := public.post_lines(
         CASE WHEN typed_number IS NULL OR btrim(typed_number) = '' THEN token_key ELSE replace(wanted_kind, '_', '-') || ':' || lower(issued) END,
@@ -6201,6 +6209,7 @@ BEGIN
           )
         ORDER BY journal.id
     LOOP
+        PERFORM public.posting_day(on_date);
         refunded := public.post_lines(
             'layaway-refund:' || deposit.id::text, on_date, 'layaway_refund', deposit.id::text, 'Layaway refund',
             jsonb_build_array(
@@ -6267,6 +6276,7 @@ BEGIN
         ORDER BY entry.key
     LOOP
         deposits := deposits + 1;
+        PERFORM public.posting_day(on_date);
         posted := public.post_lines(
             'layaway:' || target_ticket::text || ':' || (taken + deposits)::text,
             on_date, 'layaway_deposit', target_ticket::text, 'Layaway deposit',
@@ -7646,6 +7656,53 @@ END;
 $$;
 
 
+-- Opens a replay for this transaction: its postings may carry any day. Only
+-- the schema owner runs it (the cutover load, a demo load, a proof or a test);
+-- the web's poster role cannot.
+CREATE FUNCTION public.open_replay(reason text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    opened uuid;
+BEGIN
+    INSERT INTO public.posting_backdates (kind, reason)
+    VALUES ('replay', btrim(COALESCE(reason, '')))
+    RETURNING id INTO opened;
+    RETURN opened;
+END;
+$$;
+
+
+-- The store owner dates this transaction's postings on an earlier day, with a
+-- reason that is kept. Only the owner, only a day before today, only with a
+-- reason; otherwise it records nothing.
+CREATE FUNCTION public.owner_backdate(on_date date, reason text, who_account uuid, who_name text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    said text := btrim(COALESCE(reason, ''));
+    kept uuid;
+BEGIN
+    -- Nothing is recorded for today or later, for anyone but the owner, or
+    -- without a reason; the posting then meets posting_day's plain refusal.
+    IF on_date IS NULL OR on_date >= public.business_date() OR said = ''
+       OR public.signed_in_role(who_account, who_name) IS DISTINCT FROM 'owner' THEN
+        RETURN NULL;
+    END IF;
+    IF char_length(said) > 500 THEN
+        RAISE EXCEPTION 'Enter a shorter reason.'
+            USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public.posting_backdates (kind, on_date, reason, actor_account, actor_username)
+    VALUES ('owner', on_date, said, who_account, who_name)
+    RETURNING id INTO kept;
+    RETURN kept;
+END;
+$$;
+
+
 CREATE FUNCTION public.payout_pack_rows(target_run uuid, window_from date, window_to date, window_rent date, window_posting date) RETURNS SETOF public.payout_pack
     LANGUAGE plpgsql
     AS $$
@@ -7795,6 +7852,7 @@ BEGIN
         RAISE EXCEPTION 'That reference is already on an adjustment.'
             USING ERRCODE = '23505';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'adjustment:' || named, on_date, 'adjustment', named,
         CASE WHEN words = '' THEN 'Adjustment' ELSE words END,
@@ -7827,6 +7885,7 @@ BEGIN
         RAISE EXCEPTION 'That charge is already posted today.'
             USING ERRCODE = '23505';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'booth-charge:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
         on_date, 'booth_charge', btrim(reference), 'Booth charge: ' || btrim(reference),
@@ -7863,6 +7922,7 @@ BEGIN
         RAISE EXCEPTION 'That deposit is already posted today.'
             USING ERRCODE = '23505';
     END IF;
+    PERFORM public.posting_day(on_date);
     IF releasing THEN
         RETURN public.on_drawer(public.post_lines(
             'booth-deposit-release:' || target_assignment::text || ':' || on_date::text || ':' || lower(btrim(reference)),
@@ -7937,6 +7997,7 @@ BEGIN
         source := 'check_disbursement';
         paid_from := 'bank';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'disbursement:' || target_run::text || ':' || target_vendor::text, on_date, source, target_vendor::text, 'Check',
         jsonb_build_array(
@@ -7998,6 +8059,7 @@ BEGIN
         RAISE EXCEPTION 'only an expired consigned piece can be bought'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'store-purchase:expire-buy:' || reference, on_date, 'store_purchase', piece.vendor_id::text, 'Buy expired item',
         jsonb_build_array(
@@ -8023,6 +8085,7 @@ BEGIN
     FOR fee IN SELECT * FROM public.late_fees_due(today)
     LOOP
         suffix := public.rent_charge_suffix(fee.period_start) || ':' || fee.ordinal::text;
+        PERFORM public.posting_day(today);
         PERFORM public.post_lines(
             'late-fee:' || fee.assignment_id::text || ':' || suffix,
             fee.fee_date,
@@ -8133,6 +8196,7 @@ BEGIN
         RETURN posted;
     END IF;
     SELECT quote.* INTO quoted FROM public.missed_sale_quote(tag_code, price) AS quote;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'missed-sale:' || token, on_date, 'missed_sale', token, 'Sold but not rung up',
         jsonb_build_array(
@@ -8157,6 +8221,7 @@ BEGIN
         RAISE EXCEPTION 'an opening is available only while the book has no other journal'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines('opening', on_date, 'opening', 'opening', 'Opening balance', public.entered_lines(entered));
 END;
 $$;
@@ -8233,6 +8298,14 @@ BEGIN
     IF on_date IS NULL THEN
         RAISE EXCEPTION 'Enter the date of the rent charge.'
             USING ERRCODE = '22023';
+    END IF;
+    -- A rent charge is dated today, or on the day the database gives that
+    -- month for this stay (its first day, or the move-in day); any other day
+    -- needs a replay or the owner's backdate.
+    IF on_date IS DISTINCT FROM (
+        SELECT GREATEST(period_start, stay.starts_on) FROM public.booth_assignments AS stay WHERE stay.id = target_assignment
+    ) THEN
+        PERFORM public.posting_day(on_date);
     END IF;
     amount := public.rent_quote(target_assignment, period_start);
     suffix := public.rent_charge_suffix(period_start);
@@ -8329,6 +8402,7 @@ BEGIN
     LOOP
         lines := lines || public.posting_line('booth_rent_receivable', 0, share.amount_minor, 'assignment', share.assignment_id::text);
     END LOOP;
+    PERFORM public.posting_day(on_date);
     posted := public.on_drawer(
         public.post_lines('rent-payment:' || receipt, on_date, 'rent_payment', receipt, 'Rent receipt', lines), drawer_shift, number
     );
@@ -8519,6 +8593,7 @@ BEGIN
         WHERE owed.amount > 0
     ), '[]'::jsonb);
 
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines('sale:' || target_ticket::text, on_date, 'sale', 'sale:' || target_ticket::text, 'Sale', lines);
     INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
     SELECT posted, quote.line_no, quote.item_id, quote.price_minor, quote.quantity, quote.commission_minor, quote.tax_minor,
@@ -8572,6 +8647,7 @@ BEGIN
         RAISE EXCEPTION 'the settlement does not match the open booth rent'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'settlement:' || target_run::text || ':' || target_vendor::text, on_date, 'settlement', target_vendor::text, 'Settlement', lines
     );
@@ -8627,6 +8703,7 @@ BEGIN
         RAISE EXCEPTION 'a store use needs an item'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'store-use:' || reference, on_date, 'store_use', reference, 'Store use',
         jsonb_build_array(
@@ -8668,6 +8745,7 @@ BEGIN
         RAISE EXCEPTION 'a tax payment cannot be more than the sales tax the store holds'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'tax-payment:' || named, on_date, 'tax_payment', named, 'Sales tax payment',
         jsonb_build_array(
@@ -8715,6 +8793,7 @@ BEGIN
         RAISE EXCEPTION 'a vendor memo needs a reason'
             USING ERRCODE = '22023';
     END IF;
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'vendor-memo:' || token, on_date, 'vendor_memo', token, 'Vendor memo',
         CASE direction
@@ -8733,6 +8812,37 @@ BEGIN
     RETURN posted;
 END;
 $$;
+
+-- The day a posting asks for, checked. The store's today always; another day
+-- only with evidence written in this same transaction: a replay, or the
+-- owner's backdate for that very day. Each posting function checks the day
+-- the app sends it; days the database works out by its own rules (a late
+-- fee's fee date, a year close on the year's last day) are not sent.
+CREATE FUNCTION public.posting_day(asked date) RETURNS date
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF asked IS NULL THEN
+        RAISE EXCEPTION 'Enter the date.'
+            USING ERRCODE = '22023';
+    END IF;
+    IF asked = public.business_date() OR EXISTS (
+        SELECT 1 FROM public.posting_backdates AS evidence
+        WHERE evidence.written_xid = pg_current_xact_id()
+          AND (evidence.kind = 'replay' OR evidence.on_date = asked)
+    ) THEN
+        RETURN asked;
+    END IF;
+    IF asked > public.business_date() THEN
+        RAISE EXCEPTION 'An entry cannot be dated after today.'
+            USING ERRCODE = '22023';
+    END IF;
+    RAISE EXCEPTION 'Only the owner can date an entry before today, with a reason.'
+        USING ERRCODE = '23514';
+END;
+$$;
+
 
 CREATE FUNCTION public.propose_markdowns(on_date date) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
@@ -8936,6 +9046,7 @@ DECLARE
 BEGIN
     FOR stay IN SELECT * FROM public.rent_paid_ahead_due(today)
     LOOP
+        PERFORM public.posting_day(today);
         PERFORM public.post_rent_charge(stay.assignment_id, stay.first_period, stay.on_date);
         IF public.rent_paid_ahead(stay.assignment_id) > 0 THEN
             PERFORM public.apply_rent_paid_ahead(stay.assignment_id, stay.on_date);
@@ -9646,6 +9757,17 @@ BEGIN
         USING ERRCODE = '25006';
 END;
 $$;
+
+CREATE FUNCTION public.reject_backdate_rewrite() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'a backdate record cannot be changed'
+        USING ERRCODE = '25006';
+END;
+$$;
+
 
 CREATE FUNCTION public.reject_bad_debt_rewrite() RETURNS trigger
     LANGUAGE plpgsql
@@ -11909,6 +12031,7 @@ BEGIN
         RAISE EXCEPTION 'A check cannot bounce before the day it was taken.'
             USING ERRCODE = '23514';
     END IF;
+    PERFORM public.posting_day(on_date);
     RETURN public.post_lines(
         'check-return:' || received::text || ':' || (
             SELECT count(*) FROM public.journals WHERE source_type = 'check_return' AND source_reference = received::text AND NOT is_reversal
@@ -12024,6 +12147,7 @@ BEGIN
         CASE WHEN refund_role IN ('gift_certificate', 'gift_card', 'store_credit') THEN refund_ref END
     ));
 
+    PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'return:' || target_sale::text || ':' || target_item::text, on_date, 'item_return', 'return:' || target_item::text, 'Return', lines
     );
@@ -12067,6 +12191,7 @@ BEGIN
     END IF;
 
     composed := left('Reversal of run ' || original.run_no::text || ' — ' || btrim(reason), 2000);
+    PERFORM public.posting_day(entry_day);
     INSERT INTO public.payout_runs (
         book_id, kind, cadence, sales_from, sales_to, rent_month, tender, status, posting_date,
         note, reverses_run_id, reversed_by, reversal_reason
@@ -13801,6 +13926,8 @@ DECLARE
     dated date;
     posted uuid := uuidv7();
 BEGIN
+    -- A void is dated the original's own day or today, by the rule below, so
+    -- it needs no backdate.
     SELECT journal.* INTO original FROM public.journals AS journal WHERE journal.id = target_journal;
     IF NOT FOUND OR NOT public.journal_voidable(target_journal) THEN
         RAISE EXCEPTION 'That entry cannot be voided.'
@@ -13884,6 +14011,7 @@ BEGIN
     -- The reversal and its lines are checked together, at commit or at the
     -- caller's SET CONSTRAINTS ALL IMMEDIATE, as post_lines does.
     SET CONSTRAINTS ALL DEFERRED;
+    PERFORM public.posting_day(on_date);
     INSERT INTO public.journals (
         id, book_id, posting_key, posting_date, occurred_at, period_id,
         currency, source_type, source_reference, description, is_reversal, reverses_journal_id,
@@ -14738,6 +14866,24 @@ CREATE TABLE public.persons (
     CONSTRAINT persons_last_name_chk CHECK (((last_name = btrim(last_name)) AND (last_name <> ''::text)))
 );
 
+-- Evidence that a posting may carry a day other than the store's today, good
+-- only in the transaction that wrote it. A replay (the cutover load, a demo
+-- load, a proof or a test) is opened by the schema owner and covers any day.
+-- An owner backdate covers one earlier day and keeps who and why.
+CREATE TABLE public.posting_backdates (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    kind text NOT NULL,
+    on_date date,
+    reason text NOT NULL,
+    actor_account uuid,
+    actor_username text,
+    written_xid xid8 DEFAULT pg_current_xact_id() NOT NULL,
+    written_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT posting_backdates_kind_chk CHECK ((kind = ANY (ARRAY['replay'::text, 'owner'::text]))),
+    CONSTRAINT posting_backdates_reason_chk CHECK (((reason = btrim(reason)) AND (reason <> ''::text) AND (char_length(reason) <= 500))),
+    CONSTRAINT posting_backdates_shape_chk CHECK ((((kind = 'replay'::text) AND (on_date IS NULL) AND (actor_account IS NULL) AND (actor_username IS NULL)) OR ((kind = 'owner'::text) AND (on_date IS NOT NULL) AND (actor_account IS NOT NULL) AND (actor_username IS NOT NULL))))
+);
+
 CREATE TABLE public.register_checks (
     journal_id uuid NOT NULL,
     check_number text NOT NULL,
@@ -15234,7 +15380,6 @@ GRANT ALL ON FUNCTION public.apply_markdown() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.apply_missed_sale() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.apply_missed_sale() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.apply_rent_paid_ahead(target_assignment uuid, on_date date) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.apply_rent_paid_ahead(target_assignment uuid, on_date date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.apply_snap_price() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.apply_snap_price() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.apply_store_use() FROM PUBLIC;
@@ -15422,6 +15567,7 @@ GRANT ALL ON FUNCTION public.journal_voidable(target_journal uuid) TO pc2_poster
 REVOKE ALL ON FUNCTION public.late_fees_due(today date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_poster;
 GRANT ALL ON FUNCTION public.late_fees_due(today date) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.posting_day(asked date) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text, ref text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.posting_line(role text, debit bigint, credit bigint, kind text, ref text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.line_discount(ticket uuid, item uuid, kind text, value bigint) FROM PUBLIC;
@@ -15445,6 +15591,7 @@ REVOKE ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bi
 GRANT ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.open_period(target_book uuid, on_date date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.open_replay(reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.organization_display_name(legal_name text, dba_name text) FROM PUBLIC;
@@ -15455,6 +15602,8 @@ REVOKE ALL ON FUNCTION public.override_clear(who text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.override_clear(who text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.override_record(who text, addr text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.override_record(who text, addr text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.owner_backdate(on_date date, reason text, who_account uuid, who_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.owner_backdate(on_date date, reason text, who_account uuid, who_name text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.pack_checksum(run uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.pack_checksum(run uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.pack_checksum_frozen(run uuid) FROM PUBLIC;
@@ -15629,6 +15778,7 @@ REVOKE ALL ON FUNCTION public.reject_assignment_rewrite() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reject_assignment_rewrite() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.reject_audit_write() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reject_audit_write() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_backdate_rewrite() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.reject_bad_debt_rewrite() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.reject_booth_place() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.reject_booth_place() TO pc2_poster;
@@ -15947,6 +16097,7 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.payout_runs TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_runs TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.persons TO pc2_poster;
 GRANT SELECT ON TABLE public.persons TO pc2_backup;
+GRANT SELECT ON TABLE public.posting_backdates TO pc2_backup;
 GRANT SELECT ON TABLE public.register_checks TO pc2_poster;
 GRANT SELECT ON TABLE public.register_checks TO pc2_backup;
 GRANT SELECT ON TABLE public.register_session_posts TO pc2_poster;
@@ -16774,6 +16925,9 @@ ALTER TABLE ONLY public.payout_runs
     ADD CONSTRAINT payout_runs_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.persons
     ADD CONSTRAINT persons_pkey PRIMARY KEY (party_id);
+
+ALTER TABLE ONLY public.posting_backdates
+    ADD CONSTRAINT posting_backdates_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pickups
     ADD CONSTRAINT pickups_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.quantity_reasons
@@ -16905,6 +17059,8 @@ CREATE UNIQUE INDEX party_contacts_primary_method_uidx ON public.party_contacts 
 CREATE INDEX party_roles_type_status_idx ON public.party_roles USING btree (role_type, status);
 
 CREATE UNIQUE INDEX payout_runs_one_draft_window ON public.payout_runs USING btree (book_id, sales_from, sales_to, COALESCE(rent_month, '0001-01-01'::date)) WHERE ((status = 'draft'::text) AND (reverses_run_id IS NULL) AND (kind = 'batch'::text));
+
+CREATE INDEX posting_backdates_written_xid ON public.posting_backdates USING btree (written_xid);
 
 CREATE UNIQUE INDEX quantity_reasons_code_key ON public.quantity_reasons USING btree (code) WHERE (code IS NOT NULL);
 
@@ -17345,6 +17501,12 @@ CREATE TRIGGER persons_sync_vendor_display_name AFTER INSERT OR UPDATE OF first_
 
 CREATE TRIGGER pickups_no_truncate BEFORE TRUNCATE ON public.pickups FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.pickups ENABLE ALWAYS TRIGGER pickups_no_truncate;
+
+CREATE TRIGGER posting_backdates_append_only BEFORE DELETE OR UPDATE ON public.posting_backdates FOR EACH ROW EXECUTE FUNCTION public.reject_backdate_rewrite();
+ALTER TABLE public.posting_backdates ENABLE ALWAYS TRIGGER posting_backdates_append_only;
+
+CREATE TRIGGER posting_backdates_no_truncate BEFORE TRUNCATE ON public.posting_backdates FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.posting_backdates ENABLE ALWAYS TRIGGER posting_backdates_no_truncate;
 
 CREATE TRIGGER quantity_reasons_keep_sealed BEFORE DELETE OR UPDATE ON public.quantity_reasons FOR EACH ROW EXECUTE FUNCTION public.guard_quantity_reason();
 ALTER TABLE public.quantity_reasons ENABLE ALWAYS TRIGGER quantity_reasons_keep_sealed;
