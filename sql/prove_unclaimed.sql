@@ -28,8 +28,9 @@ $fn$;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
+-- The period reaches today: the write-off and unclaimed steps post on business_date().
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
-VALUES ('01900000-0000-7000-8000-00000000ec21', '01900000-0000-7000-8000-000000000001', '2026-01-01', '2027-12-31', 'open');
+VALUES ('01900000-0000-7000-8000-00000000ec21', '01900000-0000-7000-8000-000000000001', '2026-01-01', GREATEST(DATE '2027-12-31', business_date()), 'open');
 
 DO $$
 DECLARE
@@ -45,15 +46,15 @@ SELECT seed_vendor('01900000-0000-7000-8000-00000000ec11', 'lost', 'Lou', 'Lost'
 SELECT seed_vendor('01900000-0000-7000-8000-00000000ec12', 'none', 'Nan', 'None');
 
 INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, commission_bps, quantity)
-VALUES ('01900000-0000-7000-8000-00000000ec51', 'LOU-1', '01900000-0000-7000-8000-00000000ec11', 'Lou lamp', 9000, 'BC-LOU-1', DATE '2026-06-01', 0, 1);
+VALUES ('01900000-0000-7000-8000-00000000ec51', 'LOU-1', '01900000-0000-7000-8000-00000000ec11', 'Lou lamp', 9000, 'BC-LOU-1', business_date() - 61, 0, 1);
 
 INSERT INTO register_sessions (id, register_id, cashier, opening_counts, opening_cash_minor)
 SELECT '01900000-0000-7000-8000-00000000ec22', '01900000-0000-7000-8000-000000000d10', 'Ada',
        '{"10000":0,"5000":0,"2000":0,"1000":0,"500":0,"100":0,"25":0,"10":0,"5":0,"1":0}'::jsonb, 0;
 
--- Lou's lamp sold in June; the store owes Lou $90.00 and cannot reach him.
+-- Lou's lamp sold sixty days ago; the store owes Lou $90.00 and cannot reach him.
 INSERT INTO journals (id, book_id, posting_key, posting_date, occurred_at, period_id, currency, source_type, source_reference, description, debit_total_minor, credit_total_minor)
-VALUES ('01900000-0000-7000-8000-00000000ec61', '01900000-0000-7000-8000-000000000001', 'sale:lou-lamp', '2026-06-02', '2026-06-02 12:00:00+00',
+VALUES ('01900000-0000-7000-8000-00000000ec61', '01900000-0000-7000-8000-000000000001', 'sale:lou-lamp', business_date() - 60, (business_date() - 60) + TIME '12:00',
         '01900000-0000-7000-8000-00000000ec21', 'USD', 'sale', 'lou-lamp', 'Lamp sale', 9000, 9000);
 INSERT INTO journal_lines (journal_id, book_id, line_no, account_id, debit_minor, credit_minor)
 VALUES ('01900000-0000-7000-8000-00000000ec61', '01900000-0000-7000-8000-000000000001', 1, '01900000-0000-7000-8000-000000000010', 9000, 0);
@@ -102,7 +103,7 @@ BEGIN
         RAISE EXCEPTION 'the default dormancy is not three years';
     END IF;
     PERFORM pg_temp.refused('SELECT move_to_unclaimed(''01900000-0000-7000-8000-00000000ec11'', ''No reply'', ''01900000-0000-7000-8000-00000000ec01'', ''owner'')',
-        '23514', 'What the store owes Lou Lost can be moved to unclaimed money from ' || to_char(DATE '2026-06-02' + 1095, 'MM-DD-YYYY') || '.');
+        '23514', 'What the store owes Lou Lost can be moved to unclaimed money from ' || to_char(business_date() - 60 + 1095, 'MM-DD-YYYY') || '.');
     PERFORM pg_temp.refused('UPDATE mall SET unclaimed_dormancy_days = 3651', '23514', 'mall_unclaimed_dormancy_days_chk');
 END $$;
 

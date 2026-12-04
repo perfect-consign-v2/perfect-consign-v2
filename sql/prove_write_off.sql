@@ -34,8 +34,9 @@ $fn$;
 
 UPDATE mall SET tax_bps = 0, cash_round_minor = 0;
 
+-- The period reaches today: the write-off and unclaimed steps post on business_date().
 INSERT INTO accounting_periods (id, book_id, starts_on, ends_on, status)
-VALUES ('01900000-0000-7000-8000-00000000ef21', '01900000-0000-7000-8000-000000000001', '2026-01-01', '2027-12-31', 'open');
+VALUES ('01900000-0000-7000-8000-00000000ef21', '01900000-0000-7000-8000-000000000001', '2026-01-01', GREATEST(DATE '2027-12-31', business_date()), 'open');
 
 DO $$
 DECLARE
