@@ -9,7 +9,11 @@ use PerfectConsign\Ledger\Money;
 final class RentPayment
 {
     /**
-     * Cash, card, and check are the payment. A blank way still uses the amount field.
+     * Reads the Collect rent form: cash, card and check are the payment, and a
+     * blank way still uses the amount field. Bills handed over beyond what is
+     * owed are change, not rent. The database decides what can be taken:
+     * post_rent_payment refuses a receipt above the open rent, and
+     * vendor_rent_parts splits what is owed into rent and late fees.
      *
      * @param array{cash: string, card: string, checks: string, tendered: string, check: string, way?: string} $tender
      * @return array{minor: int, tender: array{cash: string, card: string, checks: string, tendered: string, check: string}}
@@ -40,21 +44,6 @@ final class RentPayment
                 'check' => $tender['check'],
             ],
         ];
-    }
-
-    /**
-     * Payments come off rent first. What is left of a late fee stays in what they owe.
-     *
-     * @return array{rent: int, late: int}
-     */
-    public function parts(int $owed, int $lateCharged): array
-    {
-        if ($owed < 1 || $lateCharged < 1) {
-            return ['rent' => max(0, $owed), 'late' => 0];
-        }
-        $late = min($lateCharged, $owed);
-
-        return ['rent' => $owed - $late, 'late' => $late];
     }
 
     /**

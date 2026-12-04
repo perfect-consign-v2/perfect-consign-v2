@@ -10,7 +10,6 @@ use PerfectConsign\Feature\Payout\PayoutRunStore;
 use PerfectConsign\Feature\Payout\PayoutStore;
 use PerfectConsign\Tests\Support\FixedPayoutWindow;
 use PerfectConsign\Feature\Rent\RentOwed;
-use PerfectConsign\Feature\Rent\RentPayment;
 use PerfectConsign\Shared\Database\Statements;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -35,7 +34,7 @@ final class RentOwedTest extends TestCase
         self::assertNotNull($figure);
         self::assertSame(1, $figure['owed']);
         self::assertSame('A1', $figure['booth']);
-        self::assertSame([self::VENDOR], $this->lateParams);
+        self::assertSame([self::VENDOR, 1], $this->lateParams);
     }
 
     public function testAnOpenBalanceOfOneCentUsesTheChosenBooth(): void
@@ -130,10 +129,10 @@ final class RentOwedTest extends TestCase
                         'owes' => $owes,
                     ]];
                 }
-                if (str_contains($sql, 'late_minor')) {
+                if (str_contains($sql, 'vendor_rent_parts(')) {
                     $this->lateParams = $params;
 
-                    return [['late_minor' => 0]];
+                    return [['rent_minor' => $params[1] ?? 0, 'late_minor' => 0]];
                 }
                 if (str_contains($sql, 'LIMIT 1')) {
                     return $found === '' ? [] : [['vendor_id' => $found]];
@@ -172,7 +171,7 @@ final class RentOwedTest extends TestCase
             new FixedPayoutWindow(),
         );
 
-        return (new RentOwed($statements, $payouts, new MallPayoutSettings($statements), new RentPayment()))
+        return (new RentOwed($statements, $payouts, new MallPayoutSettings($statements)))
             ->figure($vendorId, $boothId, $today);
     }
 }

@@ -28,7 +28,7 @@ final class RentReceipt
         private readonly LateFee $fees,
         private readonly SaleCeiling $ceiling,
     ) {
-        $this->owed = new RentOwed($statements, $payouts, $settings, $payments);
+        $this->owed = new RentOwed($statements, $payouts, $settings);
     }
 
     /**

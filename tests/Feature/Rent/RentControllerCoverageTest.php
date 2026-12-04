@@ -524,7 +524,7 @@ final class RentControllerCoverageTest extends TestCase
     private function statements(): Statements
     {
         $statements = $this->createStub(Statements::class);
-        $statements->method('rows')->willReturnCallback(function (string $sql): array {
+        $statements->method('rows')->willReturnCallback(function (string $sql, array $params = []): array {
             if (str_contains($sql, StoreToday::QUERY)) {
                 return StoreToday::rows('America/Los_Angeles');
             }
@@ -598,7 +598,7 @@ final class RentControllerCoverageTest extends TestCase
 
             return [];
         });
-        $statements->method('bound')->willReturnCallback(function (string $sql): array {
+        $statements->method('bound')->willReturnCallback(function (string $sql, array $params = []): array {
             if (str_contains($sql, 'sign_off_needed(')) {
                 return [['needed' => 'false']];
             }
@@ -616,8 +616,8 @@ final class RentControllerCoverageTest extends TestCase
             if (str_contains($sql, 'assignment_open_rent(stay.id) > 0')) {
                 return [['id' => self::BOOTH, 'code' => 'A1']];
             }
-            if (str_contains($sql, 'AS late_minor')) {
-                return [['late_minor' => 0]];
+            if (str_contains($sql, 'vendor_rent_parts(')) {
+                return [['rent_minor' => $params[1] ?? 0, 'late_minor' => 0]];
             }
             if (str_contains($sql, 'journal.source_type AS source') && $this->fees) {
                 return [[

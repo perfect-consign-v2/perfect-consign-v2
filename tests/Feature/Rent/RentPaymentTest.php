@@ -146,17 +146,6 @@ final class RentPaymentTest extends TestCase
         self::assertSame('20.00', $paid['tender']['tendered']);
     }
 
-    public function testALateFeeStaysInWhatTheyOweAfterRent(): void
-    {
-        self::assertSame(['rent' => 4800, 'late' => 0], $this->payment->parts(4800, 0));
-        self::assertSame(['rent' => 4800, 'late' => 500], $this->payment->parts(5300, 500));
-        self::assertSame(['rent' => 0, 'late' => 1000], $this->payment->parts(1000, 5000));
-        self::assertSame(['rent' => 0, 'late' => 0], $this->payment->parts(0, 500));
-        self::assertSame(['rent' => 0, 'late' => 0], $this->payment->parts(-1, 5));
-        self::assertSame(['rent' => 5299, 'late' => 1], $this->payment->parts(5300, 1));
-        self::assertSame(['rent' => 0, 'late' => 1], $this->payment->parts(1, 1));
-    }
-
     public function testASplitAddsTheCheckToTheCardAndTheCash(): void
     {
         $paid = $this->payment->apply(

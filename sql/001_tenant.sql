@@ -12317,6 +12317,26 @@ CREATE FUNCTION public.vendor_rent_paid_ahead(target uuid) RETURNS bigint
     WHERE stay.vendor_id = target
 $$;
 
+-- What a vendor owes, up to owed, split into rent and late fees for Collect
+-- rent. It reads the same allocation that pays charges (rent_allocation, by
+-- way of vendor_rent_history), so a late fee already paid off is never shown
+-- as still owed. Of what is owed, the open late fees come last: the rest is
+-- rent and booth charges.
+CREATE FUNCTION public.vendor_rent_parts(target uuid, owed bigint) RETURNS TABLE(rent_minor bigint, late_minor bigint)
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    WITH open_late AS (
+        SELECT COALESCE(sum(history.owed_minor) FILTER (WHERE history.kind = 'late_fee'), 0)::bigint AS minor
+        FROM public.vendor_rent_history(target) AS history
+    ), due AS (
+        SELECT GREATEST(COALESCE(owed, 0), 0)::bigint AS minor
+    )
+    SELECT (due.minor - LEAST(open_late.minor, due.minor))::bigint,
+           LEAST(open_late.minor, due.minor)::bigint
+    FROM open_late, due
+$$;
+
 -- What the store holds as unclaimed money for a vendor.
 CREATE FUNCTION public.vendor_unclaimed(target uuid) RETURNS bigint
     LANGUAGE sql STABLE
@@ -14315,6 +14335,8 @@ GRANT ALL ON FUNCTION public.vendor_rent_moves(target_vendor uuid) TO pc2_backup
 REVOKE ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) TO pc2_poster;
 GRANT ALL ON FUNCTION public.vendor_rent_paid_ahead(target uuid) TO pc2_backup;
+REVOKE ALL ON FUNCTION public.vendor_rent_parts(target uuid, owed bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.vendor_rent_parts(target uuid, owed bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.vendor_unclaimed(target uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.vendor_unclaimed(target uuid) TO pc2_poster;
 GRANT ALL ON FUNCTION public.vendor_unclaimed(target uuid) TO pc2_backup;

@@ -345,4 +345,42 @@ BEGIN
     END IF;
 END $$;
 
+-- Collect rent splits what is owed into rent and late fees from the same
+-- allocation that pays charges. Once Late pays everything, a new month's rent
+-- shows no late fee, though fees were charged and paid before.
+DO $$
+DECLARE
+    late_vendor uuid := '01900000-0000-7000-8000-00000000e832';
+    owed bigint;
+    open_late bigint;
+    parts record;
+BEGIN
+    owed := vendor_open_rent(late_vendor);
+    SELECT COALESCE(sum(owed_minor) FILTER (WHERE kind = 'late_fee'), 0) INTO open_late
+    FROM vendor_rent_history(late_vendor);
+    SELECT * INTO parts FROM vendor_rent_parts(late_vendor, owed);
+    IF open_late < 1 OR parts.late_minor <> open_late OR parts.rent_minor + parts.late_minor <> owed THEN
+        RAISE EXCEPTION 'owing % with % in open late fees split as rent % and late %', owed, open_late, parts.rent_minor, parts.late_minor;
+    END IF;
+    SELECT * INTO parts FROM vendor_rent_parts(late_vendor, 500);
+    IF parts.rent_minor <> 0 OR parts.late_minor <> 500 THEN
+        RAISE EXCEPTION 'a quote below the open late fees did not show them as late fees first';
+    END IF;
+    SELECT * INTO parts FROM vendor_rent_parts(late_vendor, -100);
+    IF parts.rent_minor <> 0 OR parts.late_minor <> 0 THEN
+        RAISE EXCEPTION 'a credit showed as something owed';
+    END IF;
+
+    INSERT INTO register_session_posts (session_id, journal_id)
+    VALUES ('01900000-0000-7000-8000-00000000e8c0', post_rent_payment(late_vendor, 0, owed, 0, '2097-05-20'));
+    SET CONSTRAINTS ALL IMMEDIATE;
+    PERFORM post_rent_charge('01900000-0000-7000-8000-00000000e8a1', '2097-06-01', '2097-06-01');
+    SET CONSTRAINTS ALL IMMEDIATE;
+    owed := vendor_open_rent(late_vendor);
+    SELECT * INTO parts FROM vendor_rent_parts(late_vendor, owed);
+    IF owed <> 6000 OR parts.rent_minor <> 6000 OR parts.late_minor <> 0 THEN
+        RAISE EXCEPTION 'after paying everything, June shows rent % and late % of %', parts.rent_minor, parts.late_minor, owed;
+    END IF;
+END $$;
+
 ROLLBACK;

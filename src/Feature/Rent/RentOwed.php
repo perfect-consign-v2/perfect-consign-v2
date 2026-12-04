@@ -15,7 +15,6 @@ final class RentOwed
         private readonly Statements $statements,
         private readonly PayoutStore $payouts,
         private readonly MallPayoutSettings $settings,
-        private readonly RentPayment $payments,
     ) {
     }
 
@@ -56,7 +55,7 @@ final class RentOwed
             return null;
         }
         $booth = $this->booths($vendorId, $today);
-        $parts = $this->payments->parts($quote['owes'], $this->lateCharged($vendorId, ''));
+        $parts = $this->parts($vendorId, $quote['owes']);
 
         return [
             'vendor_id' => $vendorId,
@@ -107,7 +106,7 @@ final class RentOwed
         if ($owed < 1 || $name === null || $spots === []) {
             return null;
         }
-        $parts = $this->payments->parts($owed, $this->lateCharged($vendorId, ''));
+        $parts = $this->parts($vendorId, $owed);
 
         return [
             'vendor_id' => $vendorId,
@@ -258,31 +257,24 @@ final class RentOwed
         return $codes;
     }
 
-    private function lateCharged(string $vendorId, string $boothId): int
+    /**
+     * What is owed, split into rent and late fees by the database's own
+     * allocation (vendor_rent_parts), so a late fee already paid off never
+     * shows as owed again.
+     *
+     * @return array{rent: int, late: int}
+     */
+    private function parts(string $vendorId, int $owed): array
     {
-        $sql = "SELECT COALESCE(sum(line.debit_minor), 0) AS late_minor
-                FROM journal_lines AS line
-                JOIN journals AS journal ON journal.id = line.journal_id
-                JOIN chart_roles AS role ON role.account_id = line.account_id
-                JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
-                WHERE role.role = 'booth_rent_receivable'
-                  AND journal.source_type = 'late_fee'
-                  AND line.subledger_type = 'assignment'
-                  AND line.debit_minor > 0
-                  AND NOT journal.is_reversal
-                  AND NOT EXISTS (
-                      SELECT 1 FROM journals AS reversal
-                      WHERE reversal.reverses_journal_id = journal.id
-                  )
-                  AND stay.vendor_id = ?::uuid";
-        $params = [$vendorId];
-        if ($boothId !== '') {
-            $sql .= ' AND stay.booth_id = ?::uuid';
-            $params[] = $boothId;
-        }
-        $row = $this->statements->bound($sql, $params)[0] ?? null;
+        $row = $this->statements->bound(
+            'SELECT rent_minor, late_minor FROM vendor_rent_parts(?::uuid, ?::bigint)',
+            [$vendorId, $owed]
+        )[0] ?? null;
 
-        return is_array($row) ? RowValue::integer($row['late_minor'] ?? null) : 0;
+        return [
+            'rent' => is_array($row) ? RowValue::integer($row['rent_minor'] ?? null) : 0,
+            'late' => is_array($row) ? RowValue::integer($row['late_minor'] ?? null) : 0,
+        ];
     }
 
     private function dollars(int $minor): string

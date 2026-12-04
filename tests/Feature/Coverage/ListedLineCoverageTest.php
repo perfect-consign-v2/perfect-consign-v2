@@ -641,7 +641,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $seen = 0;
         $statements = new FlexibleStatements(
-            static function (string $sql) use (&$seen): array {
+            static function (string $sql, array $params = []) use (&$seen): array {
                 if (str_contains($sql, 'first_name')) {
                     $seen++;
 
@@ -1164,7 +1164,7 @@ final class ListedLineCoverageTest extends TestCase
             $file = tempnam(sys_get_temp_dir(), 'pc2mail');
             self::assertNotFalse($file);
             putenv('PC2_MAIL_FILE=' . $file);
-            $statements = new FlexibleStatements(static function (string $sql): array {
+            $statements = new FlexibleStatements(static function (string $sql, array $params = []): array {
                 if (str_contains($sql, 'job_mail_sent')) {
                     return [];
                 }
@@ -1242,7 +1242,7 @@ final class ListedLineCoverageTest extends TestCase
     {
         $letters = $this->createStub(LetterMailbox::class);
         $letters->method('send')->willThrowException(new MailDeliveryFailed(550, 'rcpt'));
-        $statements = new FlexibleStatements(static function (string $sql): array {
+        $statements = new FlexibleStatements(static function (string $sql, array $params = []): array {
             if (str_contains($sql, 'vendor_letter_copies')) {
                 return [['vendor_id' => self::VENDOR, 'email' => 'ada@mall.test']];
             }
@@ -1331,7 +1331,7 @@ final class ListedLineCoverageTest extends TestCase
             ]];
         });
         $quoted = new FlexibleStatements(
-            static function (string $sql) use ($quote): array {
+            static function (string $sql, array $params = []) use ($quote): array {
                 if (str_contains($sql, 'FROM payout_runs')) {
                     return [['id' => MallDoor::RUN]];
                 }
@@ -1369,12 +1369,12 @@ final class ListedLineCoverageTest extends TestCase
 
     private function receipt(bool $open): RentReceipt
     {
-        $statements = new FlexibleStatements(static function (string $sql) use ($open): array {
+        $statements = new FlexibleStatements(static function (string $sql, array $params = []) use ($open): array {
             if (!$open) {
                 return [];
             }
-            if (str_contains($sql, 'late_minor')) {
-                return [['late_minor' => 0]];
+            if (str_contains($sql, 'vendor_rent_parts(')) {
+                return [['rent_minor' => $params[1] ?? 0, 'late_minor' => 0]];
             }
             if (str_contains($sql, 'open_minor')) {
                 return [['open_minor' => 500]];
@@ -1523,7 +1523,7 @@ final class ListedLineCoverageTest extends TestCase
 
     private function home(MallDoor $door): VendorHomeController
     {
-        $statements = new FlexibleStatements(static function (string $sql): array {
+        $statements = new FlexibleStatements(static function (string $sql, array $params = []): array {
             if (str_contains($sql, 'vendor_statement')) {
                 return [[
                     'role' => 'vendor_payable',
@@ -2037,7 +2037,7 @@ final class FlexibleStatements extends Statements
 
     public function bound(string $sql, array $params): array
     {
-        return ($this->bound)($sql);
+        return ($this->bound)($sql, $params);
     }
 
     public function transaction(callable $work): void
