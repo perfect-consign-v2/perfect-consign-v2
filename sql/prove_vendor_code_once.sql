@@ -2,7 +2,9 @@
 -- 1. The add-vendor form's offer (next_vendor_code) is the lowest whole number
 --    no vendor ever had; leading zeros count as the number; letter codes are
 --    never offered and do not block a number.
--- 2. A code in use is refused as before.
+-- 2. A code in use is refused as before, also when typed with other letter
+--    case (101a for 101A) or other leading zeros (01 or 2 for 1 or 002); a
+--    vendor may write their own code with other zeros or case.
 -- 3. A code a vendor gave up by renumbering, or that a deleted vendor had, is
 --    refused for anyone else; the vendor who had it may take it back.
 -- 4. A retired code (retire_vendor_code, as the move from PC1 does for the
@@ -47,6 +49,37 @@ BEGIN
             END IF;
     END;
 
+    -- The same code typed another way.
+    BEGIN
+        UPDATE vendors SET code = '01' WHERE id = second_id;
+        RAISE EXCEPTION 'a code in use was taken with a leading zero';
+    EXCEPTION
+        WHEN unique_violation THEN
+            IF SQLERRM <> 'That code is already used.' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM seed_vendor('01900000-0000-7000-8000-00000000c505', '2', 'Ed', 'Zeros');
+        RAISE EXCEPTION 'a code in use was taken without its leading zeros';
+    EXCEPTION
+        WHEN unique_violation THEN
+            IF SQLERRM <> 'That code is already used.' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM seed_vendor('01900000-0000-7000-8000-00000000c506', '101a', 'Fay', 'Case');
+        RAISE EXCEPTION 'a code in use was taken in other letter case';
+    EXCEPTION
+        WHEN unique_violation THEN
+            IF SQLERRM <> 'That code is already used.' THEN
+                RAISE;
+            END IF;
+    END;
+    UPDATE vendors SET code = '2' WHERE id = second_id;
+    UPDATE vendors SET code = '002' WHERE id = second_id;
+
     -- Given up by renumbering: kept for the vendor who had it, refused for others.
     UPDATE vendors SET code = '7' WHERE id = first_id;
     BEGIN
@@ -74,6 +107,15 @@ BEGIN
                 RAISE;
             END IF;
     END;
+    BEGIN
+        UPDATE vendors SET code = '101a' WHERE id = second_id;
+        RAISE EXCEPTION 'a deleted vendor''s code was used again in other letter case';
+    EXCEPTION
+        WHEN unique_violation THEN
+            IF SQLERRM <> 'Code 101a was used before. A code is never used twice; pick another.' THEN
+                RAISE;
+            END IF;
+    END;
 
     -- Retired codes.
     PERFORM retire_vendor_code('3', 'used in PC1');
@@ -91,6 +133,15 @@ BEGIN
     EXCEPTION
         WHEN unique_violation THEN
             IF SQLERRM <> 'Code 3 was used before. A code is never used twice; pick another.' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM seed_vendor('01900000-0000-7000-8000-00000000c507', '03', 'Gus', 'Retired');
+        RAISE EXCEPTION 'a retired code was given to a new vendor with a leading zero';
+    EXCEPTION
+        WHEN unique_violation THEN
+            IF SQLERRM <> 'Code 03 was used before. A code is never used twice; pick another.' THEN
                 RAISE;
             END IF;
     END;

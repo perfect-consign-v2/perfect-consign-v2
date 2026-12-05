@@ -9687,22 +9687,35 @@ $$;
 -- A vendor number belongs to one vendor forever. One in use now is refused as
 -- before; one another vendor had (since renumbered or deleted), or one the
 -- store retired, is refused too, so a number on an old tag, check or
--- statement never points at someone else.
+-- statement never points at someone else. Codes are the same code whatever
+-- the letter case (A7 and a7) and whatever leading zeros a number has (7, 07
+-- and 007), because staff type them either way and intake finds a vendor by
+-- the code typed; vendors_code_same_key holds this for codes in use.
 CREATE FUNCTION public.refuse_duplicate_vendor_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
     AS $$
+DECLARE
+    typed_key text := CASE WHEN NEW.code ~ '^[0-9]+$'
+        THEN COALESCE(NULLIF(ltrim(NEW.code, '0'), ''), '0')
+        ELSE lower(NEW.code) END;
 BEGIN
     IF EXISTS (
         SELECT 1 FROM public.vendors AS other
-        WHERE other.code = NEW.code AND other.id IS DISTINCT FROM NEW.id
+        WHERE other.id IS DISTINCT FROM NEW.id
+          AND (CASE WHEN other.code ~ '^[0-9]+$'
+                   THEN COALESCE(NULLIF(ltrim(other.code, '0'), ''), '0')
+                   ELSE lower(other.code) END) = typed_key
     ) THEN
         RAISE EXCEPTION 'That code is already used.'
             USING ERRCODE = '23505';
     END IF;
     IF EXISTS (
         SELECT 1 FROM public.vendor_codes_used AS used
-        WHERE used.code = NEW.code AND used.vendor_id IS DISTINCT FROM NEW.id
+        WHERE used.vendor_id IS DISTINCT FROM NEW.id
+          AND (CASE WHEN used.code ~ '^[0-9]+$'
+                   THEN COALESCE(NULLIF(ltrim(used.code, '0'), ''), '0')
+                   ELSE lower(used.code) END) = typed_key
     ) THEN
         RAISE EXCEPTION 'Code % was used before. A code is never used twice; pick another.', NEW.code
             USING ERRCODE = '23505';
@@ -17784,6 +17797,8 @@ CREATE INDEX audit_events_listed_idx ON public.audit_events USING btree (at DESC
 CREATE INDEX bad_debt_events_vendor_idx ON public.bad_debt_events USING btree (vendor_id, recorded_at);
 
 CREATE UNIQUE INDEX brands_name_key ON public.brands USING btree (lower(name));
+
+CREATE UNIQUE INDEX vendors_code_same_key ON public.vendors USING btree ((CASE WHEN (code ~ '^[0-9]+$'::text) THEN COALESCE(NULLIF(ltrim(code, '0'::text), ''::text), '0'::text) ELSE lower(code) END));
 
 CREATE UNIQUE INDEX categories_name_key ON public.categories USING btree (lower(name));
 
