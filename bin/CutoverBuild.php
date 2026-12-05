@@ -120,7 +120,11 @@ final class CutoverBuild
         $days->on($this->plan->cutDay, 'lists from PC1', fn () => $this->lists($desk));
         $days->on($this->plan->cutDay, 'vendors and customers from PC1', fn () => $this->people($days, $desk));
         $days->on($this->plan->cutDay, 'booths and stays from PC1', fn () => $this->boothsAndStays($days, $desk));
-        $days->on($this->plan->cutDay, 'items on hand at the cut', fn () => $this->itemsAtCut($days, $desk));
+        // The items on hand at the cut go on the floor on the first day after
+        // it: a stay already running starts in PC2 that day, and PC2 lets a
+        // piece be a booth piece only while its vendor has a stay that day.
+        $after = $this->cutEnd->setTimezone(new DateTimeZone($this->zone))->format('Y-m-d');
+        $days->on($after, 'items on hand at the cut', fn () => $this->itemsAtCut($days, $desk, $after));
         $days->on($this->plan->cutDay, 'opening balances at the cut', fn () => $this->opening($desk));
         $days->on($this->plan->cutDay, 'vendors PC1 marks inactive', fn () => $this->inactive($desk));
     }
@@ -617,9 +621,11 @@ final class CutoverBuild
 
     /**
      * Each item on hand at the close of the cut day, at the quantity it had
-     * then: what PC1 has now, plus what has sold since the cut.
+     * then: what PC1 has now, plus what has sold since the cut. A piece is a
+     * booth piece when its vendor's stay runs on $after, the first day after
+     * the cut (stays already running start in PC2 that day).
      */
-    private function itemsAtCut(CutoverDays $days, CutoverDesk $desk): void
+    private function itemsAtCut(CutoverDays $days, CutoverDesk $desk, string $after): void
     {
         $since = CutoverItems::soldSince($this->copy, $this->cutEnd);
         $maker = new CutoverItems($desk, $this, $this->report);
@@ -634,7 +640,7 @@ final class CutoverBuild
             if ($quantity < 1) {
                 continue;
             }
-            $pending[$id] = $maker->values($item, $quantity, $this->plan->storeConsignor, $this->plan->cutDay);
+            $pending[$id] = $maker->values($item, $quantity, $this->plan->storeConsignor, $after);
         }
         foreach (array_combine(array_keys($pending), $maker->insertMany(array_values($pending))) as $id => $made) {
             $this->items[$id] = $made;

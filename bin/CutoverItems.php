@@ -8,7 +8,8 @@ use PerfectConsign\Shared\Scalar\RowValue;
  * PC1 items in PC2. An item is a booth piece when its vendor has a stay on
  * the day it comes in and it has no expiry date, a consigned piece otherwise,
  * and store stock when it belongs to the store itself (PC1 vendor 0). Its
- * store take is kept on the item only where it differs from its vendor's.
+ * store take is kept on the item only where it differs from its vendor's,
+ * and its brand, color, category, size, condition and department by name.
  */
 final class CutoverItems
 {
@@ -52,21 +53,35 @@ final class CutoverItems
     }
 
     /**
-     * What PC1 has on hand now. A piece picked up after the cut was still on
-     * hand at the cut; its pick-up is a November event.
+     * What PC1 has on hand now, counting a piece picked up at or after $since
+     * as still there (its pick-up is an event the load replays, or comes after
+     * the load). PC1 keeps a picked-up piece's count, and marks the moment it
+     * went home only by its last change; a picked-up piece with no count or
+     * no moment stops the load rather than being guessed.
      *
      * @param array<string, mixed> $item
      */
-    public static function onHandNow(array $item, DateTimeImmutable $cutEnd): int
+    public static function onHandNow(array $item, DateTimeImmutable $since): int
     {
         $status = $item['status'] ?? null;
-        $quantity = CutoverRow::integer($item, 'quantity', 'a PC1 item');
+        $what = 'PC1 item ' . (CutoverRow::optionalText($item, 'sku') ?? '?');
+        $quantity = CutoverRow::integer($item, 'quantity', $what);
+        if ($status === 'picked_up') {
+            $went = CutoverRow::moment($item, 'updated_at') ?? throw new RuntimeException($what . ' was picked up, but PC1 does not say when');
+            if ($went < $since) {
+                return 0;
+            }
+            if ($quantity < 1) {
+                throw new RuntimeException($what . ' was picked up with no count left in PC1, so how many went home is not known');
+            }
+
+            return $quantity;
+        }
 
         return match ($status) {
             'available' => $quantity,
             'sold' => 0,
-            'picked_up' => (CutoverRow::moment($item, 'updated_at') ?? $cutEnd) >= $cutEnd ? max($quantity, 1) : 0,
-            default => throw new RuntimeException('PC1 item ' . (CutoverRow::optionalText($item, 'sku') ?? '?') . ' has a status PC2 does not know: ' . (is_string($status) ? $status : '?')),
+            default => throw new RuntimeException($what . ' has a status PC2 does not know: ' . (is_string($status) ? $status : '?')),
         };
     }
 
@@ -93,8 +108,8 @@ final class CutoverItems
         foreach (array_chunk($values, 250) as $chunk) {
             $rows = $this->desk->statements->bound(
                 'INSERT INTO items (code, vendor_id, description, price_minor, barcode, commission_bps, intake_on, expires_on,
-                                    quantity, placement, cost_minor, tax_exempt, brand_id, color_id, category_id, size_id, condition_id)
-                 VALUES ' . implode(', ', array_fill(0, count($chunk), '(?, ?::uuid, ?, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?::boolean, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid)')) . '
+                                    quantity, placement, cost_minor, tax_exempt, brand_id, color_id, category_id, size_id, condition_id, department_id)
+                 VALUES ' . implode(', ', array_fill(0, count($chunk), '(?, ?::uuid, ?, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?::boolean, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid)')) . '
                  RETURNING id::text AS id, lower(code) AS code',
                 array_merge(...$chunk)
             );
@@ -171,6 +186,7 @@ final class CutoverItems
                 $this->named('categories', $item, 'category_id', 'category_text', 'categories', 'category_id', 'category_name'),
                 $this->build->itemList($this->desk, 'sizes', CutoverRow::optionalText($item, 'size')),
                 $this->build->itemList($this->desk, 'conditions', CutoverRow::optionalText($item, 'condition')),
+                $this->department($item, $what),
             ];
     }
 
@@ -188,6 +204,23 @@ final class CutoverItems
         }
 
         return $this->build->itemList($this->desk, $list, CutoverRow::optionalText($item, $textColumn));
+    }
+
+    /**
+     * PC1 keeps a department as text on the item, or as a row of its own
+     * departments list. The store this load was written for has no such list,
+     * so a department named only by its list stops the load rather than being
+     * dropped.
+     *
+     * @param array<string, mixed> $item
+     */
+    private function department(array $item, string $what): ?string
+    {
+        if (CutoverRow::optionalText($item, 'department_id') !== null) {
+            throw new RuntimeException($what . ' names a department from PC1\'s department list, which the move does not read');
+        }
+
+        return $this->build->itemList($this->desk, 'departments', CutoverRow::optionalText($item, 'department_text'));
     }
 
     private function hasStay(string $vendor, string $day): bool

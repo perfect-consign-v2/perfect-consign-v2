@@ -81,6 +81,7 @@ final class CutoverReplay
 
     public function replay(CutoverDays $days, CutoverDesk $desk): void
     {
+        $this->noteLineMoves();
         $events = $this->events();
         $count = count($events);
         for ($at = 0; $at < $count; $at++) {
@@ -117,6 +118,70 @@ final class CutoverReplay
                 };
                 $this->keys->flush($days);
             });
+        }
+    }
+
+    /**
+     * The missed sale's key is the PC1 sale line's own id, so every rebuild
+     * posts the same missed sale under the same key (a random one would make
+     * each rebuild's books differ).
+     */
+    public static function missedToken(string $pc1Line): string
+    {
+        $token = str_replace('-', '', strtolower($pc1Line));
+        if (preg_match('/^[0-9a-f]{32}$/', $token) !== 1) {
+            throw new RuntimeException('PC1 sale line ' . $pc1Line . ' does not have an id the missed sale can be keyed by');
+        }
+
+        return $token;
+    }
+
+    /**
+     * Money PC1 gave back on or after the cut, which the load does not replay
+     * yet: a return, or a sale refunded whole. Either one also puts pieces
+     * back on PC1's shelf, so the counts at the cut would be wrong too. The
+     * load stops and names it rather than leaving it out.
+     */
+    public static function refuseGiveBacks(CutoverSnapshot $copy, DateTimeImmutable $from, string $zone): void
+    {
+        foreach ($copy->rows('sale_returns') as $return) {
+            $at = CutoverRow::moment($return, 'created_at') ?? throw new RuntimeException('a PC1 return has no date');
+            if ($at >= $from) {
+                $number = CutoverRow::optionalText($return, 'return_number') ?? CutoverRow::text($return, 'sale_return_id', 'a PC1 return');
+                throw new RuntimeException('PC1 return ' . $number . ' on ' . CutoverRow::day($at, $zone) . ' is on or after the cut; the move does not replay returns yet, so it stops here rather than leave the return out');
+            }
+        }
+        foreach ($copy->rows('sales') as $sale) {
+            if (($sale['status'] ?? null) !== 'refunded') {
+                continue;
+            }
+            $at = CutoverRow::moment($sale, 'updated_at') ?? throw new RuntimeException('a PC1 refunded sale has no date');
+            if ($at >= $from) {
+                throw new RuntimeException('PC1 sale ' . CutoverRow::text($sale, 'sale_number', 'a PC1 sale') . ' was refunded on ' . CutoverRow::day($at, $zone) . ', on or after the cut; the move does not replay refunds yet, so it stops here rather than leave the refund out');
+            }
+        }
+    }
+
+    /**
+     * PC1 can move a sold line to another vendor afterwards, and moves the
+     * piece with it. The copy holds only where the piece ended up, so in PC2
+     * the piece is that vendor's from the start; the month's balances come out
+     * the same. Each move in the replayed days is named in the load report.
+     */
+    private function noteLineMoves(): void
+    {
+        $vendors = $this->copy->byKey('consignors', 'consignor_id');
+        foreach ($this->copy->rows('activity_log', true) as $entry) {
+            if (($entry['action'] ?? null) !== 'sale.line_reassign_consignor') {
+                continue;
+            }
+            $at = CutoverRow::moment($entry, 'created_at');
+            $said = $entry['payload'] ?? null;
+            if ($at === null || $at < $this->from || $at >= $this->until || !is_array($said)) {
+                continue;
+            }
+            $code = static fn (mixed $id): string => is_string($id) && isset($vendors[$id]) ? (CutoverRow::optionalText($vendors[$id], 'custom_id') ?? '?') : '?';
+            $this->report->note('Sale line moves', 'On ' . CutoverRow::day($at, $this->zone) . ' PC1 moved a sold line from vendor ' . $code($said['from_consignor_id'] ?? null) . ' to vendor ' . $code($said['to_consignor_id'] ?? null) . '; PC2 has the piece under vendor ' . $code($said['to_consignor_id'] ?? null) . ' from the start, so the month comes out the same.');
         }
     }
 
@@ -289,7 +354,9 @@ final class CutoverReplay
             foreach ($this->soldUnits[$id] ?? [] as [$at, $units]) {
                 $sold += $at >= $added ? $units : 0;
             }
-            $quantity = CutoverItems::onHandNow($item, $this->until) + $sold;
+            // On hand when it came in: what PC1 has now, plus what has sold
+            // since, plus a pick-up after it came in (replayed on its own day).
+            $quantity = CutoverItems::onHandNow($item, $added) + $sold;
             if ($quantity < 1) {
                 $this->report->count('Items not on hand', 'PC1 items added after the cut that had nothing on hand when added');
                 continue;
@@ -572,13 +639,15 @@ final class CutoverReplay
             $item = $this->build->items[CutoverRow::text($line, 'item_id', 'PC1 sale ' . $number)] ?? throw new RuntimeException('PC1 sale ' . $number . ' names an item not on hand');
             $code = $desk->statements->bound('SELECT code FROM items WHERE id = ?::uuid', [$item]);
             $missed = new \PerfectConsign\Feature\Book\MissedSale($desk->postings, $desk->statements, $desk->journalAudit, new \PerfectConsign\Bootstrap\Actor($desk->session));
-            $missed->record(
+            $pc1Line = CutoverRow::text($line, 'sale_item_id', 'PC1 sale ' . $number);
+            $journal = $missed->record(
                 RowValue::string($code[0]['code'] ?? null),
                 CutoverRow::cents($line, 'unit_price', 'PC1 sale ' . $number) * CutoverRow::integer($line, 'quantity', 'PC1 sale ' . $number) - CutoverRow::cents($line, 'discount_amount', 'PC1 sale ' . $number),
                 $day,
                 'PC1 sale ' . $number . ': missed at register',
-                bin2hex(random_bytes(16)),
+                self::missedToken($pc1Line),
             );
+            $this->keys->add('sale_items', $pc1Line, 'journals', $journal);
         }
     }
 

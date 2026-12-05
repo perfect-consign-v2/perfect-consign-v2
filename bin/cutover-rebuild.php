@@ -62,6 +62,9 @@ try {
     );
     $keys = new CutoverKeys();
     $build = new CutoverBuild($pdo, $copy, $plan, $keys, $report);
+    // Checked before the store is wiped, so a copy the load cannot carry
+    // leaves the store as it was.
+    CutoverReplay::refuseGiveBacks($copy, $build->cutEnd(), $build->zone());
     $schema = $build->store($root . DIRECTORY_SEPARATOR . 'sql');
     fwrite(STDOUT, 'store ' . $plan->slug . ' made (' . $schema . ")\n");
     $days = new CutoverDays($pdo, $schema);
