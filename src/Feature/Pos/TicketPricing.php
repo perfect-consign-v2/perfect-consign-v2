@@ -140,8 +140,9 @@ final class TicketPricing
             'item_id' => RowValue::string($row['item_id'] ?? null),
             'code' => RowValue::string($row['code'] ?? null),
             'description' => RowValue::string($row['description'] ?? null),
-            'vendor' => RowValue::string($row['vendor_name'] ?? null),
-            'vendor_id' => RowValue::string($row['vendor_id'] ?? null),
+            // A store piece has no vendor.
+            'vendor' => RowValue::optionalString($row['vendor_name'] ?? null) ?? '',
+            'vendor_id' => RowValue::optionalString($row['vendor_id'] ?? null) ?? '',
             'placement' => is_string($row['placement'] ?? null) ? $row['placement'] : 'consigned',
             'cost' => isset($row['cost_minor']) ? RowValue::integer($row['cost_minor']) : 0,
             'price' => RowValue::integer($row['price_minor'] ?? null),

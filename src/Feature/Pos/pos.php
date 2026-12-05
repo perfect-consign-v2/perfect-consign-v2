@@ -197,7 +197,7 @@ require $templateDirectory . '/Feature/Pos/register-nav.php';
                                     <td class="register-item">
                                         <p><?= View::text($line['description']) ?></p>
                                         <p class="ticket-meta"><?= View::text($line['code']) ?></p>
-                                        <p class="ticket-meta"><?= View::text($line['vendor']) ?></p>
+                                        <p class="ticket-meta"><?= View::text($line['vendor'] !== '' ? $line['vendor'] : 'Store stock') ?></p>
                                         <?php if (!empty($line['tax_exempt'])): ?>
                                             <p class="ticket-meta">Tax exempt</p>
                                         <?php endif; ?>

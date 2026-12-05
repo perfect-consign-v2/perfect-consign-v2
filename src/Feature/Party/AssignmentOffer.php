@@ -36,6 +36,11 @@ final class AssignmentOffer
             return $asking;
         }
 
+        // $0 is a rent-free stay (for example, someone who works in the store for the booth).
+        if (preg_match('/^\s*\$?\s*0+(?:\.0{1,2})?\s*$/', $typed) === 1) {
+            return 0;
+        }
+
         return Money::parseMinor($typed);
     }
 

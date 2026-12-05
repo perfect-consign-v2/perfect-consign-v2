@@ -58,7 +58,8 @@ final class BoothBooking
 
     /**
      * Takes the first rent the database quotes, in one way of paying, and
-     * creates the stay. Returns the journal that took the money.
+     * creates the stay. Returns the journal that took the money, or the stay
+     * itself when it is rent-free.
      *
      * @param array{booth: string, vendor: string, starts_on: string, ends_on: string, rent: ?int} $stay
      * @param array{way: string, check: string, session: string} $payment
@@ -68,6 +69,9 @@ final class BoothBooking
         $due = $this->due($stay['booth'], $stay['starts_on'], $stay['ends_on'], $stay['rent'], $today);
         if ($due === null) {
             throw new DatabaseRefusal('Set the rent for this booth first.');
+        }
+        if ($due['due'] === 0) {
+            return $this->free($stay, $today);
         }
         [$cash, $card, $checks] = $this->tenders($payment, $due['due']);
 
@@ -160,6 +164,23 @@ final class BoothBooking
             $payment['way'] === 'card' ? $amount : 0,
             $payment['way'] === 'check' ? $amount : 0,
         ];
+    }
+
+    /**
+     * A rent-free stay ($0 rent) takes no money: no register, no tender, no
+     * journal. The database makes the stay and answers it.
+     *
+     * @param array{booth: string, vendor: string, starts_on: string, ends_on: string, rent: ?int} $stay
+     */
+    private function free(array $stay, string $today): string
+    {
+        return $this->postings->perform(
+            'assign_booth(?::uuid, ?::uuid, ?::date, ?::date, ?, 0, 0, 0, ?::date)',
+            [$stay['booth'], $stay['vendor'], $stay['starts_on'], $stay['ends_on'] === '' ? null : $stay['ends_on'], $stay['rent'], $today],
+            function (string $stayId): void {
+                $this->audit->record('assignment.create', 'assignment', $stayId);
+            },
+        );
     }
 
     private function stayOf(string $journalId): string

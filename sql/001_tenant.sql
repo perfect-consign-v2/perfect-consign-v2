@@ -2922,10 +2922,16 @@ BEGIN
         ELSIF tax_exempt OR waiver THEN
             expected_tax := 0;
         ELSE
-            expected_tax := public.tax_minor(
-                NEW.price_minor * NEW.quantity - NEW.discount_minor - NEW.store_discount_minor,
-                tax_bps
-            );
+            -- The line's share of the tax on the whole sale (tax_split).
+            SELECT quote.tax_minor INTO expected_tax
+            FROM public.ticket_quote(public.sale_ticket(NEW.journal_id)) AS quote
+            WHERE quote.item_id = NEW.item_id;
+            IF NOT FOUND THEN
+                expected_tax := public.tax_minor(
+                    NEW.price_minor * NEW.quantity - NEW.discount_minor - NEW.store_discount_minor,
+                    tax_bps
+                );
+            END IF;
         END IF;
 
         IF NEW.commission_minor IS DISTINCT FROM expected_commission THEN
@@ -3316,6 +3322,21 @@ BEGIN
       AND role.role = 'vendor_payable'
       AND line.subledger_type = 'vendor'
       AND line.subledger_ref = NEW.source_reference;
+
+    -- A payout pays the sales period that just closed: what the vendor was
+    -- owed at the end of the run's window, never more than they are owed now.
+    SELECT LEAST(open_payable, COALESCE(sum(line.credit_minor - line.debit_minor), 0)) INTO open_payable
+    FROM public.journal_lines AS line
+    JOIN public.journals AS posted ON posted.id = line.journal_id
+    JOIN public.chart_roles AS role ON role.account_id = line.account_id
+    WHERE line.journal_id <> NEW.id
+      AND role.role = 'vendor_payable'
+      AND line.subledger_type = 'vendor'
+      AND line.subledger_ref = NEW.source_reference
+      AND posted.posting_date <= COALESCE((
+          SELECT run.sales_to FROM public.payout_runs AS run
+          WHERE run.id::text = split_part(NEW.posting_key, ':', 2)
+      ), 'infinity'::date);
 
     SELECT COALESCE(sum(open_minor), 0) INTO open_rent
     FROM (
@@ -4282,7 +4303,7 @@ BEGIN
     IF rate IS NULL THEN
         SELECT asking.amount_minor INTO rate FROM public.booth_rent_rates AS asking WHERE asking.booth_id = target_booth;
     END IF;
-    IF rate IS NULL OR rate < 1 THEN
+    IF rate IS NULL OR rate < 0 THEN
         RAISE EXCEPTION 'Set the rent for this booth first.'
             USING ERRCODE = '23514';
     END IF;
@@ -4297,6 +4318,10 @@ BEGIN
     IF total <> due THEN
         RAISE EXCEPTION 'Take % to assign this booth.', public.money_text(due)
             USING ERRCODE = '23514';
+    END IF;
+    -- A rent-free stay (rent $0) takes nothing and posts nothing.
+    IF due = 0 THEN
+        RETURN stay;
     END IF;
     IF first_period <= earliest THEN
         PERFORM public.post_rent_charge(stay, first_period, today);
@@ -4475,7 +4500,7 @@ BEGIN
     IF rate IS NULL THEN
         SELECT asking.amount_minor INTO rate FROM public.booth_rent_rates AS asking WHERE asking.booth_id = target_booth;
     END IF;
-    IF rate IS NULL OR rate < 1 THEN
+    IF rate IS NULL OR rate < 0 THEN
         RAISE EXCEPTION 'Set the rent for this booth first.'
             USING ERRCODE = '23514';
     END IF;
@@ -5304,8 +5329,8 @@ END;
 $$;
 
 -- Lines a person typed (Fix a mistake, Opening amounts) as posting lines: each
--- names a chart account, a side and an amount in cents, and may name a vendor
--- or a booth stay. The chart decides each account's role; which roles a kind
+-- names a chart account, a side and an amount in cents, and may name a vendor,
+-- a booth stay, or a gift certificate, gift card or store credit number. The chart decides each account's role; which roles a kind
 -- may touch is still checked by chart_source_rules and the kind's own assert.
 CREATE FUNCTION public.entered_lines(entered jsonb) RETURNS jsonb
     LANGUAGE plpgsql STABLE
@@ -5346,8 +5371,9 @@ BEGIN
         amount := (line->>'amount')::bigint;
         kind := nullif(line->>'subledger_type', '');
         ref := nullif(line->>'subledger_ref', '');
-        IF (kind IS NULL) <> (ref IS NULL) OR (kind IS NOT NULL AND kind NOT IN ('vendor', 'assignment')) THEN
-            RAISE EXCEPTION 'a subledger is a vendor or a booth stay'
+        IF (kind IS NULL) <> (ref IS NULL)
+           OR (kind IS NOT NULL AND kind NOT IN ('vendor', 'assignment', 'gift_certificate', 'gift_card', 'store_credit')) THEN
+            RAISE EXCEPTION 'a subledger is a vendor, a booth stay, or a gift certificate, gift card or store credit number'
                 USING ERRCODE = '22023';
         END IF;
         built := built || public.posting_line(
@@ -7262,7 +7288,7 @@ CREATE VIEW public.payout_missing_rent AS
      JOIN public.booth_assignments assignment ON (((public.pack_vendor_id() IS NULL) OR (assignment.vendor_id = public.pack_vendor_id()))))
      JOIN LATERAL generate_series((public.rent_period_start(assignment.starts_on))::timestamp without time zone, (public.rent_period_start(LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date)))::timestamp without time zone, '1 mon'::interval) series(period_start) ON ((assignment.starts_on <= LEAST(COALESCE(assignment.ends_on, run.posting_date), run.posting_date))))
   WHERE (( SELECT mall.booth_rentals_enabled
-           FROM public.mall) AND (assignment.cancelled_on IS NULL) AND public.assignment_rated(assignment.id, (series.period_start)::date) AND (public.live_journal(((('rent-charge:'::text || (assignment.id)::text) || ':'::text) || public.rent_charge_suffix((series.period_start)::date))) IS NULL));
+           FROM public.mall) AND (assignment.cancelled_on IS NULL) AND public.assignment_rated(assignment.id, (series.period_start)::date) AND (public.rent_quote(assignment.id, (series.period_start)::date) > 0) AND (public.live_journal(((('rent-charge:'::text || (assignment.id)::text) || ':'::text) || public.rent_charge_suffix((series.period_start)::date))) IS NULL));
 
 CREATE TABLE public.payout_run_journals (
     run_id uuid NOT NULL,
@@ -7375,7 +7401,8 @@ CREATE VIEW public.payout_pack AS
          SELECT params.run_id,
             params.vendor_id,
             COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE (journal.posting_date < params.sales_from)), (0)::numeric) AS brought_forward_minor,
-            COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE (journal.posting_date >= params.sales_from)), (0)::numeric) AS movement_minor,
+            COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to))), (0)::numeric) AS movement_minor,
+            COALESCE(sum((line.credit_minor - line.debit_minor)) FILTER (WHERE (journal.posting_date >= params.sales_from)), (0)::numeric) AS movement_to_date_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'item_return'::text) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS return_minor,
             COALESCE(sum((line.debit_minor - line.credit_minor)) FILTER (WHERE ((journal.source_type = 'sale'::text) AND journal.is_reversal AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS void_minor,
             COALESCE(sum(line.debit_minor) FILTER (WHERE ((journal.source_type = 'sale'::text) AND (NOT journal.is_reversal) AND ((journal.posting_date >= params.sales_from) AND (journal.posting_date <= params.sales_to)))), (0)::numeric) AS draw_minor,
@@ -7464,7 +7491,7 @@ CREATE VIEW public.payout_pack AS
             COALESCE(pay.check_paid_minor, (0)::numeric) AS check_paid_minor,
             COALESCE(pay.settlement_applied_minor, (0)::numeric) AS settlement_applied_minor,
             COALESCE(pay.brought_forward_minor, (0)::numeric) AS brought_forward_minor,
-            (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)) AS carried_payable_minor,
+            (LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) - COALESCE(claw.applied_minor, LEAST(GREATEST(LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))), (0)::numeric), COALESCE(claw.open_minor, (0)::numeric)))) AS carried_payable_minor,
             ((COALESCE(rent_posted.before_minor, (0)::numeric) + COALESCE(missing.before_minor, (0)::numeric)) + COALESCE(own_rent.before_minor, (0)::numeric)) AS rent_brought_forward_minor,
             ((COALESCE(rent_posted.month_minor, (0)::numeric) + COALESCE(missing.month_minor, (0)::numeric)) + COALESCE(own_rent.month_minor, (0)::numeric)) AS rent_minor,
             COALESCE(rent_posted.paid_minor, (0)::numeric) AS rent_paid_since_minor,
@@ -7476,6 +7503,13 @@ CREATE VIEW public.payout_pack AS
              LEFT JOIN rent_posted ON (((rent_posted.run_id = params.run_id) AND (rent_posted.vendor_id = params.vendor_id))))
              LEFT JOIN missing ON (((missing.run_id = params.run_id) AND (missing.vendor_id = params.vendor_id))))
              LEFT JOIN own_rent ON (((own_rent.run_id = params.run_id) AND (own_rent.vendor_id = params.vendor_id))))
+             LEFT JOIN LATERAL ( SELECT ( SELECT sum(claw_line.debit_minor) AS sum
+                           FROM ((public.payout_run_journals claw_link
+                             JOIN public.journal_lines claw_line ON ((claw_line.journal_id = claw_link.journal_id)))
+                             JOIN public.chart_roles claw_role ON (((claw_role.account_id = claw_line.account_id) AND (claw_role.role = 'vendor_payable'::text))))
+                          WHERE ((claw_link.run_id = params.run_id) AND (claw_link.role = 'clawback_apply'::text) AND (claw_line.subledger_ref = (params.vendor_id)::text))) AS applied_minor,
+                    ( SELECT open.clawback_minor
+                           FROM public.vendor_balances(params.vendor_id) open(rent_minor, clawback_minor, payable_minor, deposit_minor)) AS open_minor) claw ON (true)
         )
  SELECT figures.run_id,
     figures.vendor_id,
@@ -7621,6 +7655,39 @@ BEGIN
 END;
 $$;
 
+
+-- A gift certificate, gift card or store credit the store sold before it used
+-- PC2, recorded by its number so the opening can carry what is still on it.
+-- Only while the book is empty (the same rule as post_opening); a number the
+-- store already has is refused.
+CREATE FUNCTION public.open_stored_value(wanted_kind text, typed_number text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    held uuid;
+    issued text := btrim(COALESCE(typed_number, ''));
+BEGIN
+    IF wanted_kind IS NULL OR wanted_kind NOT IN ('gift_certificate', 'gift_card', 'store_credit') THEN
+        RAISE EXCEPTION 'choose a gift certificate, gift card or store credit'
+            USING ERRCODE = '22023';
+    END IF;
+    IF NOT public.opening_allowed() THEN
+        RAISE EXCEPTION 'an opening is available only while the book has no other journal'
+            USING ERRCODE = '23514';
+    END IF;
+    IF issued = '' OR char_length(issued) > 40 THEN
+        RAISE EXCEPTION 'Enter the number.'
+            USING ERRCODE = '22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.stored_values AS other WHERE other.kind = wanted_kind AND lower(other.number) = lower(issued)) THEN
+        RAISE EXCEPTION 'That certificate number is already used.'
+            USING ERRCODE = 'P1003';
+    END IF;
+    INSERT INTO public.stored_values (kind, number) VALUES (wanted_kind, issued) RETURNING id INTO held;
+    RETURN held;
+END;
+$$;
 
 CREATE FUNCTION public.open_period(target_book uuid, on_date date) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
@@ -7995,12 +8062,25 @@ BEGIN
     IF amount IS NULL OR amount <= 0 THEN
         RETURN NULL;
     END IF;
-    SELECT payout.status, payout.tender INTO run FROM public.payout_runs AS payout WHERE payout.id = target_run;
+    SELECT payout.status, payout.tender, payout.sales_to INTO run FROM public.payout_runs AS payout WHERE payout.id = target_run;
     IF NOT FOUND OR run.status <> 'settled' THEN
         RAISE EXCEPTION 'a check is written only while the run is settled'
             USING ERRCODE = '23514';
     END IF;
-    IF public.vendor_open_payable(target_vendor) <> amount THEN
+    -- The check pays the sales period that just closed: what the vendor was
+    -- owed at the end of the run's window, after this run's own journals (rent
+    -- settlement, clawback), and never more than they are owed now.
+    IF amount <> LEAST(public.vendor_open_payable(target_vendor), (
+        SELECT COALESCE(sum(line.credit_minor - line.debit_minor), 0)
+        FROM public.journal_lines AS line
+        JOIN public.journals AS posted ON posted.id = line.journal_id
+        JOIN public.chart_roles AS role ON role.account_id = line.account_id
+        WHERE role.role = 'vendor_payable'
+          AND line.subledger_type = 'vendor'
+          AND line.subledger_ref = target_vendor::text
+          AND (posted.posting_date <= run.sales_to
+               OR posted.id IN (SELECT link.journal_id FROM public.payout_run_journals AS link WHERE link.run_id = target_run))
+    )) THEN
         RAISE EXCEPTION 'the open payable changed after review'
             USING ERRCODE = '23514';
     END IF;
@@ -10022,6 +10102,17 @@ BEGIN
         USING ERRCODE = '23514';
 END;
 $$;
+
+CREATE FUNCTION public.reject_cutover_key_rewrite() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'a cutover source key cannot be changed'
+        USING ERRCODE = '25006';
+END;
+$$;
+
 
 -- Booth deposits are a store switch. Turning it off is refused while a deposit is held.
 CREATE FUNCTION public.reject_deposit_switch_off() RETURNS trigger
@@ -12985,7 +13076,18 @@ BEGIN
     IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
         tax_expected := 0;
     ELSE
-        tax_expected := public.tax_minor(net, mall_tax);
+        -- The snap's share of the tax on its whole ticket (tax_split).
+        SELECT (public.tax_split(
+                    array_agg(
+                        CASE WHEN sibling.tax_waiver_reason IS NOT NULL OR COALESCE(public.item_tax_exempt(sibling.item_id), false) THEN 0
+                             ELSE sibling.price_minor * sibling.quantity - sibling.discount_minor - sibling.store_discount_minor END
+                        ORDER BY sibling.line_no, sibling.id),
+                    mall_tax
+                ))[array_position(array_agg(sibling.id ORDER BY sibling.line_no, sibling.id), snap.id)]
+        INTO tax_expected
+        FROM public.register_snaps AS sibling
+        WHERE sibling.ticket_id IS NOT DISTINCT FROM snap.ticket_id
+          AND (sibling.id = snap.id OR (snap.ticket_id IS NOT NULL AND sibling.status <> 'refused'));
     END IF;
 
     IF snap.tax_minor IS DISTINCT FROM tax_expected THEN
@@ -13142,6 +13244,55 @@ CREATE FUNCTION public.tax_minor(net bigint, tax_bps bigint) RETURNS bigint
     END;
 $$;
 
+-- Sales tax on a whole sale, split over its lines (owner 2026-12-04: tax on
+-- the sale total). The tax is worked out once on the sale's taxable total and
+-- rounded once, half up; each line gets its share, and the cents left over go
+-- to the lines with the largest remainders (then the earlier line), so the
+-- lines always add up to the sale's tax. A line that is not taxed has base 0.
+CREATE FUNCTION public.tax_split(bases bigint[], tax_bps bigint) RETURNS bigint[]
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    total_base bigint := 0;
+    total_tax bigint;
+    shares bigint[] := '{}';
+    left_over bigint;
+    place integer;
+    lines integer := COALESCE(array_length(bases, 1), 0);
+BEGIN
+    IF lines = 0 THEN
+        RETURN shares;
+    END IF;
+    FOR place IN 1..lines LOOP
+        IF bases[place] IS NULL OR bases[place] < 0 THEN
+            RAISE EXCEPTION 'a taxable amount cannot be below zero'
+                USING ERRCODE = '22023';
+        END IF;
+        total_base := total_base + bases[place];
+    END LOOP;
+    IF total_base = 0 OR COALESCE(tax_bps, 0) = 0 THEN
+        RETURN array_fill(0::bigint, ARRAY[lines]);
+    END IF;
+    total_tax := (total_base * tax_bps + 50000) / 100000;
+    left_over := total_tax;
+    FOR place IN 1..lines LOOP
+        shares := shares || ((bases[place] * total_tax) / total_base);
+        left_over := left_over - shares[place];
+    END LOOP;
+    FOR place IN
+        SELECT member.place
+        FROM unnest(bases) WITH ORDINALITY AS member(base, place)
+        WHERE member.base > 0
+        ORDER BY (member.base * total_tax) % total_base DESC, member.place
+        LIMIT left_over
+    LOOP
+        shares[place] := shares[place] + 1;
+    END LOOP;
+    RETURN shares;
+END;
+$$;
+
 -- The tender lines of money handed over at the desk.
 CREATE FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) RETURNS jsonb
     LANGUAGE plpgsql STABLE
@@ -13211,11 +13362,20 @@ CREATE FUNCTION public.ticket_quote(target_ticket uuid) RETURNS TABLE(line_no in
         CROSS JOIN today
         WHERE ticket.id = target_ticket
     )
+    , based AS (
+        SELECT priced.*,
+               CASE WHEN exempt OR waived THEN 0 ELSE extended - taken - kept END AS taxable,
+               row_number() OVER (ORDER BY number) AS place
+        FROM priced
+    ),
+    split AS (
+        SELECT public.tax_split(array_agg(taxable ORDER BY number), max(rate)) AS taxes FROM based
+    )
     SELECT number, piece, unit, units, take_bps, taken, kept,
            public.half_up(extended - taken, take_bps),
-           CASE WHEN exempt OR waived THEN 0 ELSE ((extended - taken - kept) * rate + 50000) / 100000 END,
+           (SELECT split.taxes[based.place] FROM split),
            exempt
-    FROM priced
+    FROM based
     ORDER BY number
 $$;
 
@@ -14282,7 +14442,7 @@ CREATE VIEW public.active_sellers AS
 CREATE TABLE public.assignment_rent (
     assignment_id uuid NOT NULL,
     amount_minor bigint NOT NULL,
-    CONSTRAINT assignment_rent_amount_chk CHECK ((amount_minor > 0))
+    CONSTRAINT assignment_rent_amount_chk CHECK ((amount_minor >= 0))
 );
 
 CREATE TABLE public.assignment_rent_rates (
@@ -14291,7 +14451,7 @@ CREATE TABLE public.assignment_rent_rates (
     starts_on date NOT NULL,
     amount_minor bigint NOT NULL,
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
-    CONSTRAINT assignment_rent_rates_amount_chk CHECK ((amount_minor > 0))
+    CONSTRAINT assignment_rent_rates_amount_chk CHECK ((amount_minor >= 0))
 );
 
 CREATE TABLE public.audit_events (
@@ -14407,6 +14567,21 @@ CREATE TABLE public.conditions (
     created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
     active boolean DEFAULT true NOT NULL,
     CONSTRAINT conditions_name_chk CHECK (((name = btrim(name)) AND (name <> ''::text)))
+);
+
+-- Which PC1 record each record of a store moved from PC1 came from (the
+-- cutover rebuild, docs/business-rules.md, Moving a store from PC1). Written
+-- only by the schema owner during the load, never changed; the web cannot
+-- write it. It makes every load traceable back to PC1, row by row.
+CREATE TABLE public.cutover_source_keys (
+    source_table text NOT NULL,
+    source_id text NOT NULL,
+    target_table text NOT NULL,
+    target_id uuid NOT NULL,
+    loaded_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT cutover_source_keys_source_id_chk CHECK (((source_id = btrim(source_id)) AND (source_id <> ''::text) AND (char_length(source_id) <= 100))),
+    CONSTRAINT cutover_source_keys_source_table_chk CHECK ((source_table ~ '^[a-z][a-z0-9_]{0,62}$'::text)),
+    CONSTRAINT cutover_source_keys_target_table_chk CHECK ((target_table ~ '^[a-z][a-z0-9_]{0,62}$'::text))
 );
 
 CREATE TABLE public.departments (
@@ -15396,6 +15571,7 @@ REVOKE ALL ON FUNCTION public.mall_reject_delete() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mall_reject_delete() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.mall_reject_zone() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mall_reject_zone() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.reject_cutover_key_rewrite() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.signed_off(wanted_action text, entity text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.signed_off(wanted_action text, entity text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_expire_password_resets() FROM PUBLIC;
@@ -15627,6 +15803,8 @@ GRANT ALL ON FUNCTION public.number_run_checks(target_run uuid, first_number big
 REVOKE ALL ON FUNCTION public.on_drawer(posted uuid, drawer_shift uuid, check_number text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.open_load_day(load_day date, reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.open_period(target_book uuid, on_date date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.open_stored_value(wanted_kind text, typed_number text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.open_stored_value(wanted_kind text, typed_number text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.open_replay(reason text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.opening_allowed() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.opening_allowed() TO pc2_poster;
@@ -15698,6 +15876,7 @@ GRANT SELECT ON TABLE public.journal_lines TO pc2_poster;
 GRANT SELECT ON TABLE public.journals TO pc2_poster;
 GRANT SELECT,UPDATE ON TABLE public.mall TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_poster;
+GRANT SELECT ON TABLE public.cutover_source_keys TO pc2_backup;
 GRANT SELECT ON TABLE public.payout_missing_rent TO pc2_backup;
 GRANT SELECT ON TABLE public.payout_run_journals TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_run_journals TO pc2_backup;
@@ -15984,6 +16163,8 @@ REVOKE ALL ON FUNCTION public.sync_vendor_display_name() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sync_vendor_display_name() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tax_minor(net bigint, tax_bps bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.tax_split(bases bigint[], tax_bps bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.tax_split(bases bigint[], tax_bps bigint) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.tender_lines(cash_minor bigint, card_minor bigint, checks_minor bigint, giving_back boolean) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.ticket_due(target_ticket uuid) FROM PUBLIC;
@@ -16854,6 +17035,9 @@ ALTER TABLE ONLY public.commission_rules
     ADD CONSTRAINT commission_rules_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.conditions
     ADD CONSTRAINT conditions_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.cutover_source_keys
+    ADD CONSTRAINT cutover_source_keys_pkey PRIMARY KEY (source_table, source_id);
+
 ALTER TABLE ONLY public.departments
     ADD CONSTRAINT departments_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.drawer_sources
@@ -17230,6 +17414,12 @@ CREATE TRIGGER conditions_no_truncate BEFORE TRUNCATE ON public.conditions FOR E
 ALTER TABLE public.conditions ENABLE ALWAYS TRIGGER conditions_no_truncate;
 
 CREATE TRIGGER conditions_refuse_duplicate_name BEFORE INSERT OR UPDATE OF name ON public.conditions FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_list_name();
+
+CREATE TRIGGER cutover_source_keys_append_only BEFORE DELETE OR UPDATE ON public.cutover_source_keys FOR EACH ROW EXECUTE FUNCTION public.reject_cutover_key_rewrite();
+ALTER TABLE public.cutover_source_keys ENABLE ALWAYS TRIGGER cutover_source_keys_append_only;
+
+CREATE TRIGGER cutover_source_keys_no_truncate BEFORE TRUNCATE ON public.cutover_source_keys FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.cutover_source_keys ENABLE ALWAYS TRIGGER cutover_source_keys_no_truncate;
 
 CREATE TRIGGER departments_no_truncate BEFORE TRUNCATE ON public.departments FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
 ALTER TABLE public.departments ENABLE ALWAYS TRIGGER departments_no_truncate;

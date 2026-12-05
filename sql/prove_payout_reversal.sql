@@ -129,8 +129,9 @@ INSERT INTO journals (
     currency, source_type, source_reference, description, debit_total_minor, credit_total_minor
 )
 SELECT
+    -- Inside the run's March window: a payout pays the month that closed.
     '01900000-0000-7000-8000-00000000f821',
-    id, 'store-purchase:undo', '2034-04-02', '2034-04-02 12:00:00+00',
+    id, 'store-purchase:undo', '2034-03-20', '2034-03-20 12:00:00+00',
     '01900000-0000-7000-8000-00000000f024',
     'USD', 'store_purchase', 'undo-buy', 'Store purchase', 1000, 1000
 FROM ledger_books WHERE is_default;
