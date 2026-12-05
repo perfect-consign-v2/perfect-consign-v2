@@ -360,3 +360,35 @@ div.dt-button-collection .dt-button.dt-button-active {
         min-width: 0;
     }
 }
+
+/* Printed lists. On screen DataTables pins every column to the pixel width it
+   measured for the window, and draws the header as a second table above a
+   scrolling body. Paper is narrower than most windows, so those widths pushed
+   the right-hand columns (the money) off the page. In print the columns size
+   to the paper, the body's own header row is shown, and nothing scrolls. */
+@media print {
+    .list-dt-wrap col {
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .list-dt-wrap table.dataTable {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+    .list-dt-wrap .dt-scroll-head {
+        display: none !important;
+    }
+    .list-dt-wrap .dt-scroll-body {
+        overflow: visible !important;
+        height: auto !important;
+        max-height: none !important;
+        border: 0 !important;
+    }
+    .list-dt-wrap .dt-scroll-body thead tr {
+        height: auto !important;
+    }
+    .list-dt-wrap .dt-scroll-body .dt-scroll-sizing {
+        height: auto !important;
+        overflow: visible !important;
+    }
+}

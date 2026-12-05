@@ -858,19 +858,38 @@ final class CutoverBuild
     private function certificatesAtCut(): array
     {
         $left = [];
+        $now = [];
+        $kept = [];
         foreach ($this->copy->rows('gift_certificates') as $row) {
+            $id = CutoverRow::text($row, 'gift_certificate_id', 'a PC1 gift certificate');
             $created = CutoverRow::moment($row, 'created_at') ?? throw new RuntimeException('a PC1 gift certificate has no date');
+            $now[$id] = CutoverRow::cents($row, 'initial_balance', 'a PC1 gift certificate');
+            $kept[$id] = CutoverRow::cents($row, 'balance', 'a PC1 gift certificate');
             if ($created < $this->cutEnd) {
-                $left[CutoverRow::text($row, 'gift_certificate_id', 'a PC1 gift certificate')] = CutoverRow::cents($row, 'initial_balance', 'a PC1 gift certificate');
+                $left[$id] = $now[$id];
             }
         }
         foreach ($this->copy->rows('payments') as $payment) {
-            $at = CutoverRow::moment($payment, 'created_at');
             $certificate = CutoverRow::optionalText($payment, 'reference');
-            if (($payment['method'] ?? null) !== 'gift_certificate' || $at === null || $at >= $this->cutEnd || $certificate === null || !isset($left[$certificate])) {
+            if (($payment['method'] ?? null) !== 'gift_certificate' || $certificate === null || !isset($now[$certificate])) {
                 continue;
             }
-            $left[$certificate] -= CutoverRow::cents($payment, 'amount', 'a PC1 gift certificate payment');
+            if (($payment['status'] ?? null) !== 'completed' || ($payment['refund_of_id'] ?? null) !== null) {
+                throw new RuntimeException('PC1 gift certificate ' . $certificate . ' has a payment that is not a plain completed spend; the move does not know how to carry it');
+            }
+            $amount = CutoverRow::cents($payment, 'amount', 'a PC1 gift certificate payment');
+            $now[$certificate] -= $amount;
+            $at = CutoverRow::moment($payment, 'created_at');
+            if ($at !== null && $at < $this->cutEnd && isset($left[$certificate])) {
+                $left[$certificate] -= $amount;
+            }
+        }
+        // Every certificate's spends must add up to what PC1 itself says is
+        // left on it today; otherwise PC1 moved money on it some other way.
+        foreach ($now as $certificate => $cents) {
+            if ($cents !== $kept[$certificate]) {
+                throw new RuntimeException('PC1 gift certificate ' . $certificate . ' holds ' . CutoverReport::money($kept[$certificate]) . ' in PC1, but its spends leave ' . CutoverReport::money($cents));
+            }
         }
         foreach ($left as $certificate => $cents) {
             if ($cents < 0) {
