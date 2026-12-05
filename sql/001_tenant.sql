@@ -9625,6 +9625,16 @@ CREATE FUNCTION public.carry_move(sale_journal uuid, piece uuid, to_vendor uuid,
 DECLARE
     held record;
 BEGIN
+    -- Both vendors' totals are held in one order (as a sale holds its
+    -- vendors), so two corrections moving opposite ways cannot deadlock.
+    PERFORM public.carry_lock(seller.vendor_id)
+    FROM (
+        SELECT DISTINCT entry.vendor_id FROM public.commission_carry_entries AS entry
+        WHERE entry.sale_journal_id = sale_journal AND entry.item_id = piece
+        UNION
+        SELECT to_vendor
+        ORDER BY 1
+    ) AS seller;
     FOR held IN
         SELECT entry.vendor_id, sum(entry.exact_units)::bigint AS units, sum(entry.booked_minor)::bigint AS booked
         FROM public.commission_carry_entries AS entry

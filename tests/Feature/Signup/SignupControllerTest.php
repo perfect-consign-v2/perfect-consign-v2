@@ -159,7 +159,8 @@ final class SignupControllerTest extends TestCase
         } finally {
             $html = (string) ob_get_clean();
         }
-        self::assertStringContainsString('The form expired', $html);
+        self::assertStringContainsString('This page sat open too long', $html);
+        self::assertStringContainsString('href="/signup">Start again', $html);
     }
 
     public function testTheLinkPageFollowsWhereTheSignupStands(): void

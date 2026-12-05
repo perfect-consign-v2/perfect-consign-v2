@@ -35,11 +35,11 @@ final class MissingPageExpiredFormTest extends TestCase
             self::assertSame('csrf', $sent->getMessage());
             self::assertIsString($body);
             self::assertSame(400, http_response_code());
-            self::assertStringContainsString('The form expired.', $body);
-            self::assertStringContainsString('href="/demo/logout"', $body);
-            self::assertStringContainsString('href="/"', $body);
-            self::assertStringContainsString('href="/demo/"', $body);
-            self::assertStringContainsString('Form expired', $body);
+            self::assertStringContainsString('This page sat open too long', $body);
+            self::assertStringContainsString('Nothing was saved.', $body);
+            self::assertStringContainsString('href="/demo/dashboard">Go to the dashboard', $body);
+            self::assertStringNotContainsString('href="/demo/logout"', $body);
+            self::assertStringContainsString('<title>Form expired', $body);
         }
     }
 
@@ -73,9 +73,9 @@ final class MissingPageExpiredFormTest extends TestCase
             $withoutHome = ob_get_clean();
             self::assertIsString($withoutHome);
             self::assertStringNotContainsString('class="app"', $withoutHome);
-            self::assertStringContainsString('href="/"', $withoutHome);
-            self::assertStringContainsString('Try again', $withoutHome);
-            self::assertStringNotContainsString('Open your store', $withoutHome);
+            self::assertStringContainsString('href="/">Sign in', $withoutHome);
+            self::assertStringContainsString('class="login-wrap"', $withoutHome);
+            self::assertStringNotContainsString('Go to the dashboard', $withoutHome);
         }
     }
 }

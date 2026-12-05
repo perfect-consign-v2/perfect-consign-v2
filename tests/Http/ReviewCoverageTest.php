@@ -36,8 +36,17 @@ final class ReviewCoverageTest extends WebTestCase
     {
         $expired = $this->client->postUnsigned('/' . self::SLUG . '/logout', ['csrf' => 'not-the-token']);
         self::assertSame(400, $expired->status);
-        self::assertSees('The form expired', $expired);
+        self::assertSees('This page sat open too long', $expired);
+        self::assertSees('Go to the dashboard', $expired);
         self::assertStringContainsString('<html', $expired->body);
+    }
+
+    public function testSigningOutOfAnEndedSessionGoesToSignIn(): void
+    {
+        $visitor = self::client();
+        $gone = $visitor->postUnsigned('/' . self::SLUG . '/logout', ['csrf' => 'from-a-page-left-open']);
+        self::assertSame(303, $gone->status);
+        self::assertSame('/', parse_url($gone->location, PHP_URL_PATH));
     }
 
     public function testFiveBadPasswordsLockTheUsername(): void

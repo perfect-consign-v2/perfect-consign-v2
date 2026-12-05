@@ -31,6 +31,7 @@ final class SessionController
     #[Route('/([a-z][a-z0-9-]{0,62})/logout', ['POST'])]
     public function logout(string $slug): void
     {
+        $this->leaveIfSignedOut();
         $this->app->checkCsrf();
         if ($this->actor->role() !== 'owner') {
             $this->app->signOut();
@@ -42,10 +43,23 @@ final class SessionController
     #[Route('/([a-z][a-z0-9-]{0,62})/logout/confirm', ['POST'])]
     public function confirmLogout(string $slug): void
     {
+        $this->leaveIfSignedOut();
         $this->app->checkCsrf();
         $this->app->open($slug, true);
         $this->app->signOut();
         $this->app->redirect('/', 'Signed out.');
+    }
+
+    /**
+     * Signing out of a session that has already ended (it sat too long, so its
+     * form token is gone too) needs no form check: there is nothing to sign
+     * out of, so it goes to the sign-in page and says so.
+     */
+    private function leaveIfSignedOut(): void
+    {
+        if ($this->actor->slug() === null) {
+            $this->app->redirect('/', 'You were already signed out.');
+        }
     }
 
     private function confirm(string $slug, ?string $error): void
