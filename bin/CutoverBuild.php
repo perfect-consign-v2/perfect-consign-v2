@@ -793,11 +793,15 @@ final class CutoverBuild
             if ($created === null || $created >= $this->cutEnd || ($satisfied !== null && $satisfied < $this->cutEnd) || ($waived !== null && $waived < $this->cutEnd)) {
                 continue;
             }
+            if ($waived !== null && $waived < $this->plan->throughEnd($this->zone)) {
+                // The store forgave it in the month the load replays, and the
+                // opening is only rent owed: it is not carried as owed, so the
+                // vendor owes in PC2 what she owes in PC1.
+                $this->report->note('Late fees', 'PC1 waived a ' . CutoverReport::money(CutoverRow::integer($fee, 'amount_cents', 'a PC1 late fee')) . ' late fee from before the cut on ' . CutoverRow::day($waived, $this->zone) . ' (' . (CutoverRow::optionalText($fee, 'waive_note') ?? 'no note') . '); PC2 leaves it out of the rent owed at the opening.');
+                continue;
+            }
             $stay = CutoverRow::text($fee, 'assignment_id', 'a PC1 late fee');
             $owed[$stay] = ($owed[$stay] ?? 0) + CutoverRow::integer($fee, 'amount_cents', 'a PC1 late fee');
-            if ($waived !== null && $waived < $this->plan->throughEnd($this->zone)) {
-                $this->report->note('Late fees', 'PC1 waived a ' . CutoverReport::money(CutoverRow::integer($fee, 'amount_cents', 'a PC1 late fee')) . ' late fee from before the cut on ' . CutoverRow::day($waived, $this->zone) . '; PC2 holds it as rent owed from the opening, so it is still owed in PC2.');
-            }
         }
         ksort($owed);
 

@@ -16,7 +16,7 @@ use PerfectConsign\Shared\Scalar\RowValue;
  */
 final class CutoverReplay
 {
-    private const ORDER = ['charge' => -1, 'open' => 0, 'item' => 1, 'sale' => 2, 'void' => 3, 'rent' => 4, 'late' => 5, 'payout' => 6, 'pickup' => 7, 'close' => 8];
+    private const ORDER = ['charge' => -1, 'open' => 0, 'item' => 1, 'sale' => 2, 'void' => 3, 'rent' => 4, 'late' => 5, 'payout' => 6, 'pickup' => 7, 'close' => 8, 'waive' => 9];
 
     private readonly string $zone;
 
@@ -106,6 +106,7 @@ final class CutoverReplay
                     'void' => $this->void($desk, $row, $day),
                     'rent' => $this->rent($desk, $row, $day),
                     'late' => $this->late($desk, $day),
+                    'waive' => $this->waive($desk, $row, $day),
                     'charge' => $this->charge($desk, $day),
                     'payout' => $this->payout($desk, $day),
                     'pickup' => $this->pickup($desk, $row),
@@ -149,6 +150,12 @@ final class CutoverReplay
             if ($at !== null && !isset($lateDays[CutoverRow::day($at, $this->zone)])) {
                 $lateDays[CutoverRow::day($at, $this->zone)] = true;
                 $this->event($events, $at, 'late', $fee);
+            }
+            // A late fee charged after the cut that the store waived in PC1 is
+            // waived in PC2 on the same day, with PC1's note, through PC2's own
+            // waive. (One from before the cut is part of the opening's rent owed.)
+            if ($at !== null && $at >= $this->from) {
+                $this->event($events, CutoverRow::moment($fee, 'waived_at'), 'waive', $fee);
             }
         }
         foreach ($this->copy->rows('payout_runs') as $run) {
@@ -199,6 +206,7 @@ final class CutoverReplay
             'open', 'close' => isset($row['session_number']) ? 'drawer ' . (is_int($row['session_number']) ? (string) $row['session_number'] : '?') : null,
             'rent' => isset($row['receipt_number']) ? 'rent receipt ' . (is_int($row['receipt_number']) ? (string) $row['receipt_number'] : '?') : null,
             'payout' => $row['payout_run_id'] ?? null,
+            'waive' => isset($row['booth_rent_late_fee_id']) ? 'late fee ' . (is_string($row['booth_rent_late_fee_id']) ? $row['booth_rent_late_fee_id'] : '?') . ' waived' : null,
             default => 'late fees',
         };
 
@@ -666,6 +674,58 @@ final class CutoverReplay
     {
         $posted = (new \PerfectConsign\Feature\Rent\LateFeeDue($desk->statements, $desk->postings, new \PerfectConsign\Feature\Rent\LateFee($desk->postings)))->apply($day);
         $this->report->note('Late fees', 'PC2 posted ' . $posted . ' late fee' . ($posted === 1 ? '' : 's') . ' on ' . $day . '.');
+    }
+
+    /**
+     * A late fee the store waived in PC1: PC2's fee on the same stay (the
+     * newest not already waived) is waived on that day with PC1's note, with
+     * the rent waive sign-off, as the rent screen does it.
+     *
+     * @param array<string, mixed> $fee
+     */
+    private function waive(CutoverDesk $desk, array $fee, string $day): void
+    {
+        $feeId = CutoverRow::text($fee, 'booth_rent_late_fee_id', 'a PC1 late fee');
+        $what = 'PC1 late fee ' . $feeId;
+        foreach ($this->copy->rows('booth_rent_receipts') as $receipt) {
+            $lines = is_array($receipt['quoted_json'] ?? null) && is_array($receipt['quoted_json']['late_fee_lines'] ?? null) ? $receipt['quoted_json']['late_fee_lines'] : [];
+            foreach ($lines as $line) {
+                if (($receipt['status'] ?? null) === 'completed' && is_array($line) && ($line['late_fee_id'] ?? null) === $feeId) {
+                    // PC1 marked it waived but still took it in a rent payment;
+                    // the store has the money, so PC2 keeps the fee paid.
+                    $this->report->note('Late fees', $what . ' was waived in PC1 on ' . $day . ' but also paid in PC1 rent receipt ' . (is_int($receipt['receipt_number'] ?? null) ? (string) $receipt['receipt_number'] : '?') . '; PC2 keeps it paid, as the money was taken.');
+
+                    return;
+                }
+            }
+        }
+        $stay = $this->build->stays[CutoverRow::text($fee, 'assignment_id', $what)] ?? null;
+        if ($stay === null) {
+            $this->report->note('Late fees', $what . ' was waived in PC1 on a stay PC2 does not have, so there is nothing to waive.');
+
+            return;
+        }
+        $rows = $desk->statements->bound(
+            "SELECT journal.id::text AS id
+             FROM journals AS journal
+             WHERE journal.source_type = 'late_fee' AND NOT journal.is_reversal
+               AND EXISTS (SELECT 1 FROM journal_lines AS line
+                           WHERE line.journal_id = journal.id AND line.subledger_type = 'assignment' AND line.subledger_ref = ?)
+               AND NOT EXISTS (SELECT 1 FROM journals AS undone WHERE undone.reverses_journal_id = journal.id)
+             ORDER BY journal.posting_date DESC, journal.id DESC
+             LIMIT 1",
+            [$stay]
+        );
+        $journal = RowValue::optionalString($rows[0]['id'] ?? null);
+        if ($journal === null) {
+            throw new RuntimeException($what . ' was waived in PC1, but PC2 has no late fee on that stay to waive');
+        }
+        $vendor = $this->build->vendorId(CutoverRow::text($fee, 'consignor_id', $what));
+        $note = CutoverRow::optionalText($fee, 'waive_note') ?? '';
+        $desk->ceiling->second('rent.waive', $vendor, '', '', static function () use ($desk, $journal, $day, $note): void {
+            (new \PerfectConsign\Feature\Rent\LateFee($desk->postings))->waive($journal, $day, $note);
+        });
+        $this->report->count('Late fees waived', 'late fees the store waived in PC1 in November, waived in PC2 the same day');
     }
 
     /**
