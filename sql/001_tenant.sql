@@ -811,7 +811,8 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    share := NEW.price_minor - public.half_up(NEW.price_minor, rate);
+    PERFORM public.carry_lock(NEW.vendor_id);
+    share := NEW.price_minor - public.carry_commission(NEW.vendor_id, NEW.price_minor * rate, NEW.price_minor);
     IF share < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
@@ -846,6 +847,7 @@ BEGIN
     END IF;
 
     PERFORM public.count_item(NEW.item_id, -1, 'missed_sale', NEW.journal_id);
+    PERFORM public.carry_book(NEW.vendor_id, NEW.journal_id, NEW.item_id, NEW.journal_id, NEW.price_minor * rate, NEW.price_minor - share);
 
     RETURN NEW;
 END;
@@ -2780,6 +2782,8 @@ CREATE FUNCTION public.assert_sale_shape() RETURNS trigger
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
+    line_seller uuid;
+    line_units bigint := 0;
     sale_source text;
     sale_reversal boolean;
     sale_date date;
@@ -2853,8 +2857,9 @@ BEGIN
                    ELSE COALESCE(item.commission_bps, vendor.commission_bps, mall.commission_bps)
                END,
                mall.tax_bps,
-               item.quantity
-        INTO placement, tax_exempt, commission_bps, tax_bps, on_hand
+               item.quantity,
+               CASE WHEN item.placement = 'store' THEN NULL ELSE item.vendor_id END
+        INTO placement, tax_exempt, commission_bps, tax_bps, on_hand, line_seller
         FROM public.items AS item
         LEFT JOIN public.vendors AS vendor ON vendor.id = item.vendor_id
         CROSS JOIN public.mall AS mall
@@ -2915,7 +2920,12 @@ BEGIN
                 USING ERRCODE = '23514';
         END IF;
 
-        expected_commission := public.half_up(NEW.price_minor * NEW.quantity - NEW.discount_minor, commission_bps);
+        -- The store's take, rounded once on the vendor's running total
+        -- (carry_series): the same take the quote showed and the journal holds.
+        PERFORM public.carry_lock(line_seller);
+        line_units := (NEW.price_minor * NEW.quantity - NEW.discount_minor) * commission_bps;
+        expected_commission := public.carry_commission(line_seller, line_units, NEW.price_minor * NEW.quantity - NEW.discount_minor);
+        NEW.commission_bps := commission_bps;
 
         IF snap_priced THEN
             expected_tax := NEW.tax_minor;
@@ -2950,6 +2960,9 @@ BEGIN
         END IF;
 
         PERFORM public.count_item(NEW.item_id, -NEW.quantity, 'sold', NEW.journal_id);
+        IF line_seller IS NOT NULL AND line_units > 0 THEN
+            PERFORM public.carry_book(line_seller, NEW.journal_id, NEW.item_id, NEW.journal_id, line_units, NEW.commission_minor);
+        END IF;
 
         RETURN NEW;
     END IF;
@@ -4420,6 +4433,7 @@ CREATE FUNCTION public.booth_correction(sale_journal uuid, sold_item uuid, to_ve
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
+    moved uuid;
     from_vendor uuid;
     share bigint;
     reference text := sale_journal::text || ':' || sold_item::text;
@@ -4462,13 +4476,15 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
     PERFORM public.posting_day(on_date);
-    RETURN public.post_lines(
+    moved := public.post_lines(
         'booth-correction:' || reference, on_date, 'booth_correction', reference, 'Wrong booth',
         jsonb_build_array(
             public.posting_line('vendor_payable', share, 0, 'vendor', from_vendor::text),
             public.posting_line('vendor_payable', 0, share, 'vendor', to_vendor::text)
         )
     );
+    PERFORM public.carry_move(sale_journal, sold_item, to_vendor, moved);
+    RETURN moved;
 END;
 $$;
 
@@ -6660,7 +6676,7 @@ BEGIN
     vendor_id := piece_row.seller;
     vendor_name := piece_row.seller_name;
     description := piece_row.said;
-    share_minor := price - public.half_up(price, piece_row.rate);
+    share_minor := price - public.carry_commission(piece_row.seller, price * piece_row.rate, price);
     IF share_minor IS NULL OR share_minor < 1 THEN
         RAISE EXCEPTION 'a missed sale owes the vendor'
             USING ERRCODE = '23514';
@@ -7323,6 +7339,8 @@ CREATE TABLE public.sale_lines (
     quantity integer DEFAULT 1 NOT NULL,
     offer_id uuid,
     store_discount_minor bigint DEFAULT 0 NOT NULL,
+    commission_bps integer NOT NULL,
+    CONSTRAINT sale_lines_commission_bps_chk CHECK (((commission_bps >= 0) AND (commission_bps <= 10000))),
     CONSTRAINT sale_lines_commission_chk CHECK (((commission_minor >= 0) AND (commission_minor <= (price_minor * quantity)))),
     CONSTRAINT sale_lines_discount_chk CHECK (((discount_minor >= 0) AND (discount_minor <= (price_minor * quantity)))),
     CONSTRAINT sale_lines_no_chk CHECK ((line_no > 0)),
@@ -8328,6 +8346,10 @@ BEGIN
         RETURN posted;
     END IF;
     SELECT quote.* INTO quoted FROM public.missed_sale_quote(tag_code, price) AS quote;
+    -- Hold the vendor's running take, then quote again so the share posted is
+    -- the share the trigger books.
+    PERFORM public.carry_lock(quoted.vendor_id);
+    SELECT quote.* INTO quoted FROM public.missed_sale_quote(tag_code, price) AS quote;
     PERFORM public.posting_day(on_date);
     posted := public.post_lines(
         'missed-sale:' || token, on_date, 'missed_sale', token, 'Sold but not rung up',
@@ -8555,6 +8577,8 @@ CREATE FUNCTION public.post_sale(target_ticket uuid, tendered jsonb, check_numbe
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 DECLARE
+    quoted_lines jsonb;
+    quoted record;
     ticket record;
     tender record;
     roles text[] := ARRAY[]::text[];
@@ -8687,6 +8711,18 @@ BEGIN
         END IF;
     END IF;
 
+    -- Each vendor's running commission total is held until this sale posts,
+    -- so the take quoted here is the take each line books.
+    PERFORM public.carry_lock(seller.vendor_id)
+    FROM (
+        SELECT DISTINCT item.vendor_id
+        FROM public.ticket_lines AS line
+        JOIN public.items AS item ON item.id = line.item_id
+        WHERE line.ticket_id = target_ticket AND item.placement <> 'store' AND item.vendor_id IS NOT NULL
+        ORDER BY item.vendor_id
+    ) AS seller;
+    SELECT jsonb_agg(to_jsonb(quote) ORDER BY quote.line_no) INTO quoted_lines FROM public.ticket_quote(target_ticket) AS quote;
+
     SELECT COALESCE(sum(quote.store_discount_minor), 0)::bigint,
            COALESCE(sum(quote.commission_minor) FILTER (WHERE item.placement <> 'store'), 0)::bigint,
            COALESCE(sum(quote.price_minor * quote.quantity - quote.discount_minor) FILTER (WHERE item.placement = 'store'), 0)::bigint,
@@ -8727,11 +8763,19 @@ BEGIN
 
     PERFORM public.posting_day(on_date);
     posted := public.post_lines('sale:' || target_ticket::text, on_date, 'sale', 'sale:' || target_ticket::text, 'Sale', lines);
-    INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
-    SELECT posted, quote.line_no, quote.item_id, quote.price_minor, quote.quantity, quote.commission_minor, quote.tax_minor,
-           quote.discount_minor, quote.store_discount_minor
-    FROM public.ticket_quote(target_ticket) AS quote
-    ORDER BY quote.line_no;
+    -- One line at a time, in line order: each books its take on its vendor's
+    -- running total, as the quote above worked it out.
+    FOR quoted IN
+        SELECT * FROM jsonb_to_recordset(quoted_lines) AS line(
+            line_no integer, item_id uuid, price_minor bigint, quantity integer, commission_minor bigint,
+            tax_minor bigint, discount_minor bigint, store_discount_minor bigint
+        )
+        ORDER BY line_no
+    LOOP
+        INSERT INTO public.sale_lines (journal_id, line_no, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
+        VALUES (posted, quoted.line_no, quoted.item_id, quoted.price_minor, quoted.quantity, quoted.commission_minor, quoted.tax_minor,
+                quoted.discount_minor, quoted.store_discount_minor);
+    END LOOP;
     INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
     IF 'checks' = ANY (roles) THEN
         INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
@@ -9453,6 +9497,180 @@ BEGIN
             USING ERRCODE = 'P1003';
     END IF;
     RETURN NEW;
+END;
+$$;
+
+-- The commission for a run of lines, each rounded so the vendor's booked
+-- total stays the exact running total rounded once: for each line, the exact
+-- take (net times the rate, in ten-thousandths of a cent) is added to the
+-- vendor's running exact total, and the line books the rounded new total less
+-- what is already booked, never below nothing or above the line's net. Lines
+-- are taken in the order given; a line with no vendor or no take books 0.
+-- Reads commission_carry; the caller locks the vendors (carry_lock) when it
+-- will post.
+CREATE FUNCTION public.carry_series(sellers uuid[], units bigint[], nets bigint[]) RETURNS bigint[]
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    seen uuid[] := '{}';
+    seen_exact bigint[] := '{}';
+    seen_booked bigint[] := '{}';
+    out bigint[] := '{}';
+    place integer;
+    take bigint;
+    exact_now bigint;
+    booked_now bigint;
+BEGIN
+    IF COALESCE(cardinality(sellers), 0) <> COALESCE(cardinality(units), 0)
+        OR COALESCE(cardinality(units), 0) <> COALESCE(cardinality(nets), 0) THEN
+        RAISE EXCEPTION 'a commission run needs one seller, take and net per line'
+            USING ERRCODE = '22023';
+    END IF;
+    FOR i IN 1 .. COALESCE(cardinality(sellers), 0) LOOP
+        IF sellers[i] IS NULL OR units[i] IS NULL OR units[i] <= 0 OR nets[i] IS NULL OR nets[i] <= 0 THEN
+            out := out || 0::bigint;
+            CONTINUE;
+        END IF;
+        place := array_position(seen, sellers[i]);
+        IF place IS NULL THEN
+            SELECT carry.exact_units, carry.booked_minor INTO exact_now, booked_now
+            FROM public.commission_carry AS carry
+            WHERE carry.vendor_id = sellers[i];
+            seen := seen || sellers[i];
+            seen_exact := seen_exact || COALESCE(exact_now, 0);
+            seen_booked := seen_booked || COALESCE(booked_now, 0);
+            place := cardinality(seen);
+        END IF;
+        take := LEAST(GREATEST((seen_exact[place] + units[i] + 5000) / 10000 - seen_booked[place], 0), nets[i]);
+        seen_exact[place] := seen_exact[place] + units[i];
+        seen_booked[place] := seen_booked[place] + take;
+        out := out || take;
+    END LOOP;
+    RETURN out;
+END;
+$$;
+
+-- One line's commission under the running total (carry_series).
+CREATE FUNCTION public.carry_commission(seller uuid, units bigint, net bigint) RETURNS bigint
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT (public.carry_series(ARRAY[seller], ARRAY[units], ARRAY[net]))[1]
+$$;
+
+-- Holds a vendor's running total for the rest of the transaction, so two
+-- registers selling the same vendor's pieces book one after the other.
+CREATE FUNCTION public.carry_lock(seller uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF seller IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO public.commission_carry (vendor_id) VALUES (seller) ON CONFLICT (vendor_id) DO NOTHING;
+    PERFORM 1 FROM public.commission_carry WHERE vendor_id = seller FOR UPDATE;
+END;
+$$;
+
+-- Books (or, with negative amounts, unbooks) one piece's take on a vendor's
+-- running total, with the entry behind it. Only the database's own posting
+-- functions call it.
+CREATE FUNCTION public.carry_book(seller uuid, sale_journal uuid, piece uuid, by_journal uuid, units bigint, booked bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF units = 0 AND booked = 0 THEN
+        RETURN;
+    END IF;
+    PERFORM public.carry_lock(seller);
+    INSERT INTO public.commission_carry_entries (vendor_id, sale_journal_id, item_id, journal_id, exact_units, booked_minor)
+    VALUES (seller, sale_journal, piece, by_journal, units, booked);
+    UPDATE public.commission_carry
+    SET exact_units = exact_units + units, booked_minor = booked_minor + booked
+    WHERE vendor_id = seller;
+END;
+$$;
+
+-- Takes back what a sale's pieces (one piece, or all with piece NULL) still
+-- hold on whichever vendor holds them now: a void or a return.
+CREATE FUNCTION public.carry_unbook(sale_journal uuid, piece uuid, by_journal uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    held record;
+BEGIN
+    FOR held IN
+        SELECT entry.vendor_id, entry.item_id, sum(entry.exact_units)::bigint AS units, sum(entry.booked_minor)::bigint AS booked
+        FROM public.commission_carry_entries AS entry
+        WHERE entry.sale_journal_id = sale_journal AND (piece IS NULL OR entry.item_id = piece)
+        GROUP BY entry.vendor_id, entry.item_id
+        HAVING sum(entry.exact_units) <> 0 OR sum(entry.booked_minor) <> 0
+        ORDER BY entry.vendor_id, entry.item_id
+    LOOP
+        PERFORM public.carry_book(held.vendor_id, sale_journal, held.item_id, by_journal, -held.units, -held.booked);
+    END LOOP;
+END;
+$$;
+
+-- Moves what a sold piece holds to the vendor it should have paid (a booth
+-- correction): the same take and cents, off one total and onto the other.
+CREATE FUNCTION public.carry_move(sale_journal uuid, piece uuid, to_vendor uuid, by_journal uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    held record;
+BEGIN
+    FOR held IN
+        SELECT entry.vendor_id, sum(entry.exact_units)::bigint AS units, sum(entry.booked_minor)::bigint AS booked
+        FROM public.commission_carry_entries AS entry
+        WHERE entry.sale_journal_id = sale_journal AND entry.item_id = piece AND entry.vendor_id <> to_vendor
+        GROUP BY entry.vendor_id
+        HAVING sum(entry.exact_units) <> 0 OR sum(entry.booked_minor) <> 0
+        ORDER BY entry.vendor_id
+    LOOP
+        PERFORM public.carry_book(held.vendor_id, sale_journal, piece, by_journal, -held.units, -held.booked);
+        PERFORM public.carry_book(to_vendor, sale_journal, piece, by_journal, held.units, held.booked);
+    END LOOP;
+END;
+$$;
+
+-- A void's effect on the running totals. A voided sale or missed sale takes
+-- what its pieces still hold off whichever vendors hold them now; a voided
+-- return or booth correction undoes exactly the bookings it made.
+CREATE FUNCTION public.carry_void(original uuid, by_journal uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    made record;
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.commission_carry_entries WHERE sale_journal_id = original) THEN
+        PERFORM public.carry_unbook(original, NULL, by_journal);
+        RETURN;
+    END IF;
+    FOR made IN
+        SELECT entry.vendor_id, entry.sale_journal_id, entry.item_id, entry.exact_units, entry.booked_minor
+        FROM public.commission_carry_entries AS entry
+        WHERE entry.journal_id = original
+        ORDER BY entry.vendor_id, entry.id
+    LOOP
+        PERFORM public.carry_book(made.vendor_id, made.sale_journal_id, made.item_id, by_journal, -made.exact_units, -made.booked_minor);
+    END LOOP;
+END;
+$$;
+
+CREATE FUNCTION public.reject_carry_entry_rewrite() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'a commission booking cannot be changed'
+        USING ERRCODE = '25006';
 END;
 $$;
 
@@ -12455,6 +12673,8 @@ BEGIN
     );
     INSERT INTO public.item_returns (journal_id, sale_journal_id, item_id, price_minor, quantity, commission_minor, tax_minor, discount_minor, store_discount_minor)
     VALUES (posted, target_sale, target_item, sold.price, sold.quantity, sold.commission, sold.tax, sold.discount, sold.store_discount);
+    -- The returned piece's commission comes off its vendor's running total.
+    PERFORM public.carry_unbook(target_sale, target_item, posted);
     INSERT INTO public.register_session_posts (session_id, journal_id) VALUES (drawer_shift, posted);
     IF refund_role = 'checks' THEN
         INSERT INTO public.register_checks (journal_id, check_number) VALUES (posted, btrim(check_number));
@@ -13256,9 +13476,13 @@ BEGIN
 
     net := snap.price_minor * snap.quantity - snap.discount_minor - snap.store_discount_minor;
     commission_bps := public.commission_for(snap.item_id, snap.price_minor, snap.business_date);
-    commission_minor := public.half_up(
-        snap.price_minor * snap.quantity - snap.discount_minor,
-        commission_bps
+    -- The take is decided here, on the vendor's running total (carry_series),
+    -- not at the register: the register never needed it.
+    PERFORM public.carry_lock(vendor);
+    commission_minor := public.carry_commission(
+        vendor,
+        (snap.price_minor * snap.quantity - snap.discount_minor) * commission_bps,
+        snap.price_minor * snap.quantity - snap.discount_minor
     );
     SELECT mall.tax_bps, mall.cash_round_minor INTO mall_tax, round_step FROM public.mall AS mall;
     IF snap.tax_waiver_reason IS NOT NULL OR vendor_exempt THEN
@@ -13541,6 +13765,7 @@ CREATE FUNCTION public.ticket_quote(target_ticket uuid) RETURNS TABLE(line_no in
                    WHEN item.placement = 'store' THEN 0
                    ELSE public.commission_for(item.id, line.price_minor, today.on_date)
                END AS take_bps,
+               CASE WHEN item.placement = 'store' THEN NULL ELSE item.vendor_id END AS seller,
                COALESCE(public.item_tax_exempt(item.id), false) AS exempt,
                ticket.tax_waiver_reason IS NOT NULL AS waived,
                today.rate
@@ -13558,9 +13783,18 @@ CREATE FUNCTION public.ticket_quote(target_ticket uuid) RETURNS TABLE(line_no in
     ),
     split AS (
         SELECT public.tax_split(array_agg(taxable ORDER BY number), max(rate)) AS taxes FROM based
+    ),
+    -- The store's take, rounded once on each vendor's running total.
+    carried AS (
+        SELECT public.carry_series(
+                   array_agg(seller ORDER BY number),
+                   array_agg((extended - taken) * take_bps ORDER BY number),
+                   array_agg(extended - taken ORDER BY number)
+               ) AS takes
+        FROM based
     )
     SELECT number, piece, unit, units, take_bps, taken, kept,
-           public.half_up(extended - taken, take_bps),
+           (SELECT carried.takes[based.place] FROM carried),
            (SELECT split.taxes[based.place] FROM split),
            exempt
     FROM based
@@ -14328,6 +14562,8 @@ BEGIN
     SELECT posted, line.book_id, line.line_no, line.account_id, line.credit_minor, line.debit_minor, line.subledger_type, line.subledger_ref
     FROM public.journal_lines AS line
     WHERE line.journal_id = original.id;
+    -- The void's effect on the vendors' running commission totals.
+    PERFORM public.carry_void(original.id, posted);
     IF EXISTS (SELECT 1 FROM public.register_session_posts WHERE journal_id = original.id) THEN
         IF drawer_shift IS NULL OR NOT EXISTS (
             SELECT 1 FROM public.register_sessions WHERE id = drawer_shift AND closed_at IS NULL
@@ -15084,6 +15320,34 @@ CREATE TABLE public.missed_sales (
     CONSTRAINT missed_sales_price_chk CHECK ((price_minor > 0))
 );
 
+-- Each vendor's commission is rounded once (owner 2026-12-04), the way a bank
+-- accrues interest: the exact store take is kept in ten-thousandths of a cent,
+-- and each sale books whole cents so that what is booked is always that exact
+-- running total rounded once. No vendor's total ever drifts more than half a
+-- cent from exact, however many pieces sell; any month is within a penny.
+-- commission_carry is the running total per vendor; commission_carry_entries
+-- is every booking and unbooking behind it, by the sale (or missed sale) and
+-- piece it belongs to, never changed. Both are written only by the database's
+-- own posting functions.
+CREATE TABLE public.commission_carry (
+    vendor_id uuid NOT NULL,
+    exact_units bigint DEFAULT 0 NOT NULL,
+    booked_minor bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT commission_carry_amounts_chk CHECK (((exact_units >= 0) AND (booked_minor >= 0)))
+);
+
+CREATE TABLE public.commission_carry_entries (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    vendor_id uuid NOT NULL,
+    sale_journal_id uuid NOT NULL,
+    item_id uuid NOT NULL,
+    journal_id uuid NOT NULL,
+    exact_units bigint NOT NULL,
+    booked_minor bigint NOT NULL,
+    written_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT commission_carry_entries_nonzero_chk CHECK (((exact_units <> 0) OR (booked_minor <> 0)))
+);
+
 CREATE TABLE public.offers (
     id uuid DEFAULT uuidv7() NOT NULL,
     name text NOT NULL,
@@ -15785,6 +16049,17 @@ GRANT ALL ON FUNCTION public.record_vendor_code() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.retire_vendor_code(typed_code text, why text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.retire_vendor_code(typed_code text, why text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.next_vendor_code() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carry_series(sellers uuid[], units bigint[], nets bigint[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.carry_series(sellers uuid[], units bigint[], nets bigint[]) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.carry_commission(seller uuid, units bigint, net bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.carry_commission(seller uuid, units bigint, net bigint) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.carry_lock(seller uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carry_book(seller uuid, sale_journal uuid, piece uuid, by_journal uuid, units bigint, booked bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carry_unbook(sale_journal uuid, piece uuid, by_journal uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carry_move(sale_journal uuid, piece uuid, to_vendor uuid, by_journal uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.carry_void(original uuid, by_journal uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_carry_entry_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_carry_entry_rewrite() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.customer_exemption_current(customer uuid, wanted_reason text, wanted_number text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.customer_exemption_current(customer uuid, wanted_reason text, wanted_number text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.apply_customer_tax_exemption() FROM PUBLIC;
@@ -16107,6 +16382,12 @@ GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.vendors TO pc2_poster;
 REVOKE ALL ON TABLE public.vendor_codes_used FROM PUBLIC;
 REVOKE ALL ON TABLE public.customer_tax_exemptions FROM PUBLIC;
+REVOKE ALL ON TABLE public.commission_carry FROM PUBLIC;
+GRANT SELECT ON TABLE public.commission_carry TO pc2_poster;
+GRANT SELECT ON TABLE public.commission_carry TO pc2_backup;
+REVOKE ALL ON TABLE public.commission_carry_entries FROM PUBLIC;
+GRANT SELECT ON TABLE public.commission_carry_entries TO pc2_poster;
+GRANT SELECT ON TABLE public.commission_carry_entries TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.customer_tax_exemptions TO pc2_poster;
 GRANT SELECT ON TABLE public.customer_tax_exemptions TO pc2_backup;
 GRANT SELECT ON TABLE public.vendor_codes_used TO pc2_poster;
@@ -17451,8 +17732,12 @@ ALTER TABLE ONLY public.vendor_codes_used
     ADD CONSTRAINT vendor_codes_used_pkey PRIMARY KEY (code);
 ALTER TABLE ONLY public.customer_tax_exemptions
     ADD CONSTRAINT customer_tax_exemptions_pkey PRIMARY KEY (party_id);
-ALTER TABLE ONLY public.customer_tax_exemptions
-    ADD CONSTRAINT customer_tax_exemptions_party_id_fkey FOREIGN KEY (party_id) REFERENCES public.parties(id);
+ALTER TABLE ONLY public.commission_carry
+    ADD CONSTRAINT commission_carry_pkey PRIMARY KEY (vendor_id);
+ALTER TABLE ONLY public.commission_carry_entries
+    ADD CONSTRAINT commission_carry_entries_pkey PRIMARY KEY (id);
+CREATE INDEX commission_carry_entries_sale ON public.commission_carry_entries USING btree (sale_journal_id, item_id);
+CREATE INDEX commission_carry_entries_vendor ON public.commission_carry_entries USING btree (vendor_id);
 ALTER TABLE ONLY public.vendors
     ADD CONSTRAINT vendors_party_id_key UNIQUE (party_id);
 ALTER TABLE ONLY public.vendors
@@ -18164,6 +18449,15 @@ CREATE TRIGGER vendors_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON 
 
 CREATE TRIGGER vendors_record_code AFTER INSERT OR UPDATE OF code ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.record_vendor_code();
 
+CREATE TRIGGER commission_carry_entries_append_only BEFORE DELETE OR UPDATE ON public.commission_carry_entries FOR EACH ROW EXECUTE FUNCTION public.reject_carry_entry_rewrite();
+ALTER TABLE public.commission_carry_entries ENABLE ALWAYS TRIGGER commission_carry_entries_append_only;
+
+CREATE TRIGGER commission_carry_entries_no_truncate BEFORE TRUNCATE ON public.commission_carry_entries FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.commission_carry_entries ENABLE ALWAYS TRIGGER commission_carry_entries_no_truncate;
+
+CREATE TRIGGER commission_carry_no_truncate BEFORE TRUNCATE ON public.commission_carry FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.commission_carry ENABLE ALWAYS TRIGGER commission_carry_no_truncate;
+
 CREATE TRIGGER vendor_codes_used_append_only BEFORE DELETE OR UPDATE ON public.vendor_codes_used FOR EACH ROW EXECUTE FUNCTION public.reject_vendor_code_rewrite();
 ALTER TABLE public.vendor_codes_used ENABLE ALWAYS TRIGGER vendor_codes_used_append_only;
 
@@ -18190,6 +18484,18 @@ ALTER TABLE ONLY public.assignment_rent_rates
     ADD CONSTRAINT assignment_rent_rates_assignment_fkey FOREIGN KEY (assignment_id) REFERENCES public.booth_assignments(id);
 ALTER TABLE ONLY public.bad_debt_events
     ADD CONSTRAINT bad_debt_events_journal_id_fkey FOREIGN KEY (journal_id) REFERENCES public.journals(id);
+ALTER TABLE ONLY public.commission_carry
+    ADD CONSTRAINT commission_carry_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES public.vendors(id);
+ALTER TABLE ONLY public.commission_carry_entries
+    ADD CONSTRAINT commission_carry_entries_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES public.vendors(id);
+ALTER TABLE ONLY public.commission_carry_entries
+    ADD CONSTRAINT commission_carry_entries_sale_journal_id_fkey FOREIGN KEY (sale_journal_id) REFERENCES public.journals(id);
+ALTER TABLE ONLY public.commission_carry_entries
+    ADD CONSTRAINT commission_carry_entries_journal_id_fkey FOREIGN KEY (journal_id) REFERENCES public.journals(id);
+ALTER TABLE ONLY public.commission_carry_entries
+    ADD CONSTRAINT commission_carry_entries_item_id_fkey FOREIGN KEY (item_id) REFERENCES public.items(id);
+ALTER TABLE ONLY public.customer_tax_exemptions
+    ADD CONSTRAINT customer_tax_exemptions_party_id_fkey FOREIGN KEY (party_id) REFERENCES public.parties(id);
 ALTER TABLE ONLY public.bad_debt_events
     ADD CONSTRAINT bad_debt_events_vendor_id_fkey FOREIGN KEY (vendor_id) REFERENCES public.vendors(id);
 ALTER TABLE ONLY public.bad_debt_events

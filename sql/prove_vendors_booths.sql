@@ -1026,6 +1026,8 @@ BEGIN
     ALTER TABLE bad_debt_events DROP CONSTRAINT bad_debt_events_vendor_id_fkey;
     ALTER TABLE unclaimed_events DROP CONSTRAINT unclaimed_events_vendor_id_fkey;
     ALTER TABLE vendor_letter_copies DROP CONSTRAINT vendor_letter_copies_vendor_id_fkey;
+    ALTER TABLE commission_carry DROP CONSTRAINT commission_carry_vendor_id_fkey;
+    ALTER TABLE commission_carry_entries DROP CONSTRAINT commission_carry_entries_vendor_id_fkey;
     IF EXISTS (
         SELECT 1
         FROM pg_constraint AS constraint_row

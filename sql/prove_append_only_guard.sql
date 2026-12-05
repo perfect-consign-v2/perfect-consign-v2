@@ -321,6 +321,7 @@ BEGIN
     ALTER TABLE item_dispositions DROP CONSTRAINT item_dispositions_item_id_fkey;
     ALTER TABLE item_price_events DROP CONSTRAINT item_price_events_item_id_fkey;
     ALTER TABLE item_quantity_changes DROP CONSTRAINT item_quantity_changes_item_id_fkey;
+    ALTER TABLE commission_carry_entries DROP CONSTRAINT commission_carry_entries_item_id_fkey;
     TRUNCATE items;
     RAISE EXCEPTION 'replica item truncate was accepted';
 EXCEPTION
@@ -392,6 +393,7 @@ BEGIN
     ALTER TABLE item_dispositions DROP CONSTRAINT item_dispositions_item_id_fkey;
     ALTER TABLE item_price_events DROP CONSTRAINT item_price_events_item_id_fkey;
     ALTER TABLE item_quantity_changes DROP CONSTRAINT item_quantity_changes_item_id_fkey;
+    ALTER TABLE commission_carry_entries DROP CONSTRAINT commission_carry_entries_item_id_fkey;
     TRUNCATE items;
     RAISE EXCEPTION 'item truncate was accepted after the guard held';
 EXCEPTION

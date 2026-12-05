@@ -16,6 +16,9 @@ use PerfectConsign\Shared\Scalar\RowValue;
  */
 final class CutoverReplay
 {
+    /** The most a PC1 rent receipt may be over PC2's rent owed from rounding (cents). */
+    private const ROUNDING_GAP = 5;
+
     private const ORDER = ['charge' => -1, 'open' => 0, 'item' => 1, 'sale' => 2, 'void' => 3, 'rent' => 4, 'late' => 5, 'payout' => 6, 'pickup' => 7, 'close' => 8, 'waive' => 9];
 
     private readonly string $zone;
@@ -398,9 +401,11 @@ final class CutoverReplay
 
     /**
      * The store's take on an item when PC1 sold it. The copy holds today's
-     * rates; where the PC1 line shows a different whole-percent take than
-     * today's (more than a rounding cent apart), the rate was changed after
-     * the sale, so the item carries PC1's rate at the time.
+     * rates. PC1 kept the store's share of each piece with the fraction of a
+     * cent dropped, so the rate PC1 used is the whole percent whose dropped-
+     * fraction share is exactly the share PC1 kept. Where today's rate does not
+     * give that share, the rate was changed after the sale, and the item sells
+     * at the whole percent nearest today's that does.
      *
      * @param array<string, mixed> $line
      */
@@ -413,15 +418,19 @@ final class CutoverReplay
             return;
         }
         $shown = $this->rung($desk, $session, $item);
-        if ($shown === null || $shown['line_no'] !== $lineNo || $shown['placement'] === 'store' || abs($shown['commission'] - $taken) <= 1) {
+        if ($shown === null || $shown['line_no'] !== $lineNo || $shown['placement'] === 'store' || intdiv($net * $shown['rate'], 10000) === $taken) {
             return;
         }
-        $percent = (int) round($taken * 100 / $net);
-        $bps = $percent * 100;
-        if ($bps < 0 || $bps > 10000 || abs(intdiv($net * $bps + 5000, 10000) - $taken) > 1) {
+        $best = null;
+        for ($percent = 0; $percent <= 100; $percent++) {
+            if (intdiv($net * $percent * 100, 10000) === $taken && ($best === null || abs($percent * 100 - $shown['rate']) < abs($best - $shown['rate']))) {
+                $best = $percent * 100;
+            }
+        }
+        if ($best === null) {
             throw new RuntimeException('PC1 sale ' . $number . ' took a store share PC2 cannot explain by a whole-percent rate');
         }
-        $desk->statements->change('UPDATE items SET commission_bps = ? WHERE id = ?::uuid', [$bps, $item]);
+        $desk->statements->change('UPDATE items SET commission_bps = ? WHERE id = ?::uuid', [$best, $item]);
         $desk->pricing->recheck($shown['ticket_id']);
         $this->report->count('Rates at sale', 'items whose store take today differs from what PC1 took when they sold in November; PC2 sold them at PC1\'s rate then');
     }
@@ -431,12 +440,12 @@ final class CutoverReplay
      * (ticket_quote), read in one statement: the rebuild reads it after every
      * scan, and the full cart is many statements.
      *
-     * @return array{ticket_id: string, line_no: int, price: int, commission: int, placement: string}|null
+     * @return array{ticket_id: string, line_no: int, price: int, commission: int, rate: int, placement: string}|null
      */
     private function rung(CutoverDesk $desk, string $session, string $item): ?array
     {
         $rows = $desk->statements->bound(
-            "SELECT ticket.id::text AS ticket_id, quote.line_no, quote.price_minor, quote.commission_minor, piece.placement
+            "SELECT ticket.id::text AS ticket_id, quote.line_no, quote.price_minor, quote.commission_minor, quote.commission_bps, piece.placement
              FROM tickets AS ticket
              CROSS JOIN LATERAL ticket_quote(ticket.id) AS quote
              JOIN items AS piece ON piece.id = quote.item_id
@@ -455,6 +464,7 @@ final class CutoverReplay
             'line_no' => RowValue::integer($row['line_no'] ?? null),
             'price' => RowValue::integer($row['price_minor'] ?? null),
             'commission' => RowValue::integer($row['commission_minor'] ?? null),
+            'rate' => RowValue::integer($row['commission_bps'] ?? null),
             'placement' => RowValue::string($row['placement'] ?? null),
         ];
     }
@@ -644,6 +654,27 @@ final class CutoverReplay
         }
         $session = $this->sessions[CutoverRow::text($receipt, 'register_session_id', 'PC1 rent receipt ' . $id)] ?? throw new RuntimeException('PC1 rent receipt ' . $id . ' was taken on a drawer that is not open');
         $vendor = $this->build->vendorId(CutoverRow::text($receipt, 'consignor_id', 'PC1 rent receipt ' . $id));
+        // PC1 rounded each piece's commission; PC2 rounds each vendor's total
+        // once. Rent taken from sales at a payout can therefore differ by a few
+        // cents, and a receipt that paid PC1's rent to the cent can be that much
+        // over PC2's. Only that small gap is taken off (from the card, then the
+        // checks, then the cash) and noted; anything larger stops the load.
+        $owedRows = $desk->statements->bound('SELECT vendor_open_rent(?::uuid) AS owed', [$vendor]);
+        $over = $cash + $card + $checks - RowValue::integer($owedRows[0]['owed'] ?? null);
+        if ($over > 0) {
+            if ($over > self::ROUNDING_GAP) {
+                throw new RuntimeException('PC1 rent receipt ' . $id . ' paid ' . CutoverReport::money($over) . ' more than PC2 says is owed');
+            }
+            $gap = $over;
+            $off = min($over, $card);
+            $card -= $off;
+            $over -= $off;
+            $off = min($over, $checks);
+            $checks -= $off;
+            $over -= $off;
+            $cash -= $over;
+            $this->report->note('Rent', 'PC1 rent receipt ' . (is_int($receipt['receipt_number'] ?? null) ? (string) $receipt['receipt_number'] : $id) . ' took ' . CutoverReport::money($gap) . ' less in PC2: PC1\'s rent owed was that much more because PC1 rounded each piece\'s commission.');
+        }
         $journal = $desk->postings->post(
             'post_rent_payment(?::uuid, ?, ?, ?, ?::date, ?, ?::uuid, ?, ?)',
             [$vendor, $cash, $card, $checks, $day, null, $session, $number, $cash > 0 ? $cash : null],
@@ -677,55 +708,54 @@ final class CutoverReplay
     }
 
     /**
-     * A late fee the store waived in PC1: PC2's fee on the same stay (the
-     * newest not already waived) is waived on that day with PC1's note, with
-     * the rent waive sign-off, as the rent screen does it.
+     * A late fee the store waived in PC1. PC1 and PC2 can apply rent taken
+     * from sales to a vendor's booths in a different order, so they need not
+     * charge the same booths a fee; what must match is how many of the
+     * vendor's fees for that late period stand. PC2 waives (newest first, with
+     * the rent waive sign-off and PC1's note, as the rent screen does) until
+     * the vendor has no more standing fees for the period than PC1 left.
      *
      * @param array<string, mixed> $fee
      */
     private function waive(CutoverDesk $desk, array $fee, string $day): void
     {
-        $feeId = CutoverRow::text($fee, 'booth_rent_late_fee_id', 'a PC1 late fee');
-        $what = 'PC1 late fee ' . $feeId;
-        foreach ($this->copy->rows('booth_rent_receipts') as $receipt) {
-            $lines = is_array($receipt['quoted_json'] ?? null) && is_array($receipt['quoted_json']['late_fee_lines'] ?? null) ? $receipt['quoted_json']['late_fee_lines'] : [];
-            foreach ($lines as $line) {
-                if (($receipt['status'] ?? null) === 'completed' && is_array($line) && ($line['late_fee_id'] ?? null) === $feeId) {
-                    // PC1 marked it waived but still took it in a rent payment;
-                    // the store has the money, so PC2 keeps the fee paid.
-                    $this->report->note('Late fees', $what . ' was waived in PC1 on ' . $day . ' but also paid in PC1 rent receipt ' . (is_int($receipt['receipt_number'] ?? null) ? (string) $receipt['receipt_number'] : '?') . '; PC2 keeps it paid, as the money was taken.');
-
-                    return;
-                }
+        $what = 'PC1 late fee ' . CutoverRow::text($fee, 'booth_rent_late_fee_id', 'a PC1 late fee');
+        $consignor = CutoverRow::text($fee, 'consignor_id', $what);
+        $period = CutoverRow::date($fee, 'late_period_start') ?? throw new RuntimeException($what . ' has no late period');
+        $waivedAt = CutoverRow::moment($fee, 'waived_at') ?? throw new RuntimeException($what . ' was not waived');
+        $standing = 0;
+        foreach ($this->copy->rows('booth_rent_late_fees') as $other) {
+            if (($other['consignor_id'] ?? null) !== $consignor || CutoverRow::date($other, 'late_period_start') !== $period) {
+                continue;
             }
+            $otherWaived = CutoverRow::moment($other, 'waived_at');
+            $standing += $otherWaived === null || $otherWaived > $waivedAt ? 1 : 0;
         }
-        $stay = $this->build->stays[CutoverRow::text($fee, 'assignment_id', $what)] ?? null;
-        if ($stay === null) {
-            $this->report->note('Late fees', $what . ' was waived in PC1 on a stay PC2 does not have, so there is nothing to waive.');
+        $vendor = $this->build->vendorId($consignor);
+        $open = $desk->statements->bound(
+            "SELECT journal.id::text AS id
+             FROM journals AS journal
+             WHERE journal.source_type = 'late_fee' AND NOT journal.is_reversal AND journal.posting_date >= ?::date
+               AND EXISTS (SELECT 1 FROM journal_lines AS line JOIN booth_assignments AS stay ON stay.id::text = line.subledger_ref
+                           WHERE line.journal_id = journal.id AND line.subledger_type = 'assignment' AND stay.vendor_id = ?::uuid)
+               AND NOT EXISTS (SELECT 1 FROM journals AS undone WHERE undone.reverses_journal_id = journal.id)
+             ORDER BY journal.posting_date DESC, journal.journal_no DESC",
+            [$period, $vendor]
+        );
+        $extra = count($open) - $standing;
+        if ($extra < 1) {
+            $this->report->note('Late fees', $what . ' was waived in PC1 on ' . $day . '; PC2 charged this vendor fewer fees for that period (rent from sales went to another booth), so none is left to waive.');
 
             return;
         }
-        $rows = $desk->statements->bound(
-            "SELECT journal.id::text AS id
-             FROM journals AS journal
-             WHERE journal.source_type = 'late_fee' AND NOT journal.is_reversal
-               AND EXISTS (SELECT 1 FROM journal_lines AS line
-                           WHERE line.journal_id = journal.id AND line.subledger_type = 'assignment' AND line.subledger_ref = ?)
-               AND NOT EXISTS (SELECT 1 FROM journals AS undone WHERE undone.reverses_journal_id = journal.id)
-             ORDER BY journal.posting_date DESC, journal.id DESC
-             LIMIT 1",
-            [$stay]
-        );
-        $journal = RowValue::optionalString($rows[0]['id'] ?? null);
-        if ($journal === null) {
-            throw new RuntimeException($what . ' was waived in PC1, but PC2 has no late fee on that stay to waive');
-        }
-        $vendor = $this->build->vendorId(CutoverRow::text($fee, 'consignor_id', $what));
         $note = CutoverRow::optionalText($fee, 'waive_note') ?? '';
-        $desk->ceiling->second('rent.waive', $vendor, '', '', static function () use ($desk, $journal, $day, $note): void {
-            (new \PerfectConsign\Feature\Rent\LateFee($desk->postings))->waive($journal, $day, $note);
-        });
-        $this->report->count('Late fees waived', 'late fees the store waived in PC1 in November, waived in PC2 the same day');
+        foreach (array_slice($open, 0, $extra) as $row) {
+            $journal = RowValue::string($row['id'] ?? null);
+            $desk->ceiling->second('rent.waive', $vendor, '', '', static function () use ($desk, $journal, $day, $note): void {
+                (new \PerfectConsign\Feature\Rent\LateFee($desk->postings))->waive($journal, $day, $note);
+            });
+            $this->report->count('Late fees waived', 'late fees the store waived in PC1 in November, waived in PC2 the same day');
+        }
     }
 
     /**
