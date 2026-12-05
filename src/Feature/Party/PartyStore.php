@@ -125,7 +125,7 @@ class PartyStore
         $rows = $this->statements->rows('SELECT next_vendor_code() AS code');
         $code = $rows[0]['code'] ?? null;
         if (!is_string($code) || $code === '') {
-            throw new \RuntimeException('the store did not offer a vendor code');
+            throw new \InvalidArgumentException('the store did not offer a vendor code');
         }
 
         return $code;

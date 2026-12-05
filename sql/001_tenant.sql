@@ -12447,6 +12447,25 @@ BEGIN
             RAISE EXCEPTION 'a sale with a returned item cannot be voided'
                 USING ERRCODE = '23514';
         END IF;
+        -- A booth correction moved an item's share to another vendor; voiding
+        -- the sale would take that share back from the first vendor a second
+        -- time while the other kept it. Undo the correction first.
+        IF EXISTS (
+            SELECT 1
+            FROM public.journals AS moved
+            WHERE moved.source_type = 'booth_correction'
+              AND moved.is_reversal = false
+              AND moved.posting_key LIKE 'booth-correction:' || NEW.reverses_journal_id::text || ':%'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.journals AS reversal
+                  WHERE reversal.reverses_journal_id = moved.id
+                    AND reversal.is_reversal = true
+              )
+        ) THEN
+            RAISE EXCEPTION 'a sale with a booth correction cannot be voided; undo the correction first'
+                USING ERRCODE = '23514';
+        END IF;
         FOR item, units IN
             SELECT sale.item_id,
                    sale.quantity - COALESCE((

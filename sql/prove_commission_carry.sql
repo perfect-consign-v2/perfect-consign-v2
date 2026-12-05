@@ -9,8 +9,9 @@
 -- 2. The running total (commission_carry) always equals the bookings behind it
 --    (commission_carry_entries) and the sale lines' commission.
 -- 3. A void takes a sale's pieces off the total, a return takes one piece off,
--- 4. a booth correction moves a piece's take to the right vendor, and voiding
---    the correction moves it back.
+-- 4. a booth correction moves a piece's take to the right vendor, the sale
+--    cannot be voided while the correction stands, and voiding the correction
+--    moves the take back.
 -- 5. The bookings cannot be changed, deleted or truncated, and the web's poster
 --    cannot write them or call the booking functions.
 -- One transaction, then ROLLBACK.
@@ -167,6 +168,21 @@ BEGIN
     END IF;
     PERFORM pg_temp.agrees(jalee, 'after a booth correction');
     PERFORM pg_temp.agrees(sarah, 'after a booth correction');
+    -- While the correction stands the sale cannot be voided, even though Jalee
+    -- is owed enough from her other sales to cover it (the void would take the
+    -- piece's share from her a second time while Sarah kept it).
+    PERFORM pg_temp.signed('sale.void', sales[2]::text);
+    BEGIN
+        PERFORM void_journal(sales[2], business_date(), '01900000-0000-7000-8000-00000000c62b');
+        SET CONSTRAINTS ALL IMMEDIATE;
+        RAISE EXCEPTION 'a sale with a booth correction was voided';
+    EXCEPTION
+        WHEN check_violation THEN
+            IF SQLERRM <> 'a sale with a booth correction cannot be voided; undo the correction first' THEN
+                RAISE;
+            END IF;
+    END;
+    SET CONSTRAINTS ALL DEFERRED;
     undone := void_journal(moved, business_date(), NULL);
     SET CONSTRAINTS ALL IMMEDIATE;
     SET CONSTRAINTS ALL DEFERRED;
