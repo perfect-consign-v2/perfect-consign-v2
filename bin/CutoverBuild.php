@@ -50,6 +50,14 @@ final class CutoverBuild
     /** @var array<string, string> PC1 item id => PC2 item id */
     public array $items = [];
 
+    /**
+     * Whether a vendor has a booth stay on a day, as the load has asked it
+     * (stays do not change while items are put on hand).
+     *
+     * @var array<string, bool>
+     */
+    public array $staying = [];
+
     /** @var array<string, array<string, string>> list => lower(name) => PC2 id */
     private array $lists = [];
 
@@ -614,6 +622,8 @@ final class CutoverBuild
     private function itemsAtCut(CutoverDays $days, CutoverDesk $desk): void
     {
         $since = CutoverItems::soldSince($this->copy, $this->cutEnd);
+        $maker = new CutoverItems($desk, $this, $this->report);
+        $pending = [];
         foreach ($this->copy->rows('items') as $item) {
             $created = CutoverRow::moment($item, 'created_at') ?? throw new RuntimeException('a PC1 item has no created_at');
             if ($created >= $this->cutEnd) {
@@ -624,8 +634,11 @@ final class CutoverBuild
             if ($quantity < 1) {
                 continue;
             }
-            $this->items[$id] = (new CutoverItems($desk, $this, $this->report))->insert($item, $quantity, $this->plan->storeConsignor, $this->plan->cutDay);
-            $this->keys->add('items', $id, 'items', $this->items[$id]);
+            $pending[$id] = $maker->values($item, $quantity, $this->plan->storeConsignor, $this->plan->cutDay);
+        }
+        foreach (array_combine(array_keys($pending), $maker->insertMany(array_values($pending))) as $id => $made) {
+            $this->items[$id] = $made;
+            $this->keys->add('items', $id, 'items', $made);
         }
         $this->keys->flush($days);
     }

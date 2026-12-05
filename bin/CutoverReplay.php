@@ -78,15 +78,30 @@ final class CutoverReplay
 
     public function replay(CutoverDays $days, CutoverDesk $desk): void
     {
-        foreach ($this->events() as $event) {
-            [$at, , $kind, $row] = $event;
-            $day = CutoverRow::day($at, $this->zone);
-            $label = 'PC1 ' . $kind . ' ' . $this->name($kind, $row) . ' at ' . $at->setTimezone(new DateTimeZone($this->zone))->format('H:i');
+        $events = $this->events();
+        $count = count($events);
+        for ($at = 0; $at < $count; $at++) {
+            [$when, , $kind, $row] = $events[$at];
+            $day = CutoverRow::day($when, $this->zone);
+            $label = 'PC1 ' . $kind . ' ' . $this->name($kind, $row) . ' at ' . $when->setTimezone(new DateTimeZone($this->zone))->format('H:i');
+            if ($kind === 'item') {
+                // Items that came in one after another on one day, with nothing
+                // else between them, go in together: one load day, one statement.
+                $arrived = [$row];
+                while ($at + 1 < $count && $events[$at + 1][2] === 'item' && CutoverRow::day($events[$at + 1][0], $this->zone) === $day) {
+                    $arrived[] = $events[++$at][3];
+                }
+                $label .= count($arrived) > 1 ? ' and the ' . (count($arrived) - 1) . ' added after it that day' : '';
+                $days->on($day, $label, function () use ($days, $desk, $arrived, $day): void {
+                    $this->items($desk, $arrived, $day);
+                    $this->keys->flush($days);
+                });
+                continue;
+            }
             $days->on($day, $label, function () use ($days, $desk, $kind, $row, $day): void {
                 match ($kind) {
                     'open' => $this->open($desk, $row),
                     'close' => $this->close($desk, $row, $day),
-                    'item' => $this->item($desk, $row, $day),
                     'sale' => $this->sale($desk, $row, $day),
                     'void' => $this->void($desk, $row, $day),
                     'rent' => $this->rent($desk, $row, $day),
@@ -247,26 +262,36 @@ final class CutoverReplay
     }
 
     /**
-     * An item added after the cut, with the units it had then: what PC1 has
-     * now plus what has sold since.
+     * Items added after the cut, each with the units it had then: what PC1
+     * has now plus what has sold since.
      *
-     * @param array<string, mixed> $item
+     * @param list<array<string, mixed>> $arrived
      */
-    private function item(CutoverDesk $desk, array $item, string $day): void
+    private function items(CutoverDesk $desk, array $arrived, string $day): void
     {
-        $id = CutoverRow::text($item, 'item_id', 'a PC1 item');
-        $added = CutoverRow::moment($item, 'created_at') ?? throw new RuntimeException('a PC1 item has no date');
-        $sold = 0;
-        foreach ($this->soldUnits[$id] ?? [] as [$at, $units]) {
-            $sold += $at >= $added ? $units : 0;
+        $maker = new CutoverItems($desk, $this->build, $this->report);
+        $pending = [];
+        foreach ($arrived as $item) {
+            $id = CutoverRow::text($item, 'item_id', 'a PC1 item');
+            $added = CutoverRow::moment($item, 'created_at') ?? throw new RuntimeException('a PC1 item has no date');
+            $sold = 0;
+            foreach ($this->soldUnits[$id] ?? [] as [$at, $units]) {
+                $sold += $at >= $added ? $units : 0;
+            }
+            $quantity = CutoverItems::onHandNow($item, $this->until) + $sold;
+            if ($quantity < 1) {
+                $this->report->count('Items not on hand', 'PC1 items added after the cut that had nothing on hand when added');
+                continue;
+            }
+            $pending[$id] = $maker->values($item, $quantity, $this->plan->storeConsignor, $day);
         }
-        $quantity = CutoverItems::onHandNow($item, $this->until) + $sold;
-        if ($quantity < 1) {
-            $this->report->count('Items not on hand', 'PC1 items added after the cut that had nothing on hand when added');
+        if ($pending === []) {
             return;
         }
-        $this->build->items[$id] = (new CutoverItems($desk, $this->build, $this->report))->insert($item, $quantity, $this->plan->storeConsignor, $day);
-        $this->keys->add('items', $id, 'items', $this->build->items[$id]);
+        foreach (array_combine(array_keys($pending), $maker->insertMany(array_values($pending))) as $id => $made) {
+            $this->build->items[$id] = $made;
+            $this->keys->add('items', $id, 'items', $made);
+        }
     }
 
     /**
@@ -312,32 +337,20 @@ final class CutoverReplay
             $item = $this->build->items[$pc1Item] ?? throw new RuntimeException('PC1 sale ' . $number . ' sells an item that is not on hand in PC2');
             $barcode = $desk->statements->bound('SELECT barcode FROM items WHERE id = ?::uuid', [$item]);
             $desk->tickets->scan($session, RowValue::string($barcode[0]['barcode'] ?? null));
-            $cart = $desk->tickets->cart($session);
-            $lineNo = null;
-            foreach ($cart['lines'] as $shown) {
-                if ($shown['item_id'] === $item) {
-                    $lineNo = $shown['line_no'];
-                }
-            }
-            if ($lineNo === null) {
-                throw new RuntimeException('PC1 sale ' . $number . ': the item did not ring up');
-            }
+            $rung = $this->rung($desk, $session, $item) ?? throw new RuntimeException('PC1 sale ' . $number . ': the item did not ring up');
+            $lineNo = $rung['line_no'];
             $unit = CutoverRow::cents($line, 'unit_price', 'PC1 sale ' . $number);
             $units = CutoverRow::integer($line, 'quantity', 'PC1 sale ' . $number);
             $discount = CutoverRow::cents($line, 'discount_amount', 'PC1 sale ' . $number);
             if ($units > 1) {
-                $desk->lines->quantity($cart['ticket_id'], $lineNo, $units);
+                $desk->lines->quantity($rung['ticket_id'], $lineNo, $units);
             }
-            $shownPrice = null;
-            foreach ($desk->tickets->cart($session)['lines'] as $shown) {
-                $shownPrice = $shown['line_no'] === $lineNo ? $shown['price'] : $shownPrice;
-            }
-            if ($shownPrice !== $unit) {
+            if ($rung['price'] !== $unit) {
                 $desk->tickets->price($session, $lineNo, $unit);
             }
             $this->rateAtSale($desk, $session, $item, $lineNo, $line, $number);
             if ($discount > 0) {
-                $ticket = $cart['ticket_id'];
+                $ticket = $rung['ticket_id'];
                 $desk->ceiling->priced('amount', $discount, '', '', $session, static function () use ($desk, $ticket, $lineNo, $discount): void {
                     $desk->lines->discount($ticket, $lineNo, 'amount', $discount, 'other');
                 });
@@ -391,12 +404,8 @@ final class CutoverReplay
         if ($net < 1) {
             return;
         }
-        $shown = null;
-        foreach ($desk->tickets->cart($session)['lines'] as $cartLine) {
-            $shown = $cartLine['line_no'] === $lineNo ? $cartLine : $shown;
-        }
-        $placement = $desk->statements->bound('SELECT placement FROM items WHERE id = ?::uuid', [$item]);
-        if ($shown === null || RowValue::string($placement[0]['placement'] ?? null) === 'store' || abs($shown['commission'] - $taken) <= 1) {
+        $shown = $this->rung($desk, $session, $item);
+        if ($shown === null || $shown['line_no'] !== $lineNo || $shown['placement'] === 'store' || abs($shown['commission'] - $taken) <= 1) {
             return;
         }
         $percent = (int) round($taken * 100 / $net);
@@ -405,8 +414,41 @@ final class CutoverReplay
             throw new RuntimeException('PC1 sale ' . $number . ' took a store share PC2 cannot explain by a whole-percent rate');
         }
         $desk->statements->change('UPDATE items SET commission_bps = ? WHERE id = ?::uuid', [$bps, $item]);
-        $desk->pricing->recheck($desk->tickets->cart($session)['ticket_id']);
+        $desk->pricing->recheck($shown['ticket_id']);
         $this->report->count('Rates at sale', 'items whose store take today differs from what PC1 took when they sold in November; PC2 sold them at PC1\'s rate then');
+    }
+
+    /**
+     * The open sale's line for one item, as the register prices it
+     * (ticket_quote), read in one statement: the rebuild reads it after every
+     * scan, and the full cart is many statements.
+     *
+     * @return array{ticket_id: string, line_no: int, price: int, commission: int, placement: string}|null
+     */
+    private function rung(CutoverDesk $desk, string $session, string $item): ?array
+    {
+        $rows = $desk->statements->bound(
+            "SELECT ticket.id::text AS ticket_id, quote.line_no, quote.price_minor, quote.commission_minor, piece.placement
+             FROM tickets AS ticket
+             CROSS JOIN LATERAL ticket_quote(ticket.id) AS quote
+             JOIN items AS piece ON piece.id = quote.item_id
+             WHERE ticket.session_id = ?::uuid AND ticket.status = 'open' AND quote.item_id = ?::uuid
+             ORDER BY quote.line_no DESC
+             LIMIT 1",
+            [$session, $item]
+        );
+        $row = $rows[0] ?? null;
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'ticket_id' => RowValue::string($row['ticket_id'] ?? null),
+            'line_no' => RowValue::integer($row['line_no'] ?? null),
+            'price' => RowValue::integer($row['price_minor'] ?? null),
+            'commission' => RowValue::integer($row['commission_minor'] ?? null),
+            'placement' => RowValue::string($row['placement'] ?? null),
+        ];
     }
 
     private function paidFromVendorBalance(string $saleId): bool

@@ -49,23 +49,27 @@ final class CutoverDays
         }
         $this->pdo->beginTransaction();
         try {
-            $this->owner();
-            $open = $this->pdo->prepare('SELECT platform.open_store_load_day(?, ?::date, ?)');
-            $open->execute([$this->schema, $day, $reason]);
-            $this->poster();
+            // One round trip: back to the installer, open the day, on as the
+            // poster (the store's database can be far away).
+            $this->pdo->exec(
+                'RESET ROLE; ' . $this->path()
+                . '; SELECT platform.open_store_load_day(' . $this->pdo->quote($this->schema) . ', '
+                . $this->pdo->quote($day) . '::date, ' . $this->pdo->quote($reason) . '); SET ROLE ' . $this->role
+            );
             $result = $work();
-            $this->pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
-            $this->owner();
-            $this->pdo->commit();
-
-            return $result;
+            $this->pdo->exec('SET CONSTRAINTS ALL IMMEDIATE; RESET ROLE');
         } catch (Throwable $error) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            $this->owner();
+            $this->pdo->rollBack();
+            $this->pdo->exec('RESET ROLE');
             throw new CutoverRefusal($day, $reason, $error);
         }
+        try {
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            throw new CutoverRefusal($day, $reason, $error);
+        }
+
+        return $result;
     }
 
     /**
@@ -80,35 +84,30 @@ final class CutoverDays
         if (!$this->pdo->inTransaction()) {
             throw new LogicException('the load writes its own records only inside a load day');
         }
-        $this->owner();
-        try {
-            $record = $this->pdo->prepare('SELECT platform.record_cutover_keys(?, ?::jsonb)');
-            foreach (array_chunk($keys, 500) as $chunk) {
-                $rows = array_map(
-                    static fn (array $key): array => [
-                        'source_table' => $key[0],
-                        'source_id' => $key[1],
-                        'target_table' => $key[2],
-                        'target_id' => $key[3],
-                    ],
-                    $chunk
-                );
-                $record->execute([$this->schema, json_encode($rows, JSON_THROW_ON_ERROR)]);
-            }
-        } finally {
-            $this->poster();
+        foreach (array_chunk($keys, 500) as $chunk) {
+            $rows = array_map(
+                static fn (array $key): array => [
+                    'source_table' => $key[0],
+                    'source_id' => $key[1],
+                    'target_table' => $key[2],
+                    'target_id' => $key[3],
+                ],
+                $chunk
+            );
+            // One round trip: to the installer, record, back to the poster.
+            $this->pdo->exec(
+                'RESET ROLE; SELECT platform.record_cutover_keys(' . $this->pdo->quote($this->schema) . ', '
+                . $this->pdo->quote(json_encode($rows, JSON_THROW_ON_ERROR)) . '::jsonb); SET ROLE ' . $this->role
+            );
         }
     }
 
-    private function owner(): void
+    /**
+     * The store's schema first. Set with each load day's first statement; a
+     * role change keeps it.
+     */
+    private function path(): string
     {
-        $this->pdo->exec('RESET ROLE');
-        $this->pdo->exec('SET search_path TO ' . $this->schema . ', pg_catalog, extensions');
-    }
-
-    private function poster(): void
-    {
-        $this->pdo->exec('SET ROLE ' . $this->role);
-        $this->pdo->exec('SET search_path TO ' . $this->schema . ', pg_catalog, extensions');
+        return 'SET search_path TO ' . $this->schema . ', pg_catalog, extensions';
     }
 }

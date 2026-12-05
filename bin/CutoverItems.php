@@ -81,11 +81,42 @@ final class CutoverItems
     }
 
     /**
-     * Adds one PC1 item on $day with $quantity on hand. Returns its PC2 id.
+     * Adds many items, 250 to a statement (the store's database can be far
+     * away). Returns their PC2 ids in the order given.
+     *
+     * @param list<list<string|int|null>> $values each from values()
+     * @return list<string>
+     */
+    public function insertMany(array $values): array
+    {
+        $ids = [];
+        foreach (array_chunk($values, 250) as $chunk) {
+            $rows = $this->desk->statements->bound(
+                'INSERT INTO items (code, vendor_id, description, price_minor, barcode, commission_bps, intake_on, expires_on,
+                                    quantity, placement, cost_minor, tax_exempt, brand_id, color_id, category_id, size_id, condition_id)
+                 VALUES ' . implode(', ', array_fill(0, count($chunk), '(?, ?::uuid, ?, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?::boolean, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid)')) . '
+                 RETURNING id::text AS id, lower(code) AS code',
+                array_merge(...$chunk)
+            );
+            $made = [];
+            foreach ($rows as $row) {
+                $made[RowValue::string($row['code'] ?? null)] = RowValue::string($row['id'] ?? null);
+            }
+            foreach ($chunk as $one) {
+                $ids[] = $made[mb_strtolower((string) $one[0])] ?? throw new RuntimeException('PC1 item ' . (string) $one[0] . ' was not made in PC2');
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The PC2 row for one PC1 item on $day with $quantity on hand.
      *
      * @param array<string, mixed> $item
+     * @return list<string|int|null>
      */
-    public function insert(array $item, int $quantity, string $storeConsignor, string $day): string
+    public function values(array $item, int $quantity, string $storeConsignor, string $day): array
     {
         $sku = CutoverRow::text($item, 'sku', 'a PC1 item');
         $what = 'PC1 item ' . $sku;
@@ -122,12 +153,7 @@ final class CutoverItems
         if ($expires !== null && $expires < $intake) {
             throw new RuntimeException($what . ' expires before it came in');
         }
-        $rows = $this->desk->statements->bound(
-            'INSERT INTO items (code, vendor_id, description, price_minor, barcode, commission_bps, intake_on, expires_on,
-                                quantity, placement, cost_minor, tax_exempt, brand_id, color_id, category_id, size_id, condition_id)
-             VALUES (?, ?::uuid, ?, ?, ?, ?, ?::date, ?::date, ?, ?, ?, ?::boolean, ?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid)
-             RETURNING id::text AS id',
-            [
+        return [
                 $sku,
                 $vendor,
                 CutoverRow::text($item, 'description', $what),
@@ -145,10 +171,7 @@ final class CutoverItems
                 $this->named('categories', $item, 'category_id', 'category_text', 'categories', 'category_id', 'category_name'),
                 $this->build->itemList($this->desk, 'sizes', CutoverRow::optionalText($item, 'size')),
                 $this->build->itemList($this->desk, 'conditions', CutoverRow::optionalText($item, 'condition')),
-            ]
-        );
-
-        return RowValue::string($rows[0]['id'] ?? null);
+            ];
     }
 
     /**
@@ -169,12 +192,18 @@ final class CutoverItems
 
     private function hasStay(string $vendor, string $day): bool
     {
+        $known = $this->build->staying[$vendor . ' ' . $day] ?? null;
+        if ($known !== null) {
+            return $known;
+        }
         $rows = $this->desk->statements->bound(
             'SELECT 1 AS found FROM booth_assignments
              WHERE vendor_id = ?::uuid AND cancelled_on IS NULL AND starts_on <= ?::date AND (ends_on IS NULL OR ends_on >= ?::date)
              LIMIT 1',
             [$vendor, $day, $day]
         );
+
+        $this->build->staying[$vendor . ' ' . $day] = $rows !== [];
 
         return $rows !== [];
     }

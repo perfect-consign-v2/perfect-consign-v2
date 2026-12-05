@@ -54,7 +54,11 @@ try {
         'pgsql:host=' . $settings['PC2_DB_HOST'] . ';port=' . $settings['PC2_DB_PORT'] . ';dbname=' . $settings['PC2_DB_NAME'],
         $settings['PC2_DB_USER'],
         $settings['PC2_DB_PASSWORD'],
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+        // Each statement goes to the server with its values in one round trip
+        // (no named prepare, no DEALLOCATE): the values still travel apart from
+        // the SQL. A store's database can be a long way off (the demo's is), and
+        // the rebuild makes hundreds of thousands of statements.
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, Pdo\Pgsql::ATTR_DISABLE_PREPARES => true],
     );
     $keys = new CutoverKeys();
     $build = new CutoverBuild($pdo, $copy, $plan, $keys, $report);
