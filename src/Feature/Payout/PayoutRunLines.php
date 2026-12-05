@@ -91,7 +91,9 @@ final class PayoutRunLines
                    SELECT 1 FROM payout_run_lines AS existing
                    WHERE existing.run_id = ?::uuid AND existing.vendor_id = payout_pack.vendor_id
                )',
-            [$runId, $sourceRunId, $vendorId, $runId]
+            // The one-vendor run's own figures: it pays everything owed to date,
+            // with its own clawback and rent links (the month's draft stops at its window).
+            [$runId, $runId, $vendorId, $runId]
         );
         $this->vendorLine($runId, $vendorId);
         $this->copyVendorSales($runId, $sourceRunId, $vendorId);
