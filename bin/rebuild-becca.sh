@@ -1,7 +1,8 @@
 #!/bin/bash
 # Rebuilds Becca's store on the demo host from the newest copy of her PC1
 # store the owner uploaded to var/cutover (beccas-bargains-*.tgz), only when
-# the owner asks (the rebuild-becca workflow). Deploys never run it. The
+# the owner asks (run on the host, or by the rebuild-becca workflow once it is
+# added). Deploys never run it. The
 # rebuild wipes her store and builds it again, so every run starts fresh.
 set -euo pipefail
 

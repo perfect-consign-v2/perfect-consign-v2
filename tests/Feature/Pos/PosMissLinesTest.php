@@ -44,6 +44,7 @@ use PerfectConsign\Feature\Pos\BoothCorrection;
 use PerfectConsign\Feature\Pos\CheckoutBasket;
 use PerfectConsign\Feature\Pos\CustomerController;
 use PerfectConsign\Feature\Pos\CustomerDirectory;
+use PerfectConsign\Feature\Pos\CustomerExemptions;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Pos\GiftIssue;
 use PerfectConsign\Feature\Pos\GiftIssuePosting;
@@ -679,7 +680,7 @@ final class PosMissLinesTest extends TestCase
         $door = $this->door('GET', '/' . MallDoor::SLUG . '/customers', [], []);
         $directory = new RoutedStatements($this->createStub(PDO::class));
         $html = $this->capture(function () use ($door, $directory): void {
-            (new CustomerController($door->app, new CustomerDirectory($directory), new CustomerStore($directory, new PartyIdentity($directory)), new SellerPaths($door->mall), QuietAudit::journal($directory, $door->actor)))->show(MallDoor::SLUG);
+            (new CustomerController($door->app, new CustomerDirectory($directory), new CustomerStore($directory, new PartyIdentity($directory)), new SellerPaths($door->mall), QuietAudit::journal($directory, $door->actor), new CustomerExemptions($directory, new PartyIdentity($directory), $this->createStub(SaleCeiling::class))))->show(MallDoor::SLUG);
         });
         self::assertStringContainsString('No customers yet.', $html);
 
@@ -694,7 +695,7 @@ final class PosMissLinesTest extends TestCase
             'customer_email' => 'ada@example.test',
         ]);
         $this->capture(function () use ($door, $store, $statements): void {
-            (new CustomerController($door->app, new CustomerDirectory($statements), $store, new SellerPaths($door->mall), QuietAudit::journal($statements, $door->actor)))->save(MallDoor::SLUG, MallDoor::PARTY);
+            (new CustomerController($door->app, new CustomerDirectory($statements), $store, new SellerPaths($door->mall), QuietAudit::journal($statements, $door->actor), new CustomerExemptions($statements, new PartyIdentity($statements), $this->createStub(SaleCeiling::class))))->save(MallDoor::SLUG, MallDoor::PARTY);
         });
 
         $missing = new RoutedStatements($this->createStub(PDO::class));
@@ -705,7 +706,7 @@ final class PosMissLinesTest extends TestCase
             'customer_email' => 'ada@example.test',
         ]);
         $html = $this->capture(function () use ($door, $missing): void {
-            (new CustomerController($door->app, new CustomerDirectory($missing), new CustomerStore($missing, new PartyIdentity($missing)), new SellerPaths($door->mall), QuietAudit::journal($missing, $door->actor)))->save(MallDoor::SLUG, MallDoor::PARTY);
+            (new CustomerController($door->app, new CustomerDirectory($missing), new CustomerStore($missing, new PartyIdentity($missing)), new SellerPaths($door->mall), QuietAudit::journal($missing, $door->actor), new CustomerExemptions($missing, new PartyIdentity($missing), $this->createStub(SaleCeiling::class))))->save(MallDoor::SLUG, MallDoor::PARTY);
         });
         self::assertStringContainsString('ada@example.test', $html);
 
@@ -714,7 +715,7 @@ final class PosMissLinesTest extends TestCase
             'code' => 'ADA',
         ]);
         $this->capture(function () use ($door, $missing): void {
-            (new CustomerController($door->app, new CustomerDirectory($missing), new CustomerStore($missing, new PartyIdentity($missing)), new SellerPaths($door->mall), QuietAudit::journal($missing, $door->actor)))->addVendorRole(MallDoor::SLUG, MallDoor::PARTY);
+            (new CustomerController($door->app, new CustomerDirectory($missing), new CustomerStore($missing, new PartyIdentity($missing)), new SellerPaths($door->mall), QuietAudit::journal($missing, $door->actor), new CustomerExemptions($missing, new PartyIdentity($missing), $this->createStub(SaleCeiling::class))))->addVendorRole(MallDoor::SLUG, MallDoor::PARTY);
         });
     }
 

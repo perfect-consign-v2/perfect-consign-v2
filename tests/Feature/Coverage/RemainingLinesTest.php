@@ -30,6 +30,7 @@ use PerfectConsign\Feature\Mall\MallSettings;
 use PerfectConsign\Feature\Party\PartyIdentity;
 use PerfectConsign\Feature\Pos\CustomerController;
 use PerfectConsign\Feature\Pos\CustomerDirectory;
+use PerfectConsign\Feature\Pos\CustomerExemptions;
 use PerfectConsign\Feature\Pos\CustomerStore;
 use PerfectConsign\Feature\Party\SellerPaths;
 use PerfectConsign\Feature\Pos\ReceiptChange;
@@ -301,6 +302,7 @@ final class RemainingLinesTest extends TestCase
                     'tax' => 0,
                     'tax_bps' => 0,
                     'waiver' => '',
+                    'waiver_number' => '',
                     'due' => 0,
                     'cash_round' => 0,
                     'cash_due' => 0,
@@ -330,6 +332,7 @@ final class RemainingLinesTest extends TestCase
                 new CustomerStore($missing, new PartyIdentity($missing)),
                 new SellerPaths($door->mall),
                 QuietAudit::journal($missing, $door->actor),
+                new CustomerExemptions($missing, new PartyIdentity($missing), $this->createStub(SaleCeiling::class)),
             ))->save(MallDoor::SLUG, MallDoor::PARTY);
         });
         self::assertStringContainsString('ada@example.test', $html);

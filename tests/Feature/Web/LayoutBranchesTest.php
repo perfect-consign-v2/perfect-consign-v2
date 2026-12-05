@@ -431,6 +431,7 @@ final class LayoutBranchesTest extends TestCase
                 'tax' => 0,
                 'tax_bps' => 0,
                 'waiver' => '',
+                'waiver_number' => '',
                 'due' => 0,
                 'cash_round' => 0,
                 'cash_due' => 0,

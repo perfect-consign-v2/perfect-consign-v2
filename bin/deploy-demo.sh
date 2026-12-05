@@ -151,7 +151,7 @@ deploy_migrate() {
     # Becca's store is rebuilt only when the owner runs rebuild-becca; a
     # recreated database no longer has it.
     if [[ "$reinstalled" -eq 1 ]] && ls "${root}"/var/cutover/beccas-bargains-*.tgz >/dev/null 2>&1; then
-        echo "deploy-demo: the database was recreated, so Becca's store is gone; run the rebuild-becca workflow to build it again"
+        echo "deploy-demo: the database was recreated, so Becca's store is gone; run bin/rebuild-becca.sh on this host to build it again"
     fi
 
     # Platform admin forgot-password and operator notices need a planted admin and

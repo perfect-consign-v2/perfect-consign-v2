@@ -369,6 +369,7 @@ final class CopyBranchesTest extends TestCase
                 'tax' => 0,
                 'tax_bps' => 0,
                 'waiver' => '',
+                'waiver_number' => '',
                 'due' => $remaining,
                 'cash_round' => 0,
                 'cash_due' => $remaining,

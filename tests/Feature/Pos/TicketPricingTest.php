@@ -18,7 +18,7 @@ final class TicketPricingTest extends TestCase
         $statements->method('bound')->willReturn([]);
         $pricing = new TicketPricing($statements);
 
-        self::assertSame(['kind' => null, 'value' => null, 'reason' => '', 'waiver' => ''], $pricing->adjustment('missing'));
+        self::assertSame(['kind' => null, 'value' => null, 'reason' => '', 'waiver' => '', 'waiver_number' => ''], $pricing->adjustment('missing'));
     }
 
     public function testAZeroDiscountClearsTheTicket(): void
@@ -65,6 +65,7 @@ final class TicketPricingTest extends TestCase
             'value' => 500,
             'reason' => 'sale',
             'waiver' => '',
+            'waiver_number' => '',
         ], (new TicketPricing($statements))->adjustment('ticket-1'));
     }
 

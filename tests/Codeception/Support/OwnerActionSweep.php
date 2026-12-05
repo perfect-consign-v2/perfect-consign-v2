@@ -279,6 +279,15 @@ final class OwnerActionSweep
                 'customer_name' => $buyer,
                 'customer_phone' => '555-0100',
             ], ['Customer saved.']);
+            $this->http->post('/customers/' . $this->customerId . '/tax-exempt', [
+                'exempt_action' => 'save',
+                'exempt_reason' => 'resale',
+                'exempt_number' => 'STS-' . $this->tag(),
+                'exempt_expires_on' => '',
+            ], ['sales are tax-free while the permit is good.']);
+            $this->http->post('/customers/' . $this->customerId . '/tax-exempt', [
+                'exempt_action' => 'remove',
+            ], ['This customer pays sales tax again.']);
             $this->http->post('/customers/' . $this->customerId . '/vendor-role', [
                 'code' => 'c' . $this->tag(),
             ], ['Vendor role added.']);
