@@ -114,7 +114,7 @@ $standingBadge = $active ? 'badge-success' : 'badge-warning';
                 <div class="field">
                     <label for="code">Code</label>
                     <input class="input" id="code" name="code" value="<?= View::text($codeText) ?>" required>
-                    <p class="muted text-sm"><?= $consignmentOnly ? 'The code is how this store finds the consignor.' : 'The code is how this mall finds the vendor.' ?></p>
+                    <p class="muted text-sm"><?= $consignmentOnly ? 'The code is how this store finds the consignor.' : 'The code is how this mall finds the vendor.' ?> A code is never used twice<?= $editing ? '' : ', so the next free number is filled in' ?>.</p>
                 </div>
                 <div class="field">
                     <label for="business_name">Business name</label>

@@ -21,6 +21,8 @@ final class ActivityPhrase
         'check.return' => 'Recorded a bounced check',
         'customer.create' => 'Added a customer',
         'customer.edit' => 'Changed a customer',
+        'customer.tax_exempt' => 'Marked a customer tax exempt',
+        'customer.tax_exempt_removed' => 'Removed a customer\'s tax exemption',
         'email.change' => 'Changed a sign-in email',
         'email.change_request' => 'Asked to change a sign-in email',
         'export.records' => 'Downloaded records',

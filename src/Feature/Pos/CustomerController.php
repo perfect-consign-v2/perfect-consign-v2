@@ -18,6 +18,7 @@ final class CustomerController
         private readonly CustomerStore $customers,
         private readonly SellerPaths $sellerPaths,
         private readonly JournalAudit $audit,
+        private readonly CustomerExemptions $exemptions,
     ) {
     }
 
@@ -116,6 +117,32 @@ final class CustomerController
         }
     }
 
+    #[Route('/([a-z][a-z0-9-]{0,62})/customers/([0-9a-fA-F-]{36})/tax-exempt', ['POST'])]
+    public function taxExempt(string $slug, string $id): void
+    {
+        $this->app->checkCsrf();
+        $this->app->open($slug, true);
+        $request = $this->app->request();
+        $back = '/' . $slug . '/customers/' . $id . '/edit';
+        try {
+            if ($request->field('exempt_action') === 'remove') {
+                $this->exemptions->remove($id);
+                $this->app->redirect($back, 'This customer pays sales tax again.');
+            }
+            $this->exemptions->save(
+                $id,
+                $request->field('exempt_reason'),
+                $request->field('exempt_number'),
+                $request->field('exempt_expires_on'),
+                $request->field('override_user'),
+                $request->field('override_password'),
+            );
+            $this->app->redirect($back, 'Saved. This customer\'s sales are tax-free while the permit is good.');
+        } catch (DatabaseRefusal $refusal) {
+            $this->app->redirect($back, null, $this->app->catchRefusal($refusal));
+        }
+    }
+
     #[Route('/([a-z][a-z0-9-]{0,62})/customers/([0-9a-fA-F-]{36})/(?:vendor|consignor|consignors)-role', ['POST'])]
     public function addVendorRole(string $slug, string $id): void
     {
@@ -147,6 +174,8 @@ final class CustomerController
             'error' => $error,
             'sellerList' => $creating ? '' : $this->sellerPaths->list($slug),
             'sellerRoleAction' => $creating ? '' : $this->sellerRoleAction($slug, $customer['id']),
+            'exemption' => $creating ? null : $this->exemptions->find($customer['id']),
+            'exemptReasons' => CustomerExemptions::REASONS,
         ]);
     }
 

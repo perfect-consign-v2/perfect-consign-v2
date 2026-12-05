@@ -115,7 +115,7 @@ final class SaleReceipt
     private function note(string $journalId): array
     {
         $rows = $this->statements->bound(
-            'SELECT discount_reason, tax_waiver_reason FROM tickets WHERE posted_journal_id = ?::uuid',
+            'SELECT discount_reason, tax_waiver_reason, tax_waiver_number FROM tickets WHERE posted_journal_id = ?::uuid',
             [$journalId]
         );
         $row = $rows[0] ?? null;
@@ -124,10 +124,11 @@ final class SaleReceipt
         }
         $reason = $row['discount_reason'] ?? null;
         $waiver = $row['tax_waiver_reason'] ?? null;
+        $permit = $row['tax_waiver_number'] ?? null;
 
         return [
             'discount_reason' => is_string($reason) ? $reason : '',
-            'waiver' => is_string($waiver) ? $waiver : '',
+            'waiver' => (is_string($waiver) ? $waiver : '') . (is_string($permit) && $permit !== '' ? ', permit ' . $permit : ''),
         ];
     }
 

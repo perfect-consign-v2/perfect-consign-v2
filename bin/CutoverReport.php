@@ -48,20 +48,6 @@ final class CutoverReport
     }
 
     /**
-     * PC1 keeps a customer's tax exemption; PC2 decides it on each sale.
-     *
-     * @param array<string, mixed> $party
-     */
-    public function customerExemption(array $party, string $name): void
-    {
-        if (($party['tax_exempt'] ?? false) !== true) {
-            return;
-        }
-        $number = is_string($party['tax_exempt_number'] ?? null) ? $party['tax_exempt_number'] : 'no number';
-        $this->note('Customer tax exemptions', $name . ' (' . $number . ')');
-    }
-
-    /**
      * @param array<string, mixed> $stay
      */
     public function pastStay(array $stay): void

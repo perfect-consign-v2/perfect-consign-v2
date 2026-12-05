@@ -31,6 +31,7 @@ final class PosRegister
      *     tax: int,
      *     tax_bps: int,
      *     waiver: string,
+     *     waiver_number: string,
      *     due: int,
      *     cash_round: int,
      *     cash_due: int,

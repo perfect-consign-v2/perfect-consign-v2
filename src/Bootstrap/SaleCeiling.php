@@ -48,6 +48,15 @@ class SaleCeiling
         $this->signed('sale.tax_free', $entityId, 1, $overrideUser, $overridePassword, 'ticket', $work);
     }
 
+    /**
+     * A customer recorded as tax exempt, signed off the same way as a
+     * tax-free sale; $work writes the exemption.
+     */
+    public function exempted(string $partyId, string $overrideUser, #[\SensitiveParameter] string $overridePassword, callable $work): void
+    {
+        $this->signed('sale.tax_free', $partyId, 1, $overrideUser, $overridePassword, 'customer', $work);
+    }
+
     public function note(string $action, string $entityType, string $entityId): void
     {
         $this->requireSubject();

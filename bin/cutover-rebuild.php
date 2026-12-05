@@ -66,6 +66,7 @@ try {
     fwrite(STDOUT, 'opening posted for the close of ' . $plan->cutDay . "\n");
     (new CutoverReplay($copy, $plan, $build, $keys, $report))->replay($days, $desk);
     fwrite(STDOUT, 'replayed through ' . $plan->throughDay . "\n");
+    $build->exemptions($days, $desk);
     $written = $report->write($copy->directory() . '/..');
     fwrite(STDOUT, 'load report: ' . $written . "\n");
 } catch (CutoverRefusal $refusal) {

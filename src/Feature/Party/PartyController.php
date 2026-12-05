@@ -80,7 +80,8 @@ final class PartyController
     #[Route('/([a-z][a-z0-9-]{0,62})/(?:vendors|consignors)/new', ['GET'])]
     public function create(string $slug): void
     {
-        $this->forms->form($slug, null, null);
+        $this->app->open($slug, true);
+        $this->forms->form($slug, ['code' => $this->parties->suggestedVendorCode()], null);
     }
 
     #[Route('/([a-z][a-z0-9-]{0,62})/(?:vendors|consignors)', ['POST'])]

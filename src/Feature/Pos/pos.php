@@ -23,6 +23,7 @@ $showBrand = ($showBrand ?? true) === true;
  *     tax: int,
  *     tax_bps: int,
  *     waiver: string,
+ *     waiver_number: string,
  *     due: int,
  *     cash_round: int,
  *     cash_due: int,
@@ -259,7 +260,7 @@ require $templateDirectory . '/Feature/Pos/register-nav.php';
                 </p>
             <?php endif; ?>
             <?php if ($cart['waiver'] !== ''): ?>
-                <p><span class="badge" id="tax-waived">Tax waived</span> <?= View::text($cart['waiver']) ?></p>
+                <p><span class="badge" id="tax-waived">Tax waived</span> <?= View::text($cart['waiver']) ?><?php if ($cart['waiver_number'] !== ''): ?> <span class="muted">(tax-exempt customer, permit <?= View::text($cart['waiver_number']) ?>)</span><?php endif; ?></p>
             <?php else: ?>
                 <p class="register-summary"><span>Tax</span><span id="summary-tax"><?= View::text(View::money(RowValue::integer($cart['tax']))) ?></span></p>
             <?php endif; ?>

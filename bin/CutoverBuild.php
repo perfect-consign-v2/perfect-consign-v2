@@ -369,13 +369,16 @@ final class CutoverBuild
             }
         }
         $codes = [];
+        $notCarried = [];
         foreach ($this->copy->rows('consignors') as $consignor) {
             $id = CutoverRow::text($consignor, 'consignor_id', 'a PC1 vendor');
             if (isset($this->plan->leftOut[$id])) {
                 $this->report->note('Left out', 'PC1 vendor ' . (CutoverRow::optionalText($consignor, 'custom_id') ?? '?') . ': ' . $this->plan->leftOut[$id]);
+                $notCarried[] = CutoverRow::optionalText($consignor, 'custom_id');
                 continue;
             }
             if ($id === $this->plan->storeConsignor) {
+                $notCarried[] = CutoverRow::optionalText($consignor, 'custom_id');
                 continue;
             }
             $code = CutoverRow::text($consignor, 'custom_id', 'PC1 vendor ' . $id);
@@ -388,7 +391,6 @@ final class CutoverBuild
             $commission = CutoverRow::bps($consignor, 'default_commission_pct', 'PC1 vendor ' . $code);
             // PC1's exemption is the vendor's own as a buyer (a resale number); in PC2
             // a tax-exempt vendor's items would sell untaxed, so it is not that flag.
-            $this->report->customerExemption($person, 'Vendor ' . $code);
             $vendor = $desk->parties->addVendor(new VendorDraft([
                 'code' => $code,
                 'first_name' => CutoverRow::text($person, 'first_name', 'PC1 vendor ' . $code),
@@ -422,6 +424,13 @@ final class CutoverBuild
                 $this->report->note('Payouts', 'Vendor ' . $code . ': ' . $this->plan->creditOnly[$id] . '.');
             }
         }
+        // A number PC1 gave a vendor who is not carried over is still never
+        // given out again in PC2 (a carried vendor holding it keeps it).
+        foreach ($notCarried as $code) {
+            if ($code !== null) {
+                $desk->statements->bound('SELECT retire_vendor_code(?, ?)', [$code, 'used in PC1']);
+            }
+        }
         foreach (array_keys($customers) as $party) {
             if (isset($this->parties[$party])) {
                 continue;
@@ -433,6 +442,54 @@ final class CutoverBuild
             $this->keys->add('parties', $party, 'parties', $partyId);
         }
         $this->keys->flush($days);
+    }
+
+    /**
+     * Every PC1 party marked tax exempt (customers, and vendors who buy) is a
+     * tax-exempt customer in PC2 with the same permit number, recorded after
+     * November is replayed so November's sales stay as PC1 charged them. An
+     * Oklahoma sales tax permit (STS-) is a resale exemption; any other number
+     * is recorded as "other" for the owner to check.
+     */
+    public function exemptions(CutoverDays $days, CutoverDesk $desk): void
+    {
+        $found = [];
+        foreach (['persons' => 'a PC1 person', 'organizations' => 'a PC1 business'] as $table => $what) {
+            foreach ($this->copy->rows($table) as $row) {
+                if (($row['tax_exempt'] ?? false) !== true) {
+                    continue;
+                }
+                $party = CutoverRow::text($row, 'party_id', $what);
+                $name = CutoverRow::optionalText($row, 'full_name')
+                    ?? CutoverRow::optionalText($row, 'legal_name')
+                    ?? trim((CutoverRow::optionalText($row, 'first_name') ?? '') . ' ' . (CutoverRow::optionalText($row, 'last_name') ?? ''));
+                $number = CutoverRow::optionalText($row, 'tax_exempt_number');
+                if (!isset($this->parties[$party])) {
+                    $this->report->note('Customer tax exemptions', $name . ' is not brought over, so neither is the exemption.');
+                    continue;
+                }
+                if ($number === null) {
+                    $this->report->note('Customer tax exemptions', $name . ' has no permit number in PC1, so pays sales tax in PC2 until one is entered.');
+                    continue;
+                }
+                $reason = str_starts_with(strtoupper($number), 'STS-') ? 'resale' : 'other';
+                $found[] = [$this->parties[$party], $number, $reason];
+                $this->report->note('Customer tax exemptions', $name . ' (' . $number . ', ' . $reason . ')');
+            }
+        }
+        if ($found === []) {
+            return;
+        }
+        $days->on($this->plan->throughDay, 'customer tax exemptions from PC1', static function () use ($desk, $found): void {
+            foreach ($found as [$party, $number, $reason]) {
+                $desk->ceiling->exempted($party, '', '', static function () use ($desk, $party, $number, $reason): void {
+                    $desk->statements->change(
+                        'INSERT INTO customer_tax_exemptions (party_id, reason, number) VALUES (?::uuid, ?, ?)',
+                        [$party, $reason, $number]
+                    );
+                });
+            }
+        });
     }
 
     private function partyOfVendor(CutoverDesk $desk, string $vendor): string
@@ -459,7 +516,6 @@ final class CutoverBuild
             new PersonPlace(CutoverRow::optionalText($person, 'address'), null, null, null),
             PartyRoleType::CUSTOMER,
         );
-        $this->report->customerExemption($person, $first . ' ' . $last);
 
         return $created['party_id'];
     }
@@ -481,7 +537,6 @@ final class CutoverBuild
         $book = $desk->identity->contacts();
         $book->replaceContacts($party, $book->primaryPair(CutoverRow::optionalText($organization, 'phone'), CutoverRow::optionalText($organization, 'email')));
         $desk->identity->ensureRole($party, PartyRoleType::CUSTOMER);
-        $this->report->customerExemption($organization, $legal);
 
         return $party;
     }

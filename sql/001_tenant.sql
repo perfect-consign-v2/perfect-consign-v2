@@ -3792,7 +3792,8 @@ BEGIN
     IF NEW.discount_kind IS DISTINCT FROM OLD.discount_kind
         OR NEW.discount_value IS DISTINCT FROM OLD.discount_value
         OR NEW.discount_reason IS DISTINCT FROM OLD.discount_reason
-        OR NEW.tax_waiver_reason IS DISTINCT FROM OLD.tax_waiver_reason THEN
+        OR NEW.tax_waiver_reason IS DISTINCT FROM OLD.tax_waiver_reason
+        OR NEW.tax_waiver_number IS DISTINCT FROM OLD.tax_waiver_number THEN
         RAISE EXCEPTION 'a posted ticket cannot change'
             USING ERRCODE = '23514';
     END IF;
@@ -7387,6 +7388,18 @@ CREATE TABLE public.vendors (
     CONSTRAINT vendors_tax_id_chk CHECK (((tax_id IS NULL) OR ((tax_id = btrim(tax_id)) AND (tax_id <> ''::text) AND (char_length(tax_id) <= 40))))
 );
 
+-- Every code a vendor of this store has ever had, and codes the store retired
+-- (vendor_id empty), kept for good so no code is given out twice.
+CREATE TABLE public.vendor_codes_used (
+    code text NOT NULL,
+    vendor_id uuid,
+    reason text NOT NULL,
+    used_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT vendor_codes_used_code_chk CHECK (((code = btrim(code)) AND (code <> ''::text) AND (char_length(code) <= 40))),
+    CONSTRAINT vendor_codes_used_reason_chk CHECK (((reason = btrim(reason)) AND (reason <> ''::text) AND (char_length(reason) <= 200))),
+    CONSTRAINT vendor_codes_used_vendor_reason_chk CHECK (((vendor_id IS NULL) OR (reason = 'vendor'::text)))
+);
+
 CREATE VIEW public.payout_pack AS
  WITH params AS (
          SELECT run.id AS run_id,
@@ -9443,6 +9456,10 @@ BEGIN
 END;
 $$;
 
+-- A vendor number belongs to one vendor forever. One in use now is refused as
+-- before; one another vendor had (since renumbered or deleted), or one the
+-- store retired, is refused too, so a number on an old tag, check or
+-- statement never points at someone else.
 CREATE FUNCTION public.refuse_duplicate_vendor_code() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'public'
@@ -9455,7 +9472,76 @@ BEGIN
         RAISE EXCEPTION 'That code is already used.'
             USING ERRCODE = '23505';
     END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.vendor_codes_used AS used
+        WHERE used.code = NEW.code AND used.vendor_id IS DISTINCT FROM NEW.id
+    ) THEN
+        RAISE EXCEPTION 'Code % was used before. A code is never used twice; pick another.', NEW.code
+            USING ERRCODE = '23505';
+    END IF;
     RETURN NEW;
+END;
+$$;
+
+-- Every code a vendor takes is kept in vendor_codes_used, for good.
+CREATE FUNCTION public.record_vendor_code() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    INSERT INTO public.vendor_codes_used (code, vendor_id, reason)
+    VALUES (NEW.code, NEW.id, 'vendor')
+    ON CONFLICT (code) DO NOTHING;
+    RETURN NEW;
+END;
+$$;
+
+-- Keeps a code no vendor in this store holds from ever being given out, such
+-- as the number of a vendor left behind in the store's earlier system. A code
+-- a vendor holds now is already kept; asking again changes nothing.
+CREATE FUNCTION public.retire_vendor_code(typed_code text, why text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    INSERT INTO public.vendor_codes_used (code, vendor_id, reason)
+    VALUES (btrim(COALESCE(typed_code, '')), NULL, btrim(COALESCE(why, '')))
+    ON CONFLICT (code) DO NOTHING;
+END;
+$$;
+
+-- The code the add-vendor form offers: the lowest whole number no vendor in
+-- this store has ever had (a code written with leading zeros counts as its
+-- number). Codes with letters are the store's own choice and are never offered.
+CREATE FUNCTION public.next_vendor_code() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+    WITH taken AS (
+        SELECT used.code::bigint AS number
+        FROM public.vendor_codes_used AS used
+        WHERE used.code ~ '^[0-9]{1,15}$'
+        UNION
+        SELECT vendor.code::bigint
+        FROM public.vendors AS vendor
+        WHERE vendor.code ~ '^[0-9]{1,15}$'
+    )
+    SELECT min(candidate.number)::text
+    FROM (
+        SELECT 1::bigint AS number
+        UNION ALL
+        SELECT taken.number + 1 FROM taken
+    ) AS candidate
+    WHERE NOT EXISTS (SELECT 1 FROM taken WHERE taken.number = candidate.number);
+$$;
+
+CREATE FUNCTION public.reject_vendor_code_rewrite() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    RAISE EXCEPTION 'a used vendor code is kept for good'
+        USING ERRCODE = '25006';
 END;
 $$;
 
@@ -11919,6 +12005,81 @@ $$;
 -- A discount or a tax-free sale on a ticket stands only with a sign-off for
 -- that register shift, in the same transaction, covering at least that much
 -- (an amount off counts as the whole price).
+-- Whether a customer's exemption with this reason and number is current today.
+CREATE FUNCTION public.customer_exemption_current(customer uuid, wanted_reason text, wanted_number text) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.customer_tax_exemptions AS exemption
+        WHERE exemption.party_id = customer
+          AND exemption.reason = wanted_reason
+          AND exemption.number = wanted_number
+          AND (exemption.expires_on IS NULL OR exemption.expires_on >= public.business_date())
+    )
+$$;
+
+-- Adding a customer to an open sale makes it tax-free with their current
+-- exemption, unless the sale was already made tax-free; taking that customer
+-- off (or changing to another) takes their exemption off with them.
+CREATE FUNCTION public.apply_customer_tax_exemption() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE
+    exempt_reason text;
+    exempt_number text;
+BEGIN
+    IF NEW.status <> 'open' THEN
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.customer_party_id IS NOT DISTINCT FROM OLD.customer_party_id THEN
+            RETURN NEW;
+        END IF;
+        IF OLD.tax_waiver_number IS NOT NULL THEN
+            NEW.tax_waiver_reason := NULL;
+            NEW.tax_waiver_number := NULL;
+        END IF;
+    END IF;
+    IF NEW.customer_party_id IS NOT NULL AND NEW.tax_waiver_reason IS NULL THEN
+        SELECT exemption.reason, exemption.number INTO exempt_reason, exempt_number
+        FROM public.customer_tax_exemptions AS exemption
+        WHERE exemption.party_id = NEW.customer_party_id
+          AND (exemption.expires_on IS NULL OR exemption.expires_on >= public.business_date());
+        IF FOUND THEN
+            NEW.tax_waiver_reason := exempt_reason;
+            NEW.tax_waiver_number := exempt_number;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- Recording or changing a customer's exemption needs the tax-free sign-off
+-- for that customer in the same transaction.
+CREATE FUNCTION public.require_exemption_sign_off() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND (NEW.party_id, NEW.reason, NEW.number, NEW.expires_on)
+        IS NOT DISTINCT FROM (OLD.party_id, OLD.reason, OLD.number, OLD.expires_on) THEN
+        RETURN NEW;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM public.sign_offs AS signed
+        WHERE signed.written_xid = pg_current_xact_id() AND signed.action = 'sale.tax_free'
+          AND signed.entity_id = NEW.party_id::text
+    ) THEN
+        RAISE EXCEPTION 'a tax-exempt customer needs the signed-in account''s sign-off'
+            USING ERRCODE = '23514';
+    END IF;
+    NEW.recorded_at := clock_timestamp();
+    RETURN NEW;
+END;
+$$;
+
 CREATE FUNCTION public.require_ticket_sign_off() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog'
@@ -11942,7 +12103,18 @@ BEGIN
                     USING ERRCODE = '23514';
             END IF;
         END IF;
-        IF NEW.tax_waiver_reason IS NOT NULL AND (
+        -- A permit number on a sale is the sale's customer's current exemption,
+        -- which was signed off when it was recorded; any other tax-free sale
+        -- needs the sign-off now.
+        IF NEW.tax_waiver_number IS NOT NULL AND (
+            TG_OP = 'INSERT'
+            OR (NEW.tax_waiver_reason, NEW.tax_waiver_number, NEW.customer_party_id)
+                IS DISTINCT FROM (OLD.tax_waiver_reason, OLD.tax_waiver_number, OLD.customer_party_id)
+        ) AND NOT public.customer_exemption_current(NEW.customer_party_id, NEW.tax_waiver_reason, NEW.tax_waiver_number) THEN
+            RAISE EXCEPTION 'a tax-exempt number on a sale must be its customer''s current exemption'
+                USING ERRCODE = '23514';
+        END IF;
+        IF NEW.tax_waiver_reason IS NOT NULL AND NEW.tax_waiver_number IS NULL AND (
             TG_OP = 'INSERT' OR NEW.tax_waiver_reason IS DISTINCT FROM OLD.tax_waiver_reason
         ) AND NOT EXISTS (
             SELECT 1 FROM public.sign_offs AS signed
@@ -14587,8 +14759,8 @@ CREATE TABLE public.conditions (
 
 -- Which PC1 record each record of a store moved from PC1 came from (the
 -- cutover rebuild, docs/business-rules.md, Moving a store from PC1). Written
--- only by the schema owner during the load, never changed; the web cannot
--- write it. It makes every load traceable back to PC1, row by row.
+-- only during the load, through platform.record_cutover_keys as the schema
+-- owner, never changed; the web cannot write it. It makes every load traceable back to PC1, row by row.
 CREATE TABLE public.cutover_source_keys (
     source_table text NOT NULL,
     source_id text NOT NULL,
@@ -15425,12 +15597,30 @@ CREATE TABLE public.tickets (
     park_label text,
     posting_key text GENERATED ALWAYS AS (('sale:'::text || (id)::text)) STORED,
     customer_party_id uuid,
+    tax_waiver_number text,
     CONSTRAINT tickets_discount_chk CHECK ((((discount_kind IS NULL) AND (discount_value IS NULL) AND (discount_reason IS NULL)) OR ((discount_kind = 'percent'::text) AND (discount_value > 0) AND (discount_value <= 10000) AND (discount_reason = ANY (ARRAY['manager approval'::text, 'damaged'::text, 'loyalty'::text, 'promotion'::text, 'other'::text]))) OR ((discount_kind = 'amount'::text) AND (discount_value > 0) AND (discount_reason = ANY (ARRAY['manager approval'::text, 'damaged'::text, 'loyalty'::text, 'promotion'::text, 'other'::text]))))),
     CONSTRAINT tickets_park_label_chk CHECK (((park_label IS NULL) OR ((park_label = btrim(park_label)) AND ((char_length(park_label) >= 1) AND (char_length(park_label) <= 40))))),
     CONSTRAINT tickets_posted_chk CHECK ((((status = ANY (ARRAY['open'::text, 'parked'::text, 'layaway'::text])) AND (posted_journal_id IS NULL)) OR ((status = 'posted'::text) AND (posted_journal_id IS NOT NULL)))),
     CONSTRAINT tickets_posting_key_chk CHECK ((posting_key ~ '^sale:[0-9a-f-]{36}$'::text)),
     CONSTRAINT tickets_status_chk CHECK ((status = ANY (ARRAY['open'::text, 'posted'::text, 'parked'::text, 'layaway'::text]))),
-    CONSTRAINT tickets_waiver_chk CHECK (((tax_waiver_reason IS NULL) OR (tax_waiver_reason = ANY (ARRAY['resale'::text, 'charity'::text, 'government or school'::text, 'other'::text]))))
+    CONSTRAINT tickets_waiver_chk CHECK (((tax_waiver_reason IS NULL) OR (tax_waiver_reason = ANY (ARRAY['resale'::text, 'charity'::text, 'government or school'::text, 'other'::text])))),
+    CONSTRAINT tickets_waiver_number_chk CHECK (((tax_waiver_number IS NULL) OR ((tax_waiver_reason IS NOT NULL) AND (tax_waiver_number = btrim(tax_waiver_number)) AND (tax_waiver_number <> ''::text) AND (char_length(tax_waiver_number) <= 100))))
+);
+
+-- A customer the store does not charge sales tax: why (the same reasons as a
+-- tax-free sale), the number on their permit or certificate, and when it runs
+-- out (none: until removed). Adding the customer to a sale makes that sale
+-- tax-free with this reason and number while it is current. Recording or
+-- changing one needs the tax-free sign-off, as a tax-free sale does; removing
+-- one does not.
+CREATE TABLE public.customer_tax_exemptions (
+    party_id uuid NOT NULL,
+    reason text NOT NULL,
+    number text NOT NULL,
+    expires_on date,
+    recorded_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT customer_tax_exemptions_reason_chk CHECK ((reason = ANY (ARRAY['resale'::text, 'charity'::text, 'government or school'::text, 'other'::text]))),
+    CONSTRAINT customer_tax_exemptions_number_chk CHECK (((number = btrim(number)) AND (number <> ''::text) AND (char_length(number) <= 100)))
 );
 
 CREATE TABLE public.unclaimed_events (
@@ -15588,6 +15778,20 @@ GRANT ALL ON FUNCTION public.mall_reject_delete() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.mall_reject_zone() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.mall_reject_zone() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.reject_cutover_key_rewrite() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reject_vendor_code_rewrite() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_vendor_code_rewrite() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.record_vendor_code() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_vendor_code() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.retire_vendor_code(typed_code text, why text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.retire_vendor_code(typed_code text, why text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.next_vendor_code() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.customer_exemption_current(customer uuid, wanted_reason text, wanted_number text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.customer_exemption_current(customer uuid, wanted_reason text, wanted_number text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.apply_customer_tax_exemption() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_customer_tax_exemption() TO pc2_poster;
+REVOKE ALL ON FUNCTION public.require_exemption_sign_off() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.require_exemption_sign_off() TO pc2_poster;
+GRANT ALL ON FUNCTION public.next_vendor_code() TO pc2_poster;
 REVOKE ALL ON FUNCTION public.signed_off(wanted_action text, entity text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.signed_off(wanted_action text, entity text) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.staff_expire_password_resets() FROM PUBLIC;
@@ -15901,6 +16105,12 @@ GRANT SELECT ON TABLE public.sale_lines TO pc2_backup;
 GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_poster;
 GRANT SELECT ON TABLE public.payout_pack_sales TO pc2_backup;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.vendors TO pc2_poster;
+REVOKE ALL ON TABLE public.vendor_codes_used FROM PUBLIC;
+REVOKE ALL ON TABLE public.customer_tax_exemptions FROM PUBLIC;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.customer_tax_exemptions TO pc2_poster;
+GRANT SELECT ON TABLE public.customer_tax_exemptions TO pc2_backup;
+GRANT SELECT ON TABLE public.vendor_codes_used TO pc2_poster;
+GRANT SELECT ON TABLE public.vendor_codes_used TO pc2_backup;
 GRANT SELECT(id) ON TABLE public.vendors TO pc2_vendor_entry;
 GRANT SELECT(active) ON TABLE public.vendors TO pc2_vendor_entry;
 GRANT SELECT(email) ON TABLE public.vendors TO pc2_vendor_entry;
@@ -17237,6 +17447,12 @@ ALTER TABLE ONLY public.vendor_memos
     ADD CONSTRAINT vendor_memos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.vendors
     ADD CONSTRAINT vendors_code_key UNIQUE (code);
+ALTER TABLE ONLY public.vendor_codes_used
+    ADD CONSTRAINT vendor_codes_used_pkey PRIMARY KEY (code);
+ALTER TABLE ONLY public.customer_tax_exemptions
+    ADD CONSTRAINT customer_tax_exemptions_pkey PRIMARY KEY (party_id);
+ALTER TABLE ONLY public.customer_tax_exemptions
+    ADD CONSTRAINT customer_tax_exemptions_party_id_fkey FOREIGN KEY (party_id) REFERENCES public.parties(id);
 ALTER TABLE ONLY public.vendors
     ADD CONSTRAINT vendors_party_id_key UNIQUE (party_id);
 ALTER TABLE ONLY public.vendors
@@ -17895,7 +18111,14 @@ ALTER TABLE public.tickets ENABLE ALWAYS TRIGGER tickets_no_truncate;
 
 CREATE TRIGGER tickets_retire_snaps AFTER UPDATE OF status ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.retire_ticket_snaps();
 
-CREATE TRIGGER tickets_signed_sealed BEFORE INSERT OR UPDATE OF discount_kind, discount_value, tax_waiver_reason ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.require_ticket_sign_off();
+CREATE TRIGGER tickets_signed_sealed BEFORE INSERT OR UPDATE OF discount_kind, discount_value, tax_waiver_reason, tax_waiver_number, customer_party_id ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.require_ticket_sign_off();
+
+CREATE TRIGGER tickets_customer_tax_exemption BEFORE INSERT OR UPDATE OF customer_party_id ON public.tickets FOR EACH ROW EXECUTE FUNCTION public.apply_customer_tax_exemption();
+
+CREATE TRIGGER customer_tax_exemptions_signed BEFORE INSERT OR UPDATE ON public.customer_tax_exemptions FOR EACH ROW EXECUTE FUNCTION public.require_exemption_sign_off();
+
+CREATE TRIGGER customer_tax_exemptions_no_truncate BEFORE TRUNCATE ON public.customer_tax_exemptions FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.customer_tax_exemptions ENABLE ALWAYS TRIGGER customer_tax_exemptions_no_truncate;
 ALTER TABLE public.tickets ENABLE ALWAYS TRIGGER tickets_signed_sealed;
 
 CREATE TRIGGER unclaimed_events_append_only_sealed BEFORE DELETE OR UPDATE ON public.unclaimed_events FOR EACH ROW EXECUTE FUNCTION public.reject_unclaimed_rewrite();
@@ -17938,6 +18161,14 @@ CREATE TRIGGER vendors_referenced_no_delete BEFORE DELETE ON public.vendors FOR 
 ALTER TABLE public.vendors ENABLE ALWAYS TRIGGER vendors_referenced_no_delete;
 
 CREATE TRIGGER vendors_refuse_duplicate_code BEFORE INSERT OR UPDATE OF code ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.refuse_duplicate_vendor_code();
+
+CREATE TRIGGER vendors_record_code AFTER INSERT OR UPDATE OF code ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.record_vendor_code();
+
+CREATE TRIGGER vendor_codes_used_append_only BEFORE DELETE OR UPDATE ON public.vendor_codes_used FOR EACH ROW EXECUTE FUNCTION public.reject_vendor_code_rewrite();
+ALTER TABLE public.vendor_codes_used ENABLE ALWAYS TRIGGER vendor_codes_used_append_only;
+
+CREATE TRIGGER vendor_codes_used_no_truncate BEFORE TRUNCATE ON public.vendor_codes_used FOR EACH STATEMENT EXECUTE FUNCTION public.ledger_reject_truncate();
+ALTER TABLE public.vendor_codes_used ENABLE ALWAYS TRIGGER vendor_codes_used_no_truncate;
 
 CREATE TRIGGER vendors_require_role BEFORE INSERT OR UPDATE OF party_id ON public.vendors FOR EACH ROW EXECUTE FUNCTION public.assert_vendor_extension_role();
 

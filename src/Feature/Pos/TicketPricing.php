@@ -56,12 +56,12 @@ final class TicketPricing
     }
 
     /**
-     * @return array{kind: ?string, value: ?int, reason: string, waiver: string}
+     * @return array{kind: ?string, value: ?int, reason: string, waiver: string, waiver_number: string}
      */
     public function adjustment(string $ticketId): array
     {
         $rows = $this->statements->bound(
-            'SELECT discount_kind, discount_value, discount_reason, tax_waiver_reason FROM tickets WHERE id = ?::uuid',
+            'SELECT discount_kind, discount_value, discount_reason, tax_waiver_reason, tax_waiver_number FROM tickets WHERE id = ?::uuid',
             [$ticketId]
         );
         $row = $rows[0] ?? null;
@@ -76,15 +76,16 @@ final class TicketPricing
             'value' => $value === null ? null : RowValue::integer($value),
             'reason' => is_string($row['discount_reason'] ?? null) ? $row['discount_reason'] : '',
             'waiver' => is_string($row['tax_waiver_reason'] ?? null) ? $row['tax_waiver_reason'] : '',
+            'waiver_number' => is_string($row['tax_waiver_number'] ?? null) ? $row['tax_waiver_number'] : '',
         ];
     }
 
     /**
-     * @return array{kind: null, value: null, reason: string, waiver: string}
+     * @return array{kind: null, value: null, reason: string, waiver: string, waiver_number: string}
      */
     public function emptyAdjustment(): array
     {
-        return ['kind' => null, 'value' => null, 'reason' => '', 'waiver' => ''];
+        return ['kind' => null, 'value' => null, 'reason' => '', 'waiver' => '', 'waiver_number' => ''];
     }
 
     public function discount(string $ticketId, ?string $kind, ?int $value, ?string $reason): void
@@ -102,10 +103,14 @@ final class TicketPricing
         }
     }
 
+    /**
+     * Staff waive or restore tax by hand; a customer's permit number, if the
+     * sale had one, goes with the change.
+     */
     public function waive(string $ticketId, ?string $reason): void
     {
         $updated = $this->statements->affected(
-            'UPDATE tickets SET tax_waiver_reason = ? WHERE id = ?::uuid AND status = ?',
+            'UPDATE tickets SET tax_waiver_reason = ?, tax_waiver_number = NULL WHERE id = ?::uuid AND status = ?',
             [$reason, $ticketId, 'open']
         );
         if ($updated !== 1) {

@@ -116,6 +116,21 @@ class PartyStore
         );
     }
 
+    /**
+     * The code the add-vendor form offers: the lowest whole number no vendor in
+     * this store has ever had (next_vendor_code). A code is never used twice.
+     */
+    public function suggestedVendorCode(): string
+    {
+        $rows = $this->statements->rows('SELECT next_vendor_code() AS code');
+        $code = $rows[0]['code'] ?? null;
+        if (!is_string($code) || $code === '') {
+            throw new \RuntimeException('the store did not offer a vendor code');
+        }
+
+        return $code;
+    }
+
     public function addVendor(VendorDraft $vendor): string
     {
         $id = '';
