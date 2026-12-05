@@ -26,16 +26,27 @@ if [[ -z "$archive" ]]; then
 fi
 chmod 600 "$archive"
 
-# Only a snapshot folder of manifest.json and table files is unpacked.
+# Only one snapshot folder of manifest.json and table files is unpacked. (The
+# listing is read whole: cutting it short would fail tar under pipefail.)
+snapshot=""
 while IFS= read -r entry; do
-    if [[ ! "$entry" =~ ^snapshot-[0-9]{8}T[0-9]{6}Z/((manifest\.json)|(tables/?)|(tables/[a-z0-9_]+\.[a-z0-9_]+\.ndjson))?$ ]]; then
+    if [[ ! "$entry" =~ ^(snapshot-[0-9]{8}T[0-9]{6}Z)/((manifest\.json)|(tables/?)|(tables/[a-z0-9_]+\.[a-z0-9_]+\.ndjson))?$ ]]; then
         echo "rebuild-becca: ${archive} holds an unexpected entry; not loaded" >&2
         exit 1
     fi
+    if [[ -z "$snapshot" ]]; then
+        snapshot="${BASH_REMATCH[1]}"
+    elif [[ "${BASH_REMATCH[1]}" != "$snapshot" ]]; then
+        echo "rebuild-becca: ${archive} holds more than one snapshot; not loaded" >&2
+        exit 1
+    fi
 done < <(tar -tzf "$archive")
+if [[ -z "$snapshot" ]]; then
+    echo "rebuild-becca: ${archive} is empty; not loaded" >&2
+    exit 1
+fi
 
 folder="${root}/var/cutover/beccas-bargains"
-snapshot=$(tar -tzf "$archive" | head -n1 | cut -d/ -f1)
 install -d -m 700 "$folder"
 rm -rf -- "${folder:?}/${snapshot}"
 tar -xzf "$archive" -C "$folder" --no-same-owner --no-same-permissions
