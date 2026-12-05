@@ -125,15 +125,17 @@ final class PayoutRunTest extends TestCase
             self::assertNotNull($quoted);
             self::assertSame($runId, $quoted['run_id']);
             self::assertSame(1000, $quoted['rent']);
+            // The run pays the month that closed, so the vendor's money is earned
+            // inside the window, on its last day.
             $pieceCode = 'use' . substr($vendorId, 0, 6);
             $statements->change(
                 'INSERT INTO items (id, code, vendor_id, description, price_minor, barcode, intake_on, quantity)
                  VALUES (?::uuid, ?, ?::uuid, ?, 2500, ?, ?::date, 1)',
-                [$ledger->newId(), $pieceCode, $vendorId, 'Office lamp', 'BC-' . $pieceCode, $date]
+                [$ledger->newId(), $pieceCode, $vendorId, 'Office lamp', 'BC-' . $pieceCode, $window['to']]
             );
             $purchase = $postings->post(
                 'post_store_use(?::uuid, ?, ?, ?, ?, ?::date, ?)',
-                [$vendorId, $pieceCode, 2500, 'Office lamp', 'for the office', $date, bin2hex(random_bytes(16))],
+                [$vendorId, $pieceCode, 2500, 'Office lamp', 'for the office', $window['to'], bin2hex(random_bytes(16))],
             );
             $pdo->exec('SET CONSTRAINTS ALL DEFERRED');
             $stay = $statements->bound(

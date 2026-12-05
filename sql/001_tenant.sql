@@ -3323,8 +3323,9 @@ BEGIN
       AND line.subledger_type = 'vendor'
       AND line.subledger_ref = NEW.source_reference;
 
-    -- A payout pays the sales period that just closed: what the vendor was
-    -- owed at the end of the run's window, never more than they are owed now.
+    -- A monthly payout pays the sales period that just closed: what the vendor
+    -- was owed at the end of the run's window, never more than they are owed
+    -- now. A one-vendor payout pays everything owed now.
     SELECT LEAST(open_payable, COALESCE(sum(line.credit_minor - line.debit_minor), 0)) INTO open_payable
     FROM public.journal_lines AS line
     JOIN public.journals AS posted ON posted.id = line.journal_id
@@ -3336,6 +3337,7 @@ BEGIN
       AND posted.posting_date <= COALESCE((
           SELECT run.sales_to FROM public.payout_runs AS run
           WHERE run.id::text = split_part(NEW.posting_key, ':', 2)
+            AND run.kind = 'batch'
       ), 'infinity'::date);
 
     SELECT COALESCE(sum(open_minor), 0) INTO open_rent
@@ -7276,6 +7278,17 @@ CREATE TABLE public.mall (
     CONSTRAINT mall_zone_chk CHECK (((time_zone = btrim(time_zone)) AND (time_zone <> ''::text)))
 );
 
+-- A one-vendor payout (Pay one vendor now) pays everything owed up to now; a
+-- monthly run pays the period that just closed (payout_pack).
+CREATE FUNCTION public.payout_run_single(target_run uuid) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'pg_catalog'
+    AS $$
+BEGIN
+    RETURN EXISTS (SELECT 1 FROM public.payout_runs AS run WHERE run.id = target_run AND run.kind = 'single');
+END;
+$$;
+
 CREATE VIEW public.payout_missing_rent AS
  SELECT run.id AS run_id,
     assignment.vendor_id,
@@ -7491,7 +7504,7 @@ CREATE VIEW public.payout_pack AS
             COALESCE(pay.check_paid_minor, (0)::numeric) AS check_paid_minor,
             COALESCE(pay.settlement_applied_minor, (0)::numeric) AS settlement_applied_minor,
             COALESCE(pay.brought_forward_minor, (0)::numeric) AS brought_forward_minor,
-            (LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) - COALESCE(claw.applied_minor, LEAST(GREATEST(LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))), (0)::numeric), COALESCE(claw.open_minor, (0)::numeric)))) AS carried_payable_minor,
+            (CASE WHEN ((params.run_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (public.pack_vendor_id() IS NOT NULL)) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END - COALESCE(claw.applied_minor, LEAST(GREATEST(CASE WHEN ((params.run_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (public.pack_vendor_id() IS NOT NULL)) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END, (0)::numeric), COALESCE(claw.open_minor, (0)::numeric)))) AS carried_payable_minor,
             ((COALESCE(rent_posted.before_minor, (0)::numeric) + COALESCE(missing.before_minor, (0)::numeric)) + COALESCE(own_rent.before_minor, (0)::numeric)) AS rent_brought_forward_minor,
             ((COALESCE(rent_posted.month_minor, (0)::numeric) + COALESCE(missing.month_minor, (0)::numeric)) + COALESCE(own_rent.month_minor, (0)::numeric)) AS rent_minor,
             COALESCE(rent_posted.paid_minor, (0)::numeric) AS rent_paid_since_minor,
@@ -8062,13 +8075,15 @@ BEGIN
     IF amount IS NULL OR amount <= 0 THEN
         RETURN NULL;
     END IF;
-    SELECT payout.status, payout.tender, payout.sales_to INTO run FROM public.payout_runs AS payout WHERE payout.id = target_run;
+    SELECT payout.status, payout.tender, payout.kind,
+           CASE WHEN payout.kind = 'batch' THEN payout.sales_to ELSE 'infinity'::date END AS sales_to
+    INTO run FROM public.payout_runs AS payout WHERE payout.id = target_run;
     IF NOT FOUND OR run.status <> 'settled' THEN
         RAISE EXCEPTION 'a check is written only while the run is settled'
             USING ERRCODE = '23514';
     END IF;
-    -- The check pays the sales period that just closed: what the vendor was
-    -- owed at the end of the run's window, after this run's own journals (rent
+    -- A monthly run's check pays the sales period that just closed (a one-vendor
+    -- payout pays everything owed now): what the vendor was owed at the end of the run's window, after this run's own journals (rent
     -- settlement, clawback), and never more than they are owed now.
     IF amount <> LEAST(public.vendor_open_payable(target_vendor), (
         SELECT COALESCE(sum(line.credit_minor - line.debit_minor), 0)
@@ -15897,6 +15912,8 @@ REVOKE ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date,
 GRANT ALL ON FUNCTION public.payout_quote(target_vendor uuid, window_from date, window_to date, window_rent date, window_posting date) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_run_link(target_run uuid, target_journal uuid, link_role text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_run_link(target_run uuid, target_journal uuid, link_role text) TO pc2_poster;
+REVOKE ALL ON FUNCTION public.payout_run_single(target_run uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.payout_run_single(target_run uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payout_run_quote(target_run uuid, target_vendor uuid) TO pc2_poster;
 REVOKE ALL ON FUNCTION public.payout_window(on_date date) FROM PUBLIC;
