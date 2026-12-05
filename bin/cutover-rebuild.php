@@ -56,7 +56,7 @@ try {
         $settings['PC2_DB_PASSWORD'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
-    $keys = new CutoverKeys($pdo);
+    $keys = new CutoverKeys();
     $build = new CutoverBuild($pdo, $copy, $plan, $keys, $report);
     $schema = $build->store($root . DIRECTORY_SEPARATOR . 'sql');
     fwrite(STDOUT, 'store ' . $plan->slug . ' made (' . $schema . ")\n");

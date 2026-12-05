@@ -17,7 +17,12 @@
 -- 7. platform.migrate_tenant, owned by such an installer, changes a sealed
 --    store's tables and records the migration; sealing again leaves the owner
 --    with its creator as an ADMIN-only member.
--- 8. platform.wipe_tenant, owned by such an installer, removes a sealed store,
+-- 8. platform.open_store_replay, open_store_load_day and record_cutover_keys,
+--    owned by such an installer, refuse a live store; for a store being
+--    rehearsed they run the store's owner-only load functions as its owner,
+--    open one replay per transaction, and leave the owner with its creator as
+--    an ADMIN-only member, the installer still unable to read the books.
+-- 9. platform.wipe_tenant, owned by such an installer, removes a sealed store,
 --    its owner role and its poster.
 -- One transaction, then ROLLBACK.
 
@@ -77,6 +82,10 @@ $$;
 ALTER FUNCTION platform.seal_tenant(text) OWNER TO seal_proof_installer;
 ALTER FUNCTION platform.wipe_tenant(text) OWNER TO seal_proof_installer;
 ALTER FUNCTION platform.migrate_tenant(text, text, text, text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.store_load_owner(text, text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.open_store_replay(text, text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.open_store_load_day(text, date, text) OWNER TO seal_proof_installer;
+ALTER FUNCTION platform.record_cutover_keys(text, jsonb) OWNER TO seal_proof_installer;
 
 DO $$
 DECLARE
@@ -179,6 +188,140 @@ BEGIN
     IF members IS DISTINCT FROM 'seal_proof_installer admin=true inherit=false set=false' THEN
         RAISE EXCEPTION 'a hosted migration left the store owner with members: %', members;
     END IF;
+
+    -- A hosted installer loads a store's history only while it is rehearsed,
+    -- through the store's owner-only functions, and gives the owner back.
+    PERFORM platform.migrate_tenant(
+        store,
+        $sql$
+        CREATE TABLE posting_backdates (
+            kind text NOT NULL,
+            reason text NOT NULL,
+            written_xid xid8 DEFAULT pg_current_xact_id() NOT NULL
+        );
+        CREATE TABLE load_days (day date NOT NULL, reason text NOT NULL);
+        CREATE TABLE cutover_source_keys (
+            source_table text NOT NULL,
+            source_id text NOT NULL,
+            target_table text NOT NULL,
+            target_id uuid NOT NULL
+        );
+        CREATE FUNCTION open_replay(reason text) RETURNS uuid
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog'
+            AS $f$
+        BEGIN
+            INSERT INTO tenant_5ea100000000400080000000000beef1.posting_backdates (kind, reason) VALUES ('replay', reason);
+            RETURN gen_random_uuid();
+        END;
+        $f$;
+        CREATE FUNCTION open_load_day(load_day date, reason text) RETURNS void
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog'
+            AS $f$
+        BEGIN
+            INSERT INTO tenant_5ea100000000400080000000000beef1.load_days (day, reason) VALUES (load_day, reason);
+            PERFORM tenant_5ea100000000400080000000000beef1.open_replay(reason);
+        END;
+        $f$;
+        REVOKE ALL ON FUNCTION open_replay(text) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION open_load_day(date, text) FROM PUBLIC;
+        $sql$,
+        '998_seal_proof_load.sql',
+        'proof'
+    );
+    PERFORM platform.seal_tenant(store);
+
+    BEGIN
+        PERFORM platform.open_store_replay(store, 'demo load');
+        RAISE EXCEPTION 'a hosted installer opened a replay in a live store';
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            IF SQLERRM <> 'seal-proof is a live store; its history is not loaded from here' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM platform.open_store_load_day(store, DATE '2026-11-02', 'cutover load');
+        RAISE EXCEPTION 'a hosted installer opened a load day in a live store';
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            IF SQLERRM <> 'seal-proof is a live store; its history is not loaded from here' THEN
+                RAISE;
+            END IF;
+    END;
+    BEGIN
+        PERFORM platform.record_cutover_keys(store, '[]'::jsonb);
+        RAISE EXCEPTION 'a hosted installer wrote cutover keys in a live store';
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            IF SQLERRM <> 'seal-proof is a live store; its history is not loaded from here' THEN
+                RAISE;
+            END IF;
+    END;
+
+    PERFORM platform.start_rehearsal('seal-proof', 'proof of the load door');
+    PERFORM platform.open_store_replay(store, 'demo load');
+    IF pg_has_role('seal_proof_installer', keeper, 'USAGE') OR pg_has_role('seal_proof_installer', keeper, 'SET') THEN
+        RAISE EXCEPTION '% kept the store owner lent to the installer', 'open_store_replay';
+    END IF;
+    PERFORM platform.open_store_replay(store, 'demo load');
+    IF pg_has_role('seal_proof_installer', keeper, 'USAGE') OR pg_has_role('seal_proof_installer', keeper, 'SET') THEN
+        RAISE EXCEPTION '% kept the store owner lent to the installer', 'a second open_store_replay';
+    END IF;
+    PERFORM platform.open_store_load_day(store, DATE '2026-11-02', 'cutover load');
+    IF pg_has_role('seal_proof_installer', keeper, 'USAGE') OR pg_has_role('seal_proof_installer', keeper, 'SET') THEN
+        RAISE EXCEPTION '% kept the store owner lent to the installer', 'open_store_load_day';
+    END IF;
+    PERFORM platform.record_cutover_keys(
+        store,
+        '[{"source_table": "consignors", "source_id": "pc1-1", "target_table": "vendors", "target_id": "5ea10000-0000-4000-8000-0000000beef2"}]'::jsonb
+    );
+    IF pg_has_role('seal_proof_installer', keeper, 'USAGE') OR pg_has_role('seal_proof_installer', keeper, 'SET') THEN
+        RAISE EXCEPTION '% kept the store owner lent to the installer', 'record_cutover_keys';
+    END IF;
+    BEGIN
+        PERFORM platform.record_cutover_keys(store, '{"source_table": "consignors"}'::jsonb);
+        RAISE EXCEPTION 'cutover keys that are not a list were written';
+    EXCEPTION
+        WHEN invalid_parameter_value THEN
+            NULL;
+    END;
+    EXECUTE format(
+        'SELECT string_agg(kind || '':'' || reason, '','' ORDER BY reason) FROM %I.posting_backdates WHERE written_xid = pg_current_xact_id()',
+        store
+    ) INTO members;
+    IF members IS DISTINCT FROM 'replay:cutover load,replay:demo load' THEN
+        RAISE EXCEPTION 'the load door opened the wrong replays: %', members;
+    END IF;
+    EXECUTE format('SELECT day::text || '' '' || reason FROM %I.load_days', store) INTO members;
+    IF members IS DISTINCT FROM '2026-11-02 cutover load' THEN
+        RAISE EXCEPTION 'the load door did not open the load day: %', members;
+    END IF;
+    EXECUTE format('SELECT source_id || '' '' || target_id FROM %I.cutover_source_keys', store) INTO members;
+    IF members IS DISTINCT FROM 'pc1-1 5ea10000-0000-4000-8000-0000000beef2' THEN
+        RAISE EXCEPTION 'the load door did not record the cutover key: %', members;
+    END IF;
+    SELECT string_agg(
+        holder.rolname || ' admin=' || membership.admin_option
+            || ' inherit=' || membership.inherit_option || ' set=' || membership.set_option,
+        '; '
+    )
+    INTO members
+    FROM pg_auth_members AS membership
+    JOIN pg_roles AS holder ON holder.oid = membership.member
+    WHERE membership.roleid = keeper::regrole;
+    IF members IS DISTINCT FROM 'seal_proof_installer admin=true inherit=false set=false' THEN
+        RAISE EXCEPTION 'the load door left the store owner with members: %', members;
+    END IF;
+    IF has_table_privilege('seal_proof_installer', store || '.posting_backdates', 'SELECT')
+        OR has_function_privilege('seal_proof_installer', store || '.open_replay(text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'the load door left the installer able to act as the store owner';
+    END IF;
+    IF has_function_privilege('poster_5ea100000000400080000000000beef1', 'platform.open_store_replay(text, text)', 'EXECUTE')
+        OR has_function_privilege('poster_5ea100000000400080000000000beef1', 'platform.open_store_load_day(text, date, text)', 'EXECUTE')
+        OR has_function_privilege('poster_5ea100000000400080000000000beef1', 'platform.record_cutover_keys(text, jsonb)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'a store poster can reach the load door';
+    END IF;
+    PERFORM platform.end_rehearsal('seal-proof');
 
     -- A hosted installer removes the sealed store.
     PERFORM platform.wipe_tenant('seal-proof');

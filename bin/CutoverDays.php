@@ -6,11 +6,13 @@ use PerfectConsign\Shared\Tenant\TenantRecord;
 
 /**
  * The cutover load's transactions. Each PC1 event is loaded in one
- * transaction that first opens its load day (open_load_day, schema owner
- * only): while it lasts the store's "today" is that day and its postings may
- * carry it, and the event's work runs as the store's poster, as the web does.
- * The connection is the installer's; it never holds the poster outside a
- * transaction, and an event that fails is rolled back whole.
+ * transaction that first opens its load day: the installer asks the platform
+ * (platform.open_store_load_day, a store being rehearsed only) to run the
+ * store's open_load_day as its owner. While the transaction lasts the store's
+ * "today" is that day and its postings may carry it, and the event's work runs
+ * as the store's poster, as the web does. The connection is the installer's;
+ * it never holds the poster outside a transaction, and an event that fails is
+ * rolled back whole.
  */
 final class CutoverDays
 {
@@ -48,8 +50,8 @@ final class CutoverDays
         $this->pdo->beginTransaction();
         try {
             $this->owner();
-            $open = $this->pdo->prepare('SELECT ' . $this->schema . '.open_load_day(?::date, ?)');
-            $open->execute([$day, $reason]);
+            $open = $this->pdo->prepare('SELECT platform.open_store_load_day(?, ?::date, ?)');
+            $open->execute([$this->schema, $day, $reason]);
             $this->poster();
             $result = $work();
             $this->pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
@@ -67,21 +69,32 @@ final class CutoverDays
     }
 
     /**
-     * Runs $work as the schema owner inside the current load day, for the
-     * load's own records (cutover_source_keys), then returns to the poster.
+     * Records, inside the current load day, which PC1 records became which
+     * store records (the store's cutover_source_keys, which the web cannot
+     * write), through platform.record_cutover_keys; then returns to the poster.
      *
-     * @template T
-     * @param callable(): T $work
-     * @return T
+     * @param list<array{0: string, 1: string, 2: string, 3: string}> $keys
      */
-    public function asOwner(callable $work): mixed
+    public function recordKeys(array $keys): void
     {
         if (!$this->pdo->inTransaction()) {
             throw new LogicException('the load writes its own records only inside a load day');
         }
         $this->owner();
         try {
-            return $work();
+            $record = $this->pdo->prepare('SELECT platform.record_cutover_keys(?, ?::jsonb)');
+            foreach (array_chunk($keys, 500) as $chunk) {
+                $rows = array_map(
+                    static fn (array $key): array => [
+                        'source_table' => $key[0],
+                        'source_id' => $key[1],
+                        'target_table' => $key[2],
+                        'target_id' => $key[3],
+                    ],
+                    $chunk
+                );
+                $record->execute([$this->schema, json_encode($rows, JSON_THROW_ON_ERROR)]);
+            }
         } finally {
             $this->poster();
         }

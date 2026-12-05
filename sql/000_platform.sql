@@ -3700,6 +3700,130 @@ BEGIN
 END;
 $$;
 
+-- A load that posts a store's history on the days it happened opens those
+-- days as the store's owner, a role no login can act as. The installer's load
+-- scripts reach it only through the three functions below, which lend the
+-- installer the owner's rights for the length of one call (as migrate_tenant
+-- does) and take them back before returning. They serve only a demo store or a
+-- store being rehearsed for its move from PC1: a live store's books are never
+-- backdated from here. This returns the owner role to lend, or NULL when the
+-- installer is a superuser and needs no loan. Installer only.
+CREATE FUNCTION platform.store_load_owner(p_schema text, p_purpose text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    store_slug text;
+    keeper text;
+BEGIN
+    IF p_schema IS NULL OR p_schema !~ '^tenant_[0-9a-f]{32}$' THEN
+        RAISE EXCEPTION 'schema name is not a tenant schema'
+            USING ERRCODE = '23514';
+    END IF;
+    SELECT tenants.slug INTO store_slug
+    FROM platform.tenants AS tenants
+    WHERE tenants.schema_name = p_schema;
+    IF store_slug IS NULL OR NOT EXISTS (SELECT 1 FROM pg_namespace AS ns WHERE ns.nspname = p_schema) THEN
+        RAISE EXCEPTION 'tenant schema % is not a store', p_schema
+            USING ERRCODE = '42704';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM platform.cutover_rehearsals AS rehearsal WHERE rehearsal.slug = store_slug)
+        AND (p_purpose <> 'demo'
+            OR NOT EXISTS (SELECT 1 FROM platform.reserved_slugs AS reserved WHERE reserved.slug = store_slug AND reserved.kind = 'demo')) THEN
+        RAISE EXCEPTION '% is a live store; its history is not loaded from here', store_slug
+            USING ERRCODE = '42501';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper) THEN
+        RETURN NULL;
+    END IF;
+    keeper := 'tenant_owner_' || substr(p_schema, length('tenant_') + 1);
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = keeper) THEN
+        RAISE EXCEPTION 'store owner role % is missing', keeper
+            USING ERRCODE = '42704';
+    END IF;
+
+    RETURN keeper;
+END;
+$$;
+
+-- Opens a replay for the rest of this transaction in a demo store or a store
+-- being rehearsed, unless this transaction has one open already, so the demo
+-- loads may post on the days their story happened. Installer only.
+CREATE FUNCTION platform.open_store_replay(p_schema text, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    keeper text := platform.store_load_owner(p_schema, 'demo');
+    creator text := current_user;
+    already boolean;
+BEGIN
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', keeper, creator);
+    END IF;
+    EXECUTE format(
+        'SELECT EXISTS (SELECT 1 FROM %I.posting_backdates WHERE written_xid = pg_current_xact_id() AND kind = ''replay'')',
+        p_schema
+    ) INTO already;
+    IF NOT already THEN
+        EXECUTE format('SELECT %I.open_replay($1)', p_schema) USING p_reason;
+    END IF;
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('REVOKE %I FROM %I', keeper, creator);
+    END IF;
+END;
+$_$;
+
+-- Opens one cutover load day for this transaction in a store being rehearsed
+-- (the store's open_load_day). Installer only.
+CREATE FUNCTION platform.open_store_load_day(p_schema text, p_day date, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    keeper text := platform.store_load_owner(p_schema, 'cutover');
+    creator text := current_user;
+BEGIN
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', keeper, creator);
+    END IF;
+    EXECUTE format('SELECT %I.open_load_day($1, $2)', p_schema) USING p_day, p_reason;
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('REVOKE %I FROM %I', keeper, creator);
+    END IF;
+END;
+$_$;
+
+-- Records which PC1 records became which records in a store being rehearsed
+-- (its cutover_source_keys): a JSON array of {source_table, source_id,
+-- target_table, target_id}. The web cannot write that map. Installer only.
+CREATE FUNCTION platform.record_cutover_keys(p_schema text, p_keys jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $_$
+DECLARE
+    keeper text := platform.store_load_owner(p_schema, 'cutover');
+    creator text := current_user;
+BEGIN
+    IF p_keys IS NULL OR jsonb_typeof(p_keys) <> 'array' THEN
+        RAISE EXCEPTION 'the cutover keys are a JSON array'
+            USING ERRCODE = '22023';
+    END IF;
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('GRANT %I TO %I WITH INHERIT TRUE, SET FALSE', keeper, creator);
+    END IF;
+    EXECUTE format(
+        'INSERT INTO %I.cutover_source_keys (source_table, source_id, target_table, target_id)
+         SELECT source_table, source_id, target_table, target_id
+         FROM jsonb_to_recordset($1) AS key_row(source_table text, source_id text, target_table text, target_id uuid)',
+        p_schema
+    ) USING p_keys;
+    IF keeper IS NOT NULL THEN
+        EXECUTE format('REVOKE %I FROM %I', keeper, creator);
+    END IF;
+END;
+$_$;
+
 CREATE TABLE platform.tenants (
     id uuid NOT NULL,
     slug text NOT NULL,
@@ -4122,6 +4246,10 @@ REVOKE ALL ON TABLE platform.cutover_rehearsal_wipes FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.start_rehearsal(target_slug text, purpose text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.end_rehearsal(target_slug text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.wipe_rehearsal(target_slug text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.store_load_owner(p_schema text, p_purpose text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.open_store_replay(p_schema text, p_reason text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.open_store_load_day(p_schema text, p_day date, p_reason text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.record_cutover_keys(p_schema text, p_keys jsonb) FROM PUBLIC;
 ALTER TABLE ONLY platform.worker_heartbeat
     ADD CONSTRAINT worker_heartbeat_pkey PRIMARY KEY (worker);
 ALTER TABLE ONLY platform.worker_runs
