@@ -148,12 +148,51 @@ deploy_migrate() {
         fi
     fi
 
+    cutover_rebuild
+
     # Platform admin forgot-password and operator notices need a planted admin and
     # PC2_MAIL_TRANSPORT (and PC2_SMTP_* for smtp) in .env. set-platform-admin.php is idempotent
     # when the password already matches (no credentials_version bump).
     if grep -Eq "^${env_prefix}_PLATFORM_ADMIN_PASSWORD=.+" "${root}/.env"; then
         "$php_bin" "${root}/bin/set-platform-admin.php"
     fi
+}
+
+# Becca's Bargains, moving from PC1 (plan claude/plan-2026-12-03-becca-cutover.md):
+# when a copy of her PC1 store has been uploaded as var/cutover/beccas-bargains-*.tgz
+# (outside public/, owner-only), the store is rebuilt from it after the database
+# is recreated or when the copy is new. Otherwise it is left as it is, so what
+# Becca enters while she tries the store stays between deploys.
+cutover_rebuild() {
+    local archive digest stamp folder entry
+    [[ -f "${root}/bin/cutover-rebuild.php" ]] || return 0
+    archive=$(ls -1 "${root}"/var/cutover/beccas-bargains-*.tgz 2>/dev/null | sort | tail -n1 || true)
+    [[ -n "$archive" ]] || return 0
+    chmod 600 "$archive"
+    digest=$(sha256sum "$archive" | cut -c1-64)
+    folder="${root}/var/cutover/beccas-bargains"
+    stamp="${folder}/.rebuilt-${digest}"
+    if [[ "$reinstalled" -eq 0 && -f "$stamp" ]]; then
+        return 0
+    fi
+    # Only a snapshot folder of manifest.json and table files is unpacked.
+    while IFS= read -r entry; do
+        if [[ ! "$entry" =~ ^snapshot-[0-9]{8}T[0-9]{6}Z/((manifest\.json)|(tables/?)|(tables/[a-z0-9_]+\.[a-z0-9_]+\.ndjson))?$ ]]; then
+            echo "deploy-demo: ${archive} holds an unexpected entry; not loaded" >&2
+            return 1
+        fi
+    done < <(tar -tzf "$archive")
+    install -d -m 700 "$folder"
+    tar -xzf "$archive" -C "$folder" --no-same-owner --no-same-permissions
+    find "$folder" -type d -exec chmod 700 {} + && find "$folder" -type f -exec chmod 600 {} +
+    echo "deploy-demo: rebuilding Becca's store from $(basename "$archive")"
+    if ! "$php_bin" "${root}/bin/cutover-rebuild.php"; then
+        # The code still goes live; the next deploy tries the rebuild again.
+        echo "deploy-demo: Becca's store could not be rebuilt (the reason is above)" >&2
+        return 0
+    fi
+    rm -f "${folder}"/.rebuilt-*
+    touch "$stamp"
 }
 
 # Health check. It reports and returns non-zero instead of exiting, so the

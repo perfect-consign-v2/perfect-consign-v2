@@ -7279,7 +7279,8 @@ CREATE TABLE public.mall (
 );
 
 -- A one-vendor payout (Pay one vendor now) pays everything owed up to now; a
--- monthly run pays the period that just closed (payout_pack).
+-- monthly run pays the period that just closed (payout_pack). A quote for one
+-- vendor is what Pay now would pay, so it is to date as well.
 CREATE FUNCTION public.payout_run_single(target_run uuid) RETURNS boolean
     LANGUAGE plpgsql STABLE
     SET search_path TO 'pg_catalog'
@@ -7504,7 +7505,7 @@ CREATE VIEW public.payout_pack AS
             COALESCE(pay.check_paid_minor, (0)::numeric) AS check_paid_minor,
             COALESCE(pay.settlement_applied_minor, (0)::numeric) AS settlement_applied_minor,
             COALESCE(pay.brought_forward_minor, (0)::numeric) AS brought_forward_minor,
-            (CASE WHEN ((params.run_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (public.pack_vendor_id() IS NOT NULL)) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END - COALESCE(claw.applied_minor, LEAST(GREATEST(CASE WHEN ((params.run_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (public.pack_vendor_id() IS NOT NULL)) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END, (0)::numeric), COALESCE(claw.open_minor, (0)::numeric)))) AS carried_payable_minor,
+            (CASE WHEN (public.pack_vendor_id() IS NOT NULL) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END - COALESCE(claw.applied_minor, LEAST(GREATEST(CASE WHEN (public.pack_vendor_id() IS NOT NULL) OR public.payout_run_single(params.run_id) THEN (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric)) ELSE LEAST((COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_minor, (0)::numeric)), (COALESCE(pay.brought_forward_minor, (0)::numeric) + COALESCE(pay.movement_to_date_minor, (0)::numeric))) END, (0)::numeric), COALESCE(claw.open_minor, (0)::numeric)))) AS carried_payable_minor,
             ((COALESCE(rent_posted.before_minor, (0)::numeric) + COALESCE(missing.before_minor, (0)::numeric)) + COALESCE(own_rent.before_minor, (0)::numeric)) AS rent_brought_forward_minor,
             ((COALESCE(rent_posted.month_minor, (0)::numeric) + COALESCE(missing.month_minor, (0)::numeric)) + COALESCE(own_rent.month_minor, (0)::numeric)) AS rent_minor,
             COALESCE(rent_posted.paid_minor, (0)::numeric) AS rent_paid_since_minor,
